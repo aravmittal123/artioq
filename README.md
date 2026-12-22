@@ -10,7 +10,7 @@ Artioq Smart Logistics is the foundation for a multilingual failed-delivery reco
 4. Frontend: `cd frontend`, `npm install`, `npm run dev`.
 5. Checks: `PYTHONPATH=backend python -m pytest backend/tests`, `cd frontend && npm run build`, and `docker compose exec -T api python backend/scripts/smoke.py`.
 
-The development bootstrap creates no default users or credentials. Set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` only for a local demo, then run `python backend/scripts/bootstrap.py`. Do not use demo credentials on a public deployment.
+The development bootstrap creates no default users or credentials. Set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` only for a local demo, then run `PYTHONPATH=backend python backend/scripts/bootstrap.py` (PowerShell: `$env:PYTHONPATH='backend'; python backend/scripts/bootstrap.py`). Do not use demo credentials on a public deployment.
 
 ## Status
 
