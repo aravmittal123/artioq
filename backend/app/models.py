@@ -1,0 +1,160 @@
+import uuid
+from datetime import datetime, timezone
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+from app.db import Base
+
+
+def uid(): return str(uuid.uuid4())
+def now(): return datetime.now(timezone.utc)
+
+
+class Tenant(Base):
+    __tablename__ = 'tenants'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    name: Mapped[str] = mapped_column(String(120))
+    status: Mapped[str] = mapped_column(String(24), default='active')
+
+
+class User(Base):
+    __tablename__ = 'users'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Membership(Base):
+    __tablename__ = 'tenant_memberships'
+    __table_args__ = (UniqueConstraint('tenant_id', 'user_id'),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'))
+    user_id: Mapped[str] = mapped_column(ForeignKey('users.id'))
+    role: Mapped[str] = mapped_column(String(20))
+
+
+class Brand(Base):
+    __tablename__ = 'brands'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    policy: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class Shipment(Base):
+    __tablename__ = 'shipments'
+    __table_args__ = (UniqueConstraint('tenant_id', 'awb'),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
+    brand_id: Mapped[str | None] = mapped_column(ForeignKey('brands.id'))
+    awb: Mapped[str] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(String(40), default='unknown')
+    payment_mode: Mapped[str | None] = mapped_column(String(20))
+
+
+class NDREvent(Base):
+    __tablename__ = 'ndr_events'
+    __table_args__ = (UniqueConstraint('tenant_id', 'external_event_id'),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
+    shipment_id: Mapped[str] = mapped_column(ForeignKey('shipments.id'))
+    external_event_id: Mapped[str] = mapped_column(String(120))
+    reason: Mapped[str] = mapped_column(String(80))
+    attempt: Mapped[int] = mapped_column(Integer, default=1)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Conversation(Base):
+    __tablename__ = 'conversations'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
+    ndr_event_id: Mapped[str] = mapped_column(ForeignKey('ndr_events.id'), unique=True)
+    state: Mapped[str] = mapped_column(String(40), default='NEW')
+    owner: Mapped[str] = mapped_column(String(20), default='AI')
+    language: Mapped[str] = mapped_column(String(20), default='en')
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    customer_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    customer_token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Message(Base):
+    __tablename__ = 'messages'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey('conversations.id'), index=True)
+    actor: Mapped[str] = mapped_column(String(24))
+    channel: Mapped[str] = mapped_column(String(20))
+    protected_text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Proposal(Base):
+    __tablename__ = 'proposals'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey('conversations.id'))
+    revision: Mapped[int] = mapped_column(Integer)
+    action: Mapped[str] = mapped_column(String(40))
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    confirmation_status: Mapped[str] = mapped_column(String(20), default='pending')
+
+
+class Outcome(Base):
+    __tablename__ = 'outcomes'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey('conversations.id'))
+    resolution: Mapped[str] = mapped_column(String(40))
+    verification: Mapped[str] = mapped_column(String(24), default='pending')
+
+
+class TMSOperation(Base):
+    __tablename__ = 'tms_operations'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
+    proposal_id: Mapped[str] = mapped_column(ForeignKey('proposals.id'), unique=True)
+    idempotency_key: Mapped[str] = mapped_column(String(120), unique=True)
+    status: Mapped[str] = mapped_column(String(24), default='pending')
+
+
+class TimelineEvent(Base):
+    __tablename__ = 'timeline_events'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
+    shipment_id: Mapped[str] = mapped_column(ForeignKey('shipments.id'), index=True)
+    event_type: Mapped[str] = mapped_column(String(40))
+    metadata_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Job(Base):
+    __tablename__ = 'jobs'
+    __table_args__ = (UniqueConstraint('tenant_id', 'idempotency_key'),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
+    kind: Mapped[str] = mapped_column(String(40))
+    idempotency_key: Mapped[str] = mapped_column(String(120))
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(20), default='pending')
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class OptOut(Base):
+    __tablename__ = 'opt_outs'
+    __table_args__ = (UniqueConstraint('tenant_id', 'customer_ref', 'scope'),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
+    customer_ref: Mapped[str] = mapped_column(String(120))
+    scope: Mapped[str] = mapped_column(String(40))
+    blocked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ProviderUsage(Base):
+    __tablename__ = 'provider_usage'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
+    provider: Mapped[str] = mapped_column(String(60))
+    units: Mapped[int] = mapped_column(Integer, default=0)
+    estimated_cost: Mapped[int] = mapped_column(Integer, default=0)

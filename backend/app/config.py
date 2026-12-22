@@ -1,0 +1,22 @@
+from functools import lru_cache
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file='.env', extra='ignore')
+    app_name: str = 'Artioq'
+    app_env: str = 'development'
+    database_url: str = 'postgresql+psycopg://artioq:change-me@localhost:5432/artioq'
+    app_secret_key: str = 'development-only-change-this-secret'
+    allowed_origins: str = 'http://localhost:5173'
+    enable_eval_api: bool = False
+    enable_voice: bool = False
+    enable_automated_outreach: bool = False
+
+
+@lru_cache
+def settings():
+    value = Settings()
+    if value.app_env == 'production' and (len(value.app_secret_key) < 32 or value.app_secret_key == 'development-only-change-this-secret'):
+        raise RuntimeError('APP_SECRET_KEY must be configured in production')
+    return value

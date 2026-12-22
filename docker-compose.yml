@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: artioq
+      POSTGRES_USER: artioq
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-development-only}
+    volumes: [artioq_db:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U artioq']
+      interval: 5s
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://artioq:${POSTGRES_PASSWORD:-local-development-only}@db:5432/artioq
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-development-only-change-this-secret}
+      APP_ENV: ${APP_ENV:-development}
+    expose: ['8000']
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+    command: sh -c 'alembic -c backend/alembic.ini upgrade head && uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000'
+  worker:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://artioq:${POSTGRES_PASSWORD:-local-development-only}@db:5432/artioq
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-development-only-change-this-secret}
+    depends_on:
+      db: {condition: service_healthy}
+      api: {condition: service_healthy}
+    command: python -m app.worker
+  web:
+    build: ./frontend
+    ports: ['8080:80']
+    depends_on: [api]
+volumes:
+  artioq_db:
