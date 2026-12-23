@@ -15,6 +15,7 @@ from app.evaluator_actions import execute, prepare, requested_action
 from app.models import Conversation, Message, NDREvent, Proposal, Shipment, Tenant
 from app.recovery import INDIA_TIME, Turn, blocked, process_turn
 from app.recovery_intent import Intent
+from app.recovery_copy import outcome
 from app.recovery_policy import TurnDecision, decide_turn
 from app.state import transition
 from app.tms import Attempt, Gateway, TMSError
@@ -158,7 +159,7 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
     collecting_address = bool(proposal and proposal.action == 'address'
                               and proposal.confirmation_status == 'collecting')
     if decision == TurnDecision.STOP_CONTACT:
-        reply = 'You have opted out of messages for this delivery.'
+        reply = outcome('stop', conversation.language)
     elif confirmation_requested and proposal.confirmation_status == 'confirmed':
         if proposal.action == 'reattempt':
             attempt = Attempt.model_validate(proposal.payload)
@@ -210,7 +211,7 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
                                     revision=conversation.revision, action='address',
                                     confirmation_status='collecting', payload={}))
     elif result['interpretation']['primary'] in {Intent.ADDRESS, Intent.PREPAID, Intent.REFUSAL}:
-        reply = 'Please clarify one request at a time. If you permanently refuse the parcel, say “I refuse this parcel”.'
+        reply = outcome('clarify', conversation.language)
     else:
         reply = 'Tell me the day and time for another delivery, for example “reschedule for tomorrow morning”.'
     db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
@@ -238,4 +239,4 @@ async def execute_reattempt(key, shipment, proposal, attempt, language):
                 return 'The courier did not accept that slot. The delivery team can help.', False
     except TMSError:
         pass
-    return 'I couldn’t verify the courier update yet. The delivery team can check it.', False
+    return outcome('uncertain', language), False

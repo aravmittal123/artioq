@@ -75,3 +75,11 @@ The evaluator now accepts bounded address phrases and labeled fields across Engl
 The synthetic-consent 300-case replay still matched **42/209** expected write actions, with no duplicate writes or writes of a different action category. The engine recorded 87 proposal or collection records and reached 42 open offers. None of the 55 address or 26 refusal pilot cases reached a verified write. Focused evaluator examples pass, but this remains a pilot-coverage gap. This pass used simulated TMS only.
 
 Final PostgreSQL regression for this pass: 73 passed, zero failures or skips, one dependency warning.
+
+### Detail-level acceptance and Tamil voice
+
+The synthetic-consent replay now compares available gold details as well as action labels. Of 300 cases, 42/209 expected writes matched the action. All 39 verified reattempts matched the expected date and slot. The three prepaid cases had no comparable entity fields. No pilot address or refusal case reached write-back. The retry and confirmation rules still prevented duplicate writes.
+
+Evaluator opt-out, uncertainty and clarification replies are localized in English, Hindi, Hinglish and Tamil. Benchmark opt-out detection reads the persisted conversation state, so wording changes do not affect its measurement. The shared voice adapter normalizes decimal digits and renders Tamil dates, times and pincodes for synthesis. A speech double verified a complete Tamil turn. The full PostgreSQL regression passed 74 tests with zero failures or skips and one dependency warning.
+
+The live NVIDIA comparison returned valid matching intents on eight synthetic turns, compared with four matches for the local rules on the same examples. This small probe demonstrates feasibility and does not establish pilot accuracy. Live customer turns remain local because safe redaction of arbitrary addresses and names has not been verified. Phase 3 remains open on that boundary and pilot coverage.

@@ -1,9 +1,36 @@
 """Transport boundary for a consented voice turn."""
 import asyncio
+import re
+import unicodedata
 from typing import Protocol
 from uuid import UUID
 
 from app.providers import SpeechToTextProvider, TextToSpeechProvider
+
+TAMIL_DIGITS = ('பூஜ்ஜியம்', 'ஒன்று', 'இரண்டு', 'மூன்று', 'நான்கு', 'ஐந்து',
+                'ஆறு', 'ஏழு', 'எட்டு', 'ஒன்பது')
+TAMIL_MONTHS = ('ஜனவரி', 'பிப்ரவரி', 'மார்ச்', 'ஏப்ரல்', 'மே', 'ஜூன்',
+                'ஜூலை', 'ஆகஸ்ட்', 'செப்டம்பர்', 'அக்டோபர்', 'நவம்பர்', 'டிசம்பர்')
+
+
+def normalize_transcript(value: str) -> str:
+    return ''.join(str(unicodedata.decimal(char)) if char.isdecimal() else char
+                   for char in unicodedata.normalize('NFKC', value))
+
+
+def speech_render(value: str, language: str) -> str:
+    if language != 'ta':
+        return value
+
+    def render_date(match):
+        year, month, day = (int(part) for part in match.groups())
+        return f'{day} {TAMIL_MONTHS[month - 1]} {year}' if 1 <= month <= 12 else match[0]
+
+    value = re.sub(r'\b(\d{4})-(\d{2})-(\d{2})\b', render_date, value)
+    value = re.sub(r'\b(\d{1,2}):(\d{2})\b',
+                   lambda m: f'{int(m[1])} மணி {int(m[2])} நிமிடம்', value)
+    return re.sub(r'(?<!\d)[1-9][0-9]{5}(?!\d)',
+                  lambda m: ' '.join(TAMIL_DIGITS[int(digit)] for digit in m[0]), value)
 
 
 class VoiceTurnHandler(Protocol):
@@ -24,8 +51,8 @@ class VoiceSessionAdapter:
         if not final:
             raise ValueError('A final transcript is required')
         transcript = await self.speech.transcribe(audio, language)
-        reply = await self.handle_turn(session_id, transcript)
-        return await self.synthesis.synthesize(reply, language)
+        reply = await self.handle_turn(session_id, normalize_transcript(transcript))
+        return await self.synthesis.synthesize(speech_render(reply, language), language)
 
 
 def customer_voice_session(speech: SpeechToTextProvider, synthesis: TextToSpeechProvider, *,
