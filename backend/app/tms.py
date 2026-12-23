@@ -54,6 +54,7 @@ class ShipmentState(BaseModel):
     awb: str
     status: str
     next_attempt: Attempt | None
+    opted_out: bool = False
 
 
 def retry_after(value: str | None) -> float:
@@ -143,6 +144,13 @@ class Gateway:
         ):
             raise TMSError('invalid_pagination')
         return result
+
+    async def find_open_events(self, awb: str) -> list[Event]:
+        result = await self._request('GET', '/v1/ndr', Page,
+                                     params={'status': 'open', 'page': 1, 'per_page': 50, 'awb': awb})
+        if result.page != 1 or result.next_page is not None or any(event.awb != awb for event in result.data):
+            raise TMSError('invalid_pagination')
+        return result.data
 
     async def get_shipment(self, awb: str) -> ShipmentState:
         if not awb or awb in {'.', '..'}:

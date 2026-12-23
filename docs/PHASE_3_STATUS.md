@@ -32,4 +32,12 @@ The configured NVIDIA chat endpoint was tested with four fixed synthetic turns. 
 
 The frontend production build and the 50-test PostgreSQL suite passed with the chat changes. The four additional provider tests passed separately. Phase 3 remains partial. Open items include broader intent coverage, automated outreach, address and prepaid conversations, evaluator endpoints, an end-to-end recovery benchmark, and voice integration tests.
 
-The subsequent execution pass verified 54 PostgreSQL tests, added explicit relative-day reschedule corrections and stale-offer invalidation, and verified localized replacement prompts. The live synthetic probe matched three languages remotely and Hinglish through fallback. The pilot intent score remained 117/224. See the [execution tracker](PHASE_3_EXECUTION_TRACKER.md) for milestone evidence and the next incomplete work.
+The subsequent execution pass verified 54 PostgreSQL tests, added explicit relative-day reschedule corrections and stale-offer invalidation, and verified localized replacement prompts. The live synthetic probe matched three languages remotely and Hinglish through fallback. The pilot intent score remained 117/224.
+
+## Evaluator endpoint delivery
+
+Both official endpoints are implemented. The start route retrieves the shipment and its open NDR using the supplied evaluator key. A conversation lives in an isolated local tenant and stores the key encrypted with a separate application secret. The random conversation ID is the bearer capability for message requests because the official request has no additional authentication field. The message route uses the shared conversation engine and durable reattempt write service. It reports success only after shipment read-back and saves the resolved state.
+
+Both endpoints were run on a disposable Dellivery shipment. A read before confirmation found no reattempt. After confirmation, an independent read matched the requested date and slot. The dedicated PostgreSQL test also verified isolated conversations for the same remote identifiers under two different keys, encrypted key persistence, request and response shape, feature flag, stale capability rejection and one write across duplicate confirmations. The full suite passed 55 tests, and the focused evaluator test passed again after adding the persisted resolved-state assertion. The evaluator currently escalates address, prepaid and refusal requests rather than writing them.
+
+See the [execution tracker](PHASE_3_EXECUTION_TRACKER.md) for deployment configuration.

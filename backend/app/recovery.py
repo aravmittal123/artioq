@@ -127,6 +127,12 @@ def customer_turn(conversation_id: str, data: Turn,
     ))
     if event is None:
         raise HTTPException(404, 'Conversation not found')
+    return process_turn(db, conversation, event, data)
+
+
+def process_turn(db: Session, conversation: Conversation, event: NDREvent, data: Turn,
+                 *, channel: str = 'chat'):
+    """Apply the shared customer rules with the conversation row locked by the caller."""
     if blocked(db, conversation.tenant_id, event.shipment_id):
         return {'decision': 'STOP_CONTACT'}
     proposal = db.scalar(select(Proposal).where(
@@ -181,7 +187,7 @@ def customer_turn(conversation_id: str, data: Turn,
                 slot = SLOT_NAMES.get(interpretation.language, {}).get(attempt.slot, attempt.slot)
                 reply = confirm.format(date=attempt.date.isoformat(), slot=slot)
     db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
-                   actor='customer', channel='chat', protected_text=decision.value))
+                   actor='customer', channel=channel, protected_text=decision.value))
     db.commit()
     return {'decision': decision.value, 'interpretation': interpretation.model_dump(mode='json'),
             'reply': reply, 'proposal': (

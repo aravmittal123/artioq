@@ -4,6 +4,9 @@ from secrets import compare_digest
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import select, text
@@ -17,9 +20,18 @@ from app.tms import TMSError
 from app.tms_health import integration_state
 from app.tms_writes import recover_confirmed_reattempt
 from app.recovery import router as recovery_router
+from app.evaluator import router as evaluator_router
 
 app = FastAPI(title='Artioq', docs_url='/docs' if settings().app_env != 'production' else None)
 app.include_router(recovery_router)
+app.include_router(evaluator_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, error: RequestValidationError):
+    if request.url.path.startswith('/api/eval/'):
+        return JSONResponse(status_code=422, content={'detail': 'Invalid evaluator request'})
+    return await request_validation_exception_handler(request, error)
 app.add_middleware(CORSMiddleware, allow_origins=settings().allowed_origins.split(','), allow_methods=['GET', 'POST'], allow_headers=['Authorization', 'Content-Type'])
 
 

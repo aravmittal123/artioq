@@ -1,0 +1,196 @@
+"""Competition evaluator contract backed by the shared recovery state machine."""
+from datetime import datetime, timedelta
+from typing import Annotated
+from uuid import UUID
+
+from cryptography.fernet import Fernet, InvalidToken
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.db import get_db
+from app.models import Conversation, Message, NDREvent, Proposal, Shipment, Tenant
+from app.recovery import INDIA_TIME, Turn, process_turn
+from app.recovery_intent import Intent
+from app.recovery_policy import TurnDecision, decide_turn
+from app.state import transition
+from app.tms import Attempt, Gateway, TMSError
+from app.tms_sync import PostgresBudget
+from app.tms_writes import reconcile_reattempt, submit_reattempt
+
+router = APIRouter(prefix='/api/eval')
+OPENINGS = {
+    'CUSTOMER_NOT_REACHABLE': 'We couldn’t reach you during delivery. What day and time would work for another attempt?',
+    'ADDRESS_ISSUE': 'The courier couldn’t locate the delivery address. Would you like help with the address or another delivery attempt?',
+    'FUTURE_DELIVERY_REQUESTED': 'You requested a later delivery. What day and time would work for you?',
+    'CUSTOMER_REFUSED': 'The courier marked the parcel as refused. Would you like another delivery attempt or help from the delivery team?',
+    'COD_NOT_READY': 'The courier couldn’t collect payment on delivery. Would you like another delivery slot or help with payment options?',
+}
+VERIFIED = {
+    'en': 'The courier confirmed the new delivery slot.',
+    'hi': 'कूरियर ने नई डिलीवरी का समय पक्का कर दिया है।',
+    'hinglish': 'Courier ne naya delivery slot confirm kar diya hai.',
+    'ta': 'புதிய டெலிவரி நேரத்தைக் கூரியர் உறுதி செய்துள்ளார்.',
+}
+
+
+class CreateEvaluation(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    awb: str = Field(pattern=r'^[A-Za-z0-9_-]{1,100}$')
+    tms_api_key: Annotated[SecretStr, Field(min_length=1, max_length=1024)]
+
+
+class EvaluationTurn(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class Reply(BaseModel):
+    text: str
+
+
+class Replies(BaseModel):
+    messages: list[Reply]
+
+
+class Started(Replies):
+    conversation_id: UUID
+
+
+def credential_store() -> Fernet:
+    config = settings()
+    if not config.enable_eval_api:
+        raise HTTPException(404, 'Evaluator disabled')
+    try:
+        return Fernet(config.eval_credential_key.get_secret_value().encode())
+    except ValueError:
+        raise HTTPException(503, 'Evaluator credential storage unavailable') from None
+
+
+def gateway_for(key: str) -> Gateway:
+    return Gateway(key, PostgresBudget(key, settings().app_secret_key))
+
+
+@router.post('/conversations', response_model=Started)
+async def create_evaluation(data: CreateEvaluation, store: Fernet = Depends(credential_store),
+                            db: Session = Depends(get_db)):
+    key = data.tms_api_key.get_secret_value()
+    if not key.isascii() or any(not 33 <= ord(char) <= 126 for char in key):
+        raise HTTPException(422, 'Invalid evaluator credentials')
+    try:
+        async with gateway_for(key) as gateway:
+            shipment = await gateway.get_shipment(data.awb)
+            events = await gateway.find_open_events(data.awb)
+    except TMSError as error:
+        code = {'authentication': 401, 'authorization': 403, 'not_found': 404}.get(error.category, 503)
+        raise HTTPException(code, 'Unable to load the sandbox shipment') from None
+    if shipment.awb != data.awb or not events:
+        raise HTTPException(404, 'Active NDR not found')
+    if shipment.opted_out:
+        raise HTTPException(409, 'Contact opted out')
+    event = max(events, key=lambda item: (item.attempted_at, item.attempt_no, item.ndr_id))
+    scope = PostgresBudget(key, settings().app_secret_key).scope
+    db.execute(text('SELECT pg_advisory_xact_lock(hashtext(:scope))'), {'scope': scope})
+    params = {'scope': scope, 'event': event.ndr_id}
+    previous = db.execute(text("""SELECT conversation_id, opening FROM eval_sessions
+        WHERE credential_scope=:scope AND external_event_id=:event"""), params).one_or_none()
+    if previous:
+        return Started(conversation_id=previous.conversation_id, messages=[Reply(text=previous.opening)])
+    tenant = Tenant(name='Evaluator session')
+    db.add(tenant)
+    db.flush()
+    local_shipment = Shipment(tenant_id=tenant.id, awb=data.awb, status=shipment.status,
+                              payment_mode=event.payment_mode)
+    db.add(local_shipment)
+    db.flush()
+    ndr = NDREvent(tenant_id=tenant.id, shipment_id=local_shipment.id,
+                   external_event_id=event.ndr_id, reason=event.reason_code,
+                   attempt=event.attempt_no, occurred_at=event.attempted_at)
+    db.add(ndr)
+    db.flush()
+    conversation = Conversation(tenant_id=tenant.id, ndr_event_id=ndr.id, state='CONTACTED')
+    db.add(conversation)
+    db.flush()
+    opening = OPENINGS.get(event.reason_code, OPENINGS['CUSTOMER_NOT_REACHABLE'])
+    sealed = store.encrypt(f'{conversation.id}\n{key}'.encode()).decode()
+    db.execute(text("""INSERT INTO eval_sessions(conversation_id, credential_scope, external_event_id, sealed_key, opening)
+        VALUES (:id,:scope,:event,:sealed,:opening)"""),
+        {**params, 'id': conversation.id, 'sealed': sealed, 'opening': opening})
+    db.add(Message(tenant_id=tenant.id, conversation_id=conversation.id, actor='agent',
+                   channel='evaluator', protected_text=opening))
+    db.commit()
+    return Started(conversation_id=conversation.id, messages=[Reply(text=opening)])
+
+
+@router.post('/conversations/{id}/messages', response_model=Replies)
+async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Depends(credential_store),
+                             db: Session = Depends(get_db)):
+    session = db.execute(text('SELECT sealed_key FROM eval_sessions WHERE conversation_id=:id'),
+                         {'id': str(id)}).one_or_none()
+    conversation = db.scalar(select(Conversation).where(Conversation.id == str(id)).with_for_update()) if session else None
+    if conversation is None:
+        raise HTTPException(404, 'Evaluation conversation not found')
+    event = db.scalar(select(NDREvent).where(
+        NDREvent.id == conversation.ndr_event_id, NDREvent.tenant_id == conversation.tenant_id))
+    shipment = db.scalar(select(Shipment).where(
+        Shipment.id == event.shipment_id, Shipment.tenant_id == conversation.tenant_id)) if event else None
+    if shipment is None:
+        raise HTTPException(404, 'Evaluation shipment not found')
+    try:
+        binding, key = store.decrypt(session.sealed_key.encode()).decode().split('\n', 1)
+        if binding != str(id):
+            raise ValueError
+    except (InvalidToken, ValueError):
+        raise HTTPException(503, 'Evaluator credentials unavailable') from None
+    proposal = db.scalar(select(Proposal).where(
+        Proposal.conversation_id == str(id), Proposal.tenant_id == conversation.tenant_id,
+        Proposal.revision == conversation.revision, Proposal.action == 'reattempt'))
+    confirmation_requested = proposal is not None and decide_turn(
+        data.text, state='AWAITING_CONFIRMATION', current_revision=conversation.revision,
+        presented_revision=proposal.revision,
+    ) == TurnDecision.CONFIRMED
+    result = process_turn(db, conversation, event, Turn(text=data.text, proposal_id=proposal.id if proposal else None),
+                          channel='evaluator')
+    decision = result['decision']
+    if decision == TurnDecision.STOP_CONTACT:
+        reply = 'You have opted out of messages for this delivery.'
+    elif confirmation_requested and proposal.confirmation_status == 'confirmed':
+        attempt = Attempt.model_validate(proposal.payload)
+        reply, verified = await execute_reattempt(key, shipment, proposal, attempt, conversation.language)
+        if verified:
+            db.refresh(conversation, with_for_update=True)
+            if conversation.state == 'AWAITING_CONFIRMATION':
+                for state in ('EXECUTING', 'VERIFYING', 'RESOLVED'):
+                    conversation.state = transition(conversation.state, state)
+    elif result.get('reply'):
+        reply = result['reply']
+    elif result['interpretation']['primary'] in {Intent.ADDRESS, Intent.PREPAID, Intent.REFUSAL}:
+        reply = 'I can help arrange another delivery slot here. The delivery team can help with this request.'
+    else:
+        reply = 'Tell me the day and time for another delivery, for example “reschedule for tomorrow morning”.'
+    db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
+                   actor='agent', channel='evaluator', protected_text=reply))
+    db.commit()
+    return Replies(messages=[Reply(text=reply)])
+
+
+async def execute_reattempt(key, shipment, proposal, attempt, language):
+    today = datetime.now(INDIA_TIME).date()
+    if not today <= attempt.date <= today + timedelta(days=3) or attempt.date.weekday() == 6:
+        return 'That delivery date is no longer available. Please request a new slot.', False
+    try:
+        async with gateway_for(key) as gateway:
+            status = await submit_reattempt(gateway, shipment.tenant_id, shipment.awb, attempt, UUID(proposal.id))
+            if status == 'uncertain':
+                status = await reconcile_reattempt(gateway, shipment.tenant_id, UUID(proposal.id))
+            if status in {'verified', 'observed_match'}:
+                current = await gateway.get_shipment(shipment.awb)
+                if current.next_attempt == attempt:
+                    return VERIFIED.get(language, VERIFIED['en']), True
+            if status == 'rejected':
+                return 'The courier did not accept that slot. The delivery team can help.', False
+    except TMSError:
+        pass
+    return 'I couldn’t verify the courier update yet. The delivery team can check it.', False

@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     app_secret_key: str = 'development-only-change-this-secret'
     allowed_origins: str = 'http://localhost:5173'
     enable_eval_api: bool = False
+    eval_credential_key: SecretStr = SecretStr('')
     enable_voice: bool = False
     enable_automated_outreach: bool = False
     cron_job_token: str = ''
