@@ -1,6 +1,7 @@
 """NVIDIA interpretation for a reviewed synthetic evaluation corpus."""
 import json
 import re
+import asyncio
 
 import httpx
 from pydantic import ValidationError
@@ -15,13 +16,17 @@ class NvidiaProvider:
         self.key = key
         self.model = model
         self.transport = transport
+        self.usage = {'requests': 0, 'input_tokens': 0, 'output_tokens': 0, 'quota_responses': 0}
 
     async def interpret_synthetic(self, text: str) -> tuple[Interpretation, bool]:
         """Caller supplies a reviewed artificial turn, never live customer text."""
-        if self.key and self.model:
+        safe_text = re.sub(r'[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}', '[email]', text)
+        safe_text = re.sub(r'(?<!\w)\+?\d(?:[ .()-]*\d){6,}(?!\w)', '[number]', safe_text)
+        for attempt in range(2 if self.key and self.model else 0):
             try:
                 async with httpx.AsyncClient(transport=self.transport, timeout=12,
                                              trust_env=False, follow_redirects=False) as client:
+                    self.usage['requests'] += 1
                     response = await client.post(ENDPOINT, headers={'Authorization': f'Bearer {self.key}'},
                         json={
                             'model': self.model,
@@ -31,19 +36,36 @@ class NvidiaProvider:
                                     'Return one JSON object matching this schema. '
                                     + json.dumps(Interpretation.model_json_schema())
                                 )},
-                                {'role': 'user', 'content': text},
+                                {'role': 'user', 'content': safe_text},
                             ],
                             'temperature': 0,
                             'max_tokens': 1024,
                             'stream': False,
                         })
+                    if response.status_code == 429:
+                        self.usage['quota_responses'] += 1
+                        break
+                    if response.status_code in {500, 502, 503, 504} and attempt == 0:
+                        await asyncio.sleep(0.25)
+                        continue
                     response.raise_for_status()
-                    content = response.json()['choices'][0]['message']['content']
+                    data = response.json()
+                    usage = data.get('usage') or {}
+                    for target, source in [('input_tokens', 'prompt_tokens'), ('output_tokens', 'completion_tokens')]:
+                        value = usage.get(source)
+                        if type(value) is int and value >= 0:
+                            self.usage[target] += value
+                    content = data['choices'][0]['message']['content']
                     if isinstance(content, str):
                         fence = re.fullmatch(r'```(?:json)?\s*(.*?)\s*```', content.strip(), re.DOTALL)
                         if fence:
                             content = fence[1]
                     return Interpretation.model_validate_json(content), True
-            except (httpx.HTTPError, ValidationError, ValueError, KeyError, IndexError, TypeError):
-                pass
+            except httpx.TransportError:
+                if attempt == 0:
+                    await asyncio.sleep(0.25)
+                    continue
+                break
+            except (httpx.HTTPError, ValidationError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+                break
         return interpret(text), False

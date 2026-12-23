@@ -12,13 +12,26 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import Conversation, Message, NDREvent, OptOut, Proposal, User
-from app.recovery_intent import interpret
+from app.recovery_intent import Intent, interpret
 from app.recovery_policy import TurnDecision, decide_turn
 from app.security import bearer, current_user, require_membership
 from app.state import transition
 from app.tms import Attempt
 
 router = APIRouter()
+INDIA_TIME = timezone(timedelta(hours=5, minutes=30))
+
+REPLIES = {
+    'en': ('Could you confirm delivery on {date} in the {slot}?', 'What day and time would work for delivery?'),
+    'hi': ('क्या {date} को {slot} डिलीवरी ठीक रहेगी?', 'डिलीवरी के लिए कौन सा दिन और समय ठीक रहेगा?'),
+    'hinglish': ('{date} ko {slot} delivery theek rahegi?', 'Delivery ke liye kaunsa din aur time theek rahega?'),
+    'ta': ('{date} அன்று {slot} டெலிவரி செய்யலாமா?', 'டெலிவரிக்கு எந்த நாள், எந்த நேரம் வசதியாக இருக்கும்?'),
+}
+SLOT_NAMES = {
+    'hi': {'morning': 'सुबह', 'afternoon': 'दोपहर', 'evening': 'शाम'},
+    'hinglish': {'morning': 'subah', 'afternoon': 'dopahar', 'evening': 'shaam'},
+    'ta': {'morning': 'காலை', 'afternoon': 'மதியம்', 'evening': 'மாலை'},
+}
 
 
 class Turn(BaseModel):
@@ -44,7 +57,7 @@ def propose_reattempt(tenant_id: str, event_id: str, attempt: Attempt,
         raise HTTPException(404, 'NDR event not found')
     if blocked(db, tenant_id, event.shipment_id):
         raise HTTPException(409, 'Contact opted out')
-    today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+    today = datetime.now(INDIA_TIME).date()
     if not today <= attempt.date <= today + timedelta(days=3) or attempt.date.weekday() == 6:
         raise HTTPException(422, 'Delivery date is outside the allowed window')
     conversation = db.scalar(select(Conversation).where(
@@ -92,7 +105,8 @@ def customer_proposal(conversation_id: str, credentials=Depends(bearer),
         Proposal.revision == conversation.revision, Proposal.action == 'reattempt',
     ))
     if proposal is None:
-        raise HTTPException(404, 'Proposal not found')
+        return {'proposal_id': None, 'date': None, 'slot': None,
+                'state': conversation.state, 'confirmation_status': 'none'}
     return {'proposal_id': proposal.id, 'date': proposal.payload['date'], 'slot': proposal.payload['slot'],
             'state': conversation.state, 'confirmation_status': proposal.confirmation_status}
 
@@ -130,7 +144,46 @@ def customer_turn(conversation_id: str, data: Turn,
         proposal.confirmation_status = 'confirmed'
     interpretation = interpret(data.text)
     conversation.language = interpretation.language
+    next_proposal = None
+    reply = None
+    if decision == TurnDecision.CONTINUE and interpretation.primary == Intent.REATTEMPT:
+        confirm, reply = REPLIES[interpretation.language]
+        active = db.scalar(select(Proposal).where(
+            Proposal.tenant_id == conversation.tenant_id, Proposal.conversation_id == conversation.id,
+            Proposal.revision == conversation.revision,
+        ))
+        today = datetime.now(INDIA_TIME).date()
+        if (conversation.state in {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}
+                and active and active.confirmation_status == 'pending'
+                and not interpretation.secondary):
+            # A correction supersedes the offer even when details are still missing.
+            active.confirmation_status = 'superseded'
+            conversation.revision += 1
+            if conversation.state == 'AWAITING_CONFIRMATION':
+                conversation.state = transition(conversation.state, 'COLLECTING')
+        elif active is not None:
+            active = None
+            reply = None
+        if (reply and conversation.state in {'CONTACTED', 'COLLECTING'}
+                and interpretation.slot and interpretation.day_offset is not None
+                and not interpretation.needs_clarification):
+            requested = today + timedelta(days=interpretation.day_offset)
+            if requested.weekday() != 6:
+                attempt = Attempt(date=requested, slot=interpretation.slot)
+                conversation.state = transition(conversation.state, 'AWAITING_CONFIRMATION')
+                next_proposal = Proposal(
+                    tenant_id=conversation.tenant_id, conversation_id=conversation.id,
+                    revision=conversation.revision, action='reattempt',
+                    payload=attempt.model_dump(mode='json'),
+                )
+                db.add(next_proposal)
+                db.flush()
+                slot = SLOT_NAMES.get(interpretation.language, {}).get(attempt.slot, attempt.slot)
+                reply = confirm.format(date=attempt.date.isoformat(), slot=slot)
     db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                    actor='customer', channel='chat', protected_text=decision.value))
     db.commit()
-    return {'decision': decision.value, 'interpretation': interpretation.model_dump(mode='json')}
+    return {'decision': decision.value, 'interpretation': interpretation.model_dump(mode='json'),
+            'reply': reply, 'proposal': (
+                {'proposal_id': next_proposal.id, **next_proposal.payload} if next_proposal else None
+            )}

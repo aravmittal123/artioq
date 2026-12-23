@@ -25,6 +25,7 @@ class Interpretation(BaseModel):
     language: Literal['en', 'hi', 'hinglish', 'ta']
     slot: Literal['morning', 'afternoon', 'evening'] | None = None
     pincode: str | None = None
+    day_offset: Literal[0, 1, 2] | None = None
     needs_clarification: bool
 
 
@@ -32,13 +33,18 @@ WORDS = {
     Intent.ADDRESS: ('address', 'pincode', 'landmark', 'पता', 'पिनकोड', 'முகவரி'),
     Intent.PREPAID: ('prepaid', 'payment link', 'pay online', 'online pay', 'ऑनलाइन पेमेंट', 'பணம் செலுத்த'),
     Intent.REFUSAL: ('cancel', 'refuse', 'return to origin', 'नहीं चाहिए', 'ரத்து'),
-    Intent.REATTEMPT: ('reschedule', 'deliver tomorrow', 'retry delivery', 'parso', 'bhejna',
+    Intent.REATTEMPT: ('reschedule', 'deliver tomorrow', 'deliver today', 'retry delivery', 'parso', 'bhejna',
                        'कल भेज', 'परसों', 'நாளை', 'மறுநாள்'),
 }
 SLOTS = {
     'morning': ('morning', 'subah', 'सुबह', 'காலை'),
     'afternoon': ('afternoon', 'dopahar', 'दोपहर', 'மதியம்'),
     'evening': ('evening', 'shaam', 'शाम', 'மாலை'),
+}
+RELATIVE_DAYS = {
+    0: ('today', 'aaj', 'आज', 'இன்று'),
+    1: ('tomorrow', 'நாளை'),
+    2: ('day after tomorrow', 'parso', 'परसों', 'மறுநாள்'),
 }
 
 
@@ -70,11 +76,18 @@ def interpret(text: str) -> Interpretation:
             if intent not in target:
                 target.append(intent)
     active = [intent for intent in positive if intent not in negated]
-    slots = [slot for slot, words in SLOTS.items() if any(_contains(normalized, word) for word in words)]
+    scheduling_text = ' '.join(clause for clause in re.split(r'[,;]|\bbut\b', normalized)
+                               if not re.search(r"\b(nahi|mat|never|don't|do not|no)\b|வேண்டாம்", clause))
+    slots = [slot for slot, words in SLOTS.items() if any(_contains(scheduling_text, word) for word in words)]
+    day_text = scheduling_text.replace('day after tomorrow', 'day-after')
+    days = [day for day, words in RELATIVE_DAYS.items() if any(
+        _contains(day_text, 'day-after' if word == 'day after tomorrow' else word) for word in words
+    )] if Intent.REATTEMPT in active else []
     pincodes = set(re.findall(r'(?<!\d)[1-9][0-9]{5}(?!\d)', normalized)) if Intent.ADDRESS in active else set()
     return Interpretation(primary=active[0] if active else Intent.UNKNOWN, secondary=active[1:],
                           negated=negated, language=language,
                           slot=slots[0] if len(slots) == 1 else None,
                           pincode=next(iter(pincodes)) if len(pincodes) == 1 else None,
+                          day_offset=days[0] if len(days) == 1 else None,
                           needs_clarification=len(active) != 1 or bool(negated)
-                          or len(slots) > 1 or len(pincodes) > 1)
+                          or len(slots) > 1 or len(pincodes) > 1 or len(days) > 1)

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 
-type Proposal = { proposal_id: string; date: string; slot: string; state: string; confirmation_status: string }
+type Proposal = { proposal_id: string | null; date: string | null; slot: string | null; state: string; confirmation_status: string }
 
 export function RecoveryChat() {
   const [credentials] = useState(() => ({
@@ -49,7 +49,9 @@ export function RecoveryChat() {
       } else if (data.decision === 'CONFIRMED') {
         setFeedback('Your confirmation has been recorded. The delivery team still needs to update the courier.')
       } else {
-        setFeedback('The proposal is unchanged. Reply “yes” to confirm this slot or “STOP” to opt out.')
+        if (data.proposal) setProposal({ ...proposal, ...data.proposal, confirmation_status: 'pending' })
+        else if (data.reply) setProposal({ ...proposal, proposal_id: null, date: null, slot: null })
+        setFeedback(data.reply || 'Reply “yes” to confirm an active proposal or “STOP” to opt out.')
       }
       setMessage('')
     } catch {
@@ -62,7 +64,7 @@ export function RecoveryChat() {
   return <main className="login"><section className="login-card">
     <img src="/artioq-logo.png" alt="Artioq Smart Logistics" />
     <h1>Delivery recovery</h1>
-    {proposal && !closed && <p>Proposed delivery: <strong>{proposal.date}, {proposal.slot}</strong> (India time)</p>}
+    {proposal?.proposal_id && !closed && <p>Proposed delivery: <strong>{proposal.date}, {proposal.slot}</strong> (India time)</p>}
     <p role="status">{feedback}</p>
     {proposal && !closed && <form onSubmit={send}>
       <label>Reply<input value={message} onChange={event => setMessage(event.target.value)}

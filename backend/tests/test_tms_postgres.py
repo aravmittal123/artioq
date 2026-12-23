@@ -62,6 +62,15 @@ def test_customer_confirmation_and_opt_out_gate_operator_write():
         customer = {'Authorization': 'Bearer ' + proposal['customer_token']}
         write = f'/api/v1/tenants/{tenant}/tms/reattempts/{proposal["proposal_id"]}'
         assert client.post(write, headers=operator).status_code == 409
+        correction = client.post(chat, headers=customer, json={'text': 'Please reschedule for today evening'})
+        if date_value == datetime.now(timezone(timedelta(hours=5, minutes=30))).date():
+            replacement = correction.json()['proposal']
+            assert replacement['slot'] == 'evening'
+            assert client.post(chat, headers=customer, json={
+                'text': 'yes', 'proposal_id': proposal['proposal_id'],
+            }).json()['decision'] == 'CONTINUE'
+            proposal['proposal_id'] = replacement['proposal_id']
+            write = f'/api/v1/tenants/{tenant}/tms/reattempts/{proposal["proposal_id"]}'
         assert client.post(chat, headers=customer, json={
             'text': 'हाँ', 'proposal_id': proposal['proposal_id'],
         }).json()['decision'] == 'CONFIRMED'
