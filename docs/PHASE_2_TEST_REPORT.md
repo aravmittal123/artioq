@@ -1,6 +1,29 @@
 # Artioq Phase 2 engineering report
 
-**Verdict: PARTIAL.** The read integration and a single disposable reschedule were verified. The worker now supports scheduled sync. Durable reattempt recovery was verified against PostgreSQL with simulated courier response loss. The full acceptance matrix remains open.
+**Phase 2 competition readiness: PASS for the integration milestone. Extended engineering checklist: PARTIAL.** The official sandbox supports each pilot write outcome checked, and Artioq demonstrated its complete authorized reattempt path. Phase 3 can build the customer workflows, including calls to the verified address and prepaid operations. This verdict applies to Phase 2 integration and does not certify the whole competition submission.
+
+## Final closure
+
+### A. Mandatory competition requirements
+
+| Phase 2 requirement | Result | Evidence |
+|---|---|---|
+| Authenticate and ingest Dellivery NDRs | PASS | Live sandbox worker fetched ten pages. PostgreSQL tests verify scheduled intervals, rollback, duplicate prevention, restart and graceful exit. |
+| Preserve NDR reason and required identity fields | PASS | The five codes present in the official 2,000-event pilot pack are preserved verbatim. Focused tests cover unknown codes, missing optional payment mode and missing required fields. |
+| Keep requests bounded under provider faults | PASS | Deterministic transport tests cover invalid credentials, 403, 429, 500, network timeout, malformed payloads and retry exhaustion. PostgreSQL verifies that 30 of 35 concurrent reservations are admitted, a shared cooldown survives across instances, and capacity recovers. |
+| Verify pilot TMS write-back | PASS | The authorized application reattempt passed with independent live read-back. A direct sandbox address correction returned HTTP 200 and the subsequent GET matched all four fields. Direct prepaid verification returned a payment link and persisted `PREPAID_PENDING`. Address and prepaid remain provider contract evidence, with application customer workflows following in Phase 3. |
+| Keep operation state safe after an interrupted write | PASS | PostgreSQL process tests prove that operation intent survives the dispatch boundary and that replay does not submit a second write. |
+| Report integration health | PASS | Persisted success, failure and recovery tests verify unknown, healthy, degraded and healthy transitions. The tenant endpoint exposes the status without credentials or customer data. |
+
+### B. Optional engineering improvements
+
+Webhook delivery is optional in the pilot brief. Monitoring counters may lose unflushed samples on abrupt process exit. Shipment checkpoints and durable write intent have separate transaction boundaries. See [technical debt](TECHNICAL_DEBT.md).
+
+### C. External verification limitations
+
+Live 403 and 429 responses were not observed. Deterministic tests cover both paths. No live traffic was generated to force a 429. No external limitation blocks the Phase 3 handoff.
+
+Final regression used isolated PostgreSQL with ARTIOQ_POSTGRES_TESTS=1. The full backend suite passed 30 tests with zero failures or skips and one dependency deprecation warning.
 
 ## Implementation
 
@@ -35,9 +58,9 @@ flowchart LR
 
 Apply the migration, then configure `TMS_TENANT_ID` with the local Artioq tenant ID and `TMS_API_KEY` with that tenant's sandbox key. All processes sharing a key and PostgreSQL database must use the same application secret for quota fingerprints. Run `python backend/scripts/sync_tms.py` with `PYTHONPATH=backend` from the repository root. Each invocation processes at most ten pages and resumes from the saved checkpoint.
 
-## Remaining acceptance work
+## Earlier verification and remediation history
 
-## Remediation audit
+## Historical remediation audit
 
 ### Scheduled worker and authorized sandbox write
 

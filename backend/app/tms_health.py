@@ -3,6 +3,16 @@ from sqlalchemy import text
 from app.db import SessionLocal
 
 
+def integration_state(metrics):
+    if not metrics:
+        return 'unknown'
+    success = metrics['last_batch_success']
+    failure = metrics['last_batch_failure']
+    if failure and (not success or failure >= success):
+        return 'degraded'
+    return 'healthy' if success else 'unknown'
+
+
 class RequestMetrics:
     def __init__(self):
         self.counts = dict(requests=0, latency_ms=0, rate_limited=0, server_errors=0, retries=0)

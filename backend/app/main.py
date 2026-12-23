@@ -13,6 +13,7 @@ from app.models import Conversation, Membership, NDREvent, Shipment, User
 from app.security import current_user, issue_token, passwords, require_membership
 from app.worker import run_batch
 from app.tms import TMSError
+from app.tms_health import integration_state
 from app.tms_writes import recover_confirmed_reattempt
 
 app = FastAPI(title='Artioq', docs_url='/docs' if settings().app_env != 'production' else None)
@@ -88,6 +89,7 @@ def tms_status(tenant_id: str, user: User = Depends(current_user), db: Session =
         'next_page': row['next_page'] if row else None,
         'last_completed_scan_at': row['last_success'] if row else None,
         'metrics': dict(metrics) if metrics else None,
+        'status': integration_state(metrics),
         'uncertain_writes': writes.get('uncertain', 0),
         'reconciled_operations': writes.get('observed_match', 0),
     }

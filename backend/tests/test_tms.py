@@ -4,11 +4,13 @@ from datetime import date
 import httpx
 import pytest
 
-from app.tms import Attempt, Gateway, TMSError, UncertainWrite
+from app.tms import Attempt, Event, Gateway, TMSError, UncertainWrite, retry_after
 
 
 @pytest.mark.parametrize('scenario,category,attempts', [
     ('unauthorized', 'authentication', 1),
+    ('forbidden', 'authorization', 1),
+    ('server_error', 'transient', 4),
     ('malformed', 'invalid_schema', 1),
     ('pagination', 'invalid_pagination', 1),
     ('timeout', 'transport', 4),
@@ -17,6 +19,10 @@ def test_read_errors_are_classified_and_bounded(scenario, category, attempts):
     def handler(request):
         if scenario == 'unauthorized':
             return httpx.Response(401)
+        if scenario == 'forbidden':
+            return httpx.Response(403)
+        if scenario == 'server_error':
+            return httpx.Response(500)
         if scenario == 'malformed':
             return httpx.Response(200, headers={'Content-Type': 'application/json'}, content=b'{')
         if scenario == 'pagination':
@@ -35,6 +41,39 @@ def test_read_errors_are_classified_and_bounded(scenario, category, attempts):
         assert budget.calls == attempts
 
     asyncio.run(run())
+
+
+EVENT = dict(ndr_id='ndr-1', awb='awb-1', brand='Pilot', attempt_no=1,
+             attempted_at='2026-12-23T00:00:00Z')
+
+
+@pytest.mark.parametrize('reason', [
+    'CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'FUTURE_DELIVERY_REQUESTED',
+    'CUSTOMER_REFUSED', 'COD_NOT_READY', 'NEW_PROVIDER_REASON',
+])
+def test_normalization_preserves_reason_codes_and_missing_optional_field(reason):
+    event = Event.model_validate(EVENT | {'reason_code': reason})
+    assert event.reason_code == reason
+    assert event.payment_mode is None
+    assert event.attempted_at.utcoffset().total_seconds() == 0
+
+
+@pytest.mark.parametrize('field', [*EVENT, 'reason_code'])
+def test_normalization_rejects_missing_required_fields(field):
+    from pydantic import ValidationError
+    data = EVENT | {'reason_code': 'ADDRESS_ISSUE'}
+    del data[field]
+    with pytest.raises(ValidationError):
+        Event.model_validate(data)
+
+
+def test_retry_after_formats():
+    from datetime import datetime, timedelta, timezone
+    from email.utils import format_datetime
+    future = format_datetime(datetime.now(timezone.utc) + timedelta(seconds=30), usegmt=True)
+    assert 25 <= retry_after(future) <= 30
+    assert retry_after('5') == 5
+    assert retry_after('invalid') == 60
 
 
 class Budget:

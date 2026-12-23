@@ -16,6 +16,7 @@ from app.db import SessionLocal, engine
 from app.models import Shipment, Tenant
 from app.tms import Attempt, Event, Page, ShipmentState, UncertainWrite
 from app.tms_sync import checkpoint, persist_page
+from app.tms_health import integration_state, record_health
 from app.tms_writes import reconcile_reattempt, submit_reattempt
 
 pytestmark = pytest.mark.skipif(
@@ -29,6 +30,47 @@ def make_tenant():
         tenant = Tenant(name='fault test')
         db.add(tenant)
     return tenant.id
+
+
+def test_shared_quota_concurrency_cooldown_and_recovery():
+    from app.tms_sync import PostgresBudget
+    key = str(uuid4())
+    first, second = (PostgresBudget(key, 'test') for _ in range(2))
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        waits = list(pool.map(lambda i: (first if i % 2 else second)._update(30), range(35)))
+    assert waits.count(0) == 30
+    assert sum(value > 0 for value in waits) == 5
+    first._update(30, 120)
+    assert second._update(30) > 60
+    with SessionLocal.begin() as db:
+        db.execute(text("""UPDATE tms_reservations SET reserved_at=clock_timestamp()-interval '61 seconds'
+            WHERE scope=:scope"""), {'scope': first.scope})
+    assert second._update(30) > 0
+    with SessionLocal.begin() as db:
+        db.execute(text("""UPDATE tms_quota SET cooldown=clock_timestamp()-interval '1 second'
+            WHERE scope=:scope"""), {'scope': first.scope})
+    assert second._update(30) == 0
+
+
+def test_persisted_health_success_degraded_and_recovered():
+    tenant = make_tenant()
+
+    def snapshot():
+        with SessionLocal() as db:
+            return db.execute(text('SELECT * FROM tms_health WHERE tenant_id=:t'),
+                              {'t': tenant}).mappings().one_or_none()
+
+    assert integration_state(snapshot()) == 'unknown'
+    record_health(tenant, success=True, requests=1)
+    assert integration_state(snapshot()) == 'healthy'
+    record_health(tenant, success=False, requests=2, rate_limited=1, retries=1)
+    degraded = snapshot()
+    assert integration_state(degraded) == 'degraded'
+    assert degraded['requests'] == 3 and degraded['rate_limited'] == degraded['retries'] == 1
+    record_health(tenant, success=True)
+    recovered = snapshot()
+    assert integration_state(recovered) == 'healthy'
+    assert recovered['last_batch_failure'] == degraded['last_batch_failure']
 
 
 def test_page_rollback_then_concurrent_resume():

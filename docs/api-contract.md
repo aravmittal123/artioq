@@ -39,10 +39,10 @@ Created a synthetic NDR using the development tenant. The shipment's initial `ne
 | Unknown shipment | HTTP 404. |
 | Last open NDR page | HTTP 200 with null `next_page`. |
 | Out-of-window reattempt date | HTTP 422. |
-| Address update using an unserviceable pincode | HTTP 422. Twelve subsequent pincode probes yielded no serviceable candidate, so successful address write-back remains unverified. |
+| Address update | An unserviceable pincode returned HTTP 422. A later serviceability check on a pincode drawn from the pilot pack succeeded. On a fresh disposable shipment, one correction returned HTTP 200. An independent GET confirmed the new street, landmark, city, and pincode against the request and confirmed that the street changed from its initial value. |
 | Prepaid conversion | HTTP 200 with a payment link. Independent GET changed from `COD` to `PREPAID_PENDING`. No payment was submitted. |
 | Return to origin | HTTP 200. Independent GET returned `RTO_CONFIRMED`. |
 | Opt out and same-key replay | HTTP 200 with `opted_out: true` on independent GET. Replay returned HTTP 200 with an identical JSON response. |
 | Transient server errors | The earlier scheduled live run recorded two HTTP 500s and recovered on retry. |
 
-Provider HTTP 403, live HTTP 429 headers, webhook delivery, and successful address write-back remain unverified. The write-loss and HTTP 429 cases were tested with the local simulator. The sandbox was not deliberately overloaded.
+Provider HTTP 403 and live HTTP 429 headers remain unverified. Both response paths have deterministic transport tests. Webhook delivery is optional under the pilot brief. The sandbox was not deliberately overloaded.
