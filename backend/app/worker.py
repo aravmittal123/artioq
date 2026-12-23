@@ -8,6 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.config import settings
 from app.db import SessionLocal
 from app.jobs import claim_due, finish
+from app.recovery_outreach import simulate_reminder
 from app.tms import TMSError
 from app.tms_sync import sync_configured_tenant
 
@@ -21,6 +22,9 @@ def run_batch():
         for job in claim_due(db):
             if job.kind == 'heartbeat':
                 finish(db, job, True)
+                completed += 1
+            elif job.kind == 'recovery_reminder':
+                simulate_reminder(db, job)
                 completed += 1
             else:
                 logging.warning('No handler for job %s', job.id)

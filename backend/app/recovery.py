@@ -10,8 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.db import get_db
-from app.models import Conversation, Message, NDREvent, OptOut, Proposal, User
+from app.db import SessionLocal, get_db
+from app.models import Conversation, Job, Message, NDREvent, OptOut, Proposal, User
 from app.recovery_intent import Intent, interpret
 from app.recovery_policy import TurnDecision, decide_turn
 from app.security import bearer, current_user, require_membership
@@ -85,6 +85,20 @@ def propose_reattempt(tenant_id: str, event_id: str, attempt: Attempt,
                         revision=conversation.revision, action='reattempt',
                         payload=attempt.model_dump(mode='json'))
     db.add(proposal)
+    if not db.scalar(select(Message.id).where(
+        Message.tenant_id == tenant_id, Message.conversation_id == conversation.id,
+        Message.actor == 'agent', Message.channel == 'chat',
+    ).limit(1)):
+        from app.recovery_copy import opening
+        db.add(Message(tenant_id=tenant_id, conversation_id=conversation.id, actor='agent',
+                       channel='chat', protected_text=opening(event.reason)))
+    if not db.scalar(select(Job.id).where(
+        Job.tenant_id == tenant_id, Job.idempotency_key == f'reminder:{conversation.id}',
+    )):
+        db.add(Job(tenant_id=tenant_id, kind='recovery_reminder',
+                   idempotency_key=f'reminder:{conversation.id}',
+                   payload={'conversation_id': conversation.id},
+                   due_at=datetime.now(timezone.utc) + timedelta(minutes=20)))
     db.commit()
     return {'conversation_id': conversation.id, 'proposal_id': proposal.id, 'customer_token': token,
             'chat_path': f'/recovery?conversation={conversation.id}#token={token}'}
@@ -100,22 +114,35 @@ def customer_proposal(conversation_id: str, credentials=Depends(bearer),
     ))
     if conversation is None:
         raise HTTPException(404, 'Conversation not found')
+    rows = db.scalars(select(Message).where(
+        Message.tenant_id == conversation.tenant_id, Message.conversation_id == conversation.id,
+        Message.channel.in_(('chat', 'voice', 'simulator')),
+    ).order_by(Message.created_at.desc(), Message.id.desc()).limit(50)).all()
+    history = [{'id': row.id, 'actor': row.actor, 'channel': row.channel,
+                'text': row.protected_text if row.actor == 'agent' else {
+                    'STOP_CONTACT': 'Opted out',
+                    'CONFIRMED': 'Confirmed the proposed slot',
+                }.get(row.protected_text, 'Reply received')} for row in reversed(rows)]
     proposal = db.scalar(select(Proposal).where(
         Proposal.conversation_id == conversation.id, Proposal.tenant_id == conversation.tenant_id,
         Proposal.revision == conversation.revision, Proposal.action == 'reattempt',
     ))
     if proposal is None:
         return {'proposal_id': None, 'date': None, 'slot': None,
-                'state': conversation.state, 'confirmation_status': 'none'}
+                'state': conversation.state, 'confirmation_status': 'none', 'history': history}
     return {'proposal_id': proposal.id, 'date': proposal.payload['date'], 'slot': proposal.payload['slot'],
-            'state': conversation.state, 'confirmation_status': proposal.confirmation_status}
+            'state': conversation.state, 'confirmation_status': proposal.confirmation_status, 'history': history}
 
 
 @router.post('/api/v1/customer/recovery/{conversation_id}/messages')
 def customer_turn(conversation_id: str, data: Turn,
                   credentials=Depends(bearer),
                   db: Session = Depends(get_db)):
-    digest = sha256(credentials.credentials.encode()).hexdigest()
+    return authenticated_turn(db, conversation_id, credentials.credentials, data)
+
+
+def authenticated_turn(db, conversation_id, token, data, *, channel='chat'):
+    digest = sha256(token.encode()).hexdigest()
     conversation = db.scalar(select(Conversation).where(
         Conversation.id == conversation_id, Conversation.customer_token_hash == digest,
         Conversation.customer_token_expires_at > datetime.now(timezone.utc),
@@ -127,7 +154,26 @@ def customer_turn(conversation_id: str, data: Turn,
     ))
     if event is None:
         raise HTTPException(404, 'Conversation not found')
-    return process_turn(db, conversation, event, data)
+    return process_turn(db, conversation, event, data, channel=channel)
+
+
+def process_voice_turn(conversation_id: str, token: str, proposal_id: UUID | None,
+                       transcript: str) -> str:
+    with SessionLocal() as db:
+        result = authenticated_turn(db, conversation_id, token, Turn(
+            text=transcript, proposal_id=proposal_id,
+        ), channel='voice')
+    decision = result['decision']
+    language = result.get('interpretation', {}).get('language', 'en')
+    if decision == TurnDecision.STOP_CONTACT:
+        return 'You have opted out of messages for this delivery.'
+    if decision == TurnDecision.CONFIRMED:
+        return {
+            'hi': 'आपकी पुष्टि दर्ज हो गई है।',
+            'hinglish': 'Aapki confirmation darj ho gayi hai.',
+            'ta': 'உங்கள் உறுதிப்படுத்தல் பதிவு செய்யப்பட்டது.',
+        }.get(language, 'Your confirmation has been recorded.')
+    return result['reply'] or REPLIES[language][1]
 
 
 def process_turn(db: Session, conversation: Conversation, event: NDREvent, data: Turn,
@@ -188,6 +234,9 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
                 reply = confirm.format(date=attempt.date.isoformat(), slot=slot)
     db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                    actor='customer', channel=channel, protected_text=decision.value))
+    if channel in {'chat', 'voice'} and reply:
+        db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
+                       actor='agent', channel=channel, protected_text=reply))
     db.commit()
     return {'decision': decision.value, 'interpretation': interpretation.model_dump(mode='json'),
             'reply': reply, 'proposal': (

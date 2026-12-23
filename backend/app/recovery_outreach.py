@@ -1,0 +1,35 @@
+"""Reminder simulator that records its output in the customer history."""
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+
+from app.models import Conversation, Job, Message, NDREvent
+from app.recovery import blocked
+from app.recovery_copy import REMINDERS
+
+
+def simulate_reminder(db, claimed: Job):
+    job = db.scalar(select(Job).where(
+        Job.id == claimed.id, Job.status == 'running', Job.attempts == claimed.attempts,
+    ).with_for_update().execution_options(populate_existing=True))
+    if job is None:
+        return
+    conversation = db.scalar(select(Conversation).where(
+        Conversation.id == job.payload.get('conversation_id'), Conversation.tenant_id == job.tenant_id,
+    ).with_for_update())
+    if conversation and conversation.state in {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}:
+        event = db.scalar(select(NDREvent).where(
+            NDREvent.id == conversation.ndr_event_id, NDREvent.tenant_id == job.tenant_id,
+        ))
+        customer_replied = db.scalar(select(Message.id).where(
+            Message.conversation_id == conversation.id, Message.tenant_id == job.tenant_id,
+            Message.actor == 'customer',
+        ).limit(1))
+        if (event and not customer_replied and conversation.customer_token_expires_at
+                and conversation.customer_token_expires_at > datetime.now(timezone.utc)
+                and not blocked(db, job.tenant_id, event.shipment_id)):
+            db.add(Message(tenant_id=job.tenant_id, conversation_id=conversation.id,
+                           actor='agent', channel='simulator',
+                           protected_text=REMINDERS.get(conversation.language, REMINDERS['en'])))
+    job.status, job.lease_until = 'completed', None
+    db.commit()

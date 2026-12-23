@@ -49,3 +49,15 @@ The evaluator now accepts labeled address fields, preserves unspecified fields, 
 Disposable sandbox checks verified full address, landmark-only update, prepaid pending with a link, and return to sender. Independent reads showed no change before confirmation and the requested state afterward. The first prepaid attempt hit the provider quota and remained uncertain locally with COD unchanged remotely. A fresh disposable event passed after the quota window recovered. No ambiguous write was resent.
 
 The full PostgreSQL run passed **59 tests, zero failures or skips**. The new HTTP/PostgreSQL tests count one outbound write for each confirmed action even when confirmation is replayed. Free-form address collection and broad multilingual phrasing are still outside this implementation.
+
+### Chat history, reminders, and voice
+
+The customer page restores its opening and saved turn summaries. A worker job can add one clearly labeled simulated reminder for an unanswered eligible conversation. It checks the conversation state, credential expiry, and shipment opt-out before recording a reminder. The test runs the worker twice and verifies only one entry. The voice adapter now feeds finalized, consented replies into the same authenticated conversation service. A speech double confirmed a proposal in Hindi and the chat snapshot showed the saved confirmation. The production frontend build passed and the PostgreSQL suite passed **59 tests with no failures or skips**.
+
+### End-to-end pilot benchmark
+
+The evaluator replayed 300 pilot conversations against a local PostgreSQL database and an isolated courier simulator. Literal replay produced 42 proposals and saw no explicit confirmation turns. It made no writes, observed 14 of 15 opt-outs, and left all 21 no-reply cases unchanged. The 55 redirection, closure, and no-promise labels do not currently have matching evaluator outcome handlers.
+
+In a separate pass, a synthetic yes followed each open proposal. This resulted in 42 simulated writes matching the gold action category, 39 reattempts and three prepaid conversions, out of 209 cases with a gold write action. There were no duplicate writes or writes in a different gold action category. This comparison does not verify gold dates, slots, or address fields. The remaining 167 cases did not produce the expected write. No real shipments were changed. Pilot text stayed local and the run consumed no model tokens. The simulator's observed p95 original-turn latency was 47 ms on this machine.
+
+Reproduce the literal pass with `python backend/scripts/benchmark_recovery.py <pilot-zip>` using an isolated migrated local PostgreSQL database, `ARTIOQ_POSTGRES_TESTS=1`, and `PYTHONPATH=backend`. The optional `--confirm-proposals` flag runs the synthetic-consent variant. Phase 3 remains partial because proposal coverage, broader multilingual and entity handling, and automatic first-contact initiation are unfinished.

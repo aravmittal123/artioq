@@ -36,8 +36,11 @@ def test_customer_confirmation_and_opt_out_gate_operator_write():
     from datetime import timedelta
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.models import Membership, NDREvent, User
+    from app.models import Job, Membership, NDREvent, User
     from app.security import issue_token
+    from app.voice_session import customer_voice_session
+    from app.worker import run_batch
+    from uuid import UUID
 
     tenant = make_tenant()
     with SessionLocal.begin() as db:
@@ -61,6 +64,14 @@ def test_customer_confirmation_and_opt_out_gate_operator_write():
         chat = f'/api/v1/customer/recovery/{proposal["conversation_id"]}/messages'
         customer = {'Authorization': 'Bearer ' + proposal['customer_token']}
         write = f'/api/v1/tenants/{tenant}/tms/reattempts/{proposal["proposal_id"]}'
+        with SessionLocal.begin() as db:
+            db.query(Job).filter_by(tenant_id=tenant, kind='recovery_reminder').update({
+                Job.due_at: datetime.now(timezone.utc) - timedelta(seconds=1),
+            })
+        run_batch()
+        run_batch()
+        history = client.get(chat.removesuffix('/messages'), headers=customer).json()['history']
+        assert [item['channel'] for item in history] == ['chat', 'simulator']
         assert client.post(write, headers=operator).status_code == 409
         correction = client.post(chat, headers=customer, json={'text': 'Please reschedule for today evening'})
         if date_value == datetime.now(timezone(timedelta(hours=5, minutes=30))).date():
@@ -71,9 +82,28 @@ def test_customer_confirmation_and_opt_out_gate_operator_write():
             }).json()['decision'] == 'CONTINUE'
             proposal['proposal_id'] = replacement['proposal_id']
             write = f'/api/v1/tenants/{tenant}/tms/reattempts/{proposal["proposal_id"]}'
-        assert client.post(chat, headers=customer, json={
-            'text': 'हाँ', 'proposal_id': proposal['proposal_id'],
-        }).json()['decision'] == 'CONFIRMED'
+        class Speech:
+            calls = 0
+
+            async def transcribe(self, audio, language):
+                self.calls += 1
+                assert language == 'hi'
+                return 'हाँ।'
+
+            async def synthesize(self, text, language):
+                return text.encode()
+
+        speech = Speech()
+        voice = customer_voice_session(speech, speech, conversation_id=proposal['conversation_id'],
+                                       token=proposal['customer_token'], proposal_id=UUID(proposal['proposal_id']))
+        with pytest.raises(PermissionError):
+            asyncio.run(voice.respond(proposal['conversation_id'], b'audio', 'hi', consent=False, final=True))
+        with pytest.raises(ValueError):
+            asyncio.run(voice.respond(proposal['conversation_id'], b'audio', 'hi', consent=True))
+        assert speech.calls == 0
+        reply = asyncio.run(voice.respond(proposal['conversation_id'], b'audio', 'hi', consent=True, final=True))
+        assert 'पुष्टि' in reply.decode()
+        assert client.get(chat.removesuffix('/messages'), headers=customer).json()['confirmation_status'] == 'confirmed'
         assert client.post(chat, headers=customer, json={'text': 'STOP'}).json()['decision'] == 'STOP_CONTACT'
         assert client.post(write, headers=operator).status_code == 409
         assert client.post(path, headers=operator, json={
