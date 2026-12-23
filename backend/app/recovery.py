@@ -260,6 +260,9 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
     )) if data.proposal_id else None
     decision = decide_turn(data.text, state=conversation.state, current_revision=conversation.revision,
                            presented_revision=proposal.revision if proposal else None)
+    db.add(TimelineEvent(tenant_id=conversation.tenant_id, shipment_id=event.shipment_id,
+                         event_type='customer_turn',
+                         metadata_json={'conversation_id': conversation.id, 'status': decision.value}))
     if conversation.owner == 'HUMAN' and decision != TurnDecision.STOP_CONTACT:
         interpretation = interpret(data.text)
         db.commit()

@@ -191,3 +191,205 @@ def test_additional_evaluator_writes_require_confirmation(monkeypatch, message, 
 ])
 def test_temporary_unavailability_wrong_recipient_and_negation_do_not_propose_write(message):
     assert requested_action(message, interpret(message).model_dump(mode='json')) is None
+
+
+@pytest.mark.parametrize('action', ['reattempt', 'address'])
+@pytest.mark.parametrize('takeover_at_dispatch', [False, True])
+def test_worker_reconciles_both_ledgers_after_read_outage(monkeypatch, action, takeover_at_dispatch):
+    import asyncio
+    from app import tms_reconciliation
+    from app import worker
+    from app.models import Job
+
+    config = settings()
+    monkeypatch.setattr(config, 'enable_eval_api', True)
+    monkeypatch.setattr(config, 'eval_credential_key', type(config.eval_credential_key)(Fernet.generate_key().decode()))
+    awb, key = uuid4().hex, 'test-' + uuid4().hex
+    state = dict(awb=awb, status='OPEN', next_attempt=None, payment_mode='COD',
+                 address=dict(line1='10 Test Lane', city='Delhi', landmark='Old Gate', pincode='110001'))
+    writes = []
+    recovery_reads = []
+    readable = True
+    remaining_before_takeover = None
+
+    def transport(request):
+        nonlocal readable
+        assert request.headers['Authorization'] == 'Bearer ' + key
+        if request.url.path == '/v1/ndr':
+            event = dict(ndr_id=awb, awb=awb, brand='test', reason_code='ADDRESS_ISSUE',
+                         attempt_no=1, attempted_at='2026-12-23T00:00:00Z')
+            return httpx.Response(200, json=dict(data=[event], page=1, per_page=50, total=1, next_page=None))
+        if '/pincodes/' in request.url.path:
+            return httpx.Response(200, json=dict(pincode='110001', valid=True, serviceable=True))
+        if request.method == 'POST':
+            writes.append(request.url.path)
+            payload = json.loads(request.content)
+            if action == 'reattempt':
+                state['next_attempt'] = {key: payload[key] for key in ('date', 'slot')}
+            else:
+                state['address'] = payload
+            readable = False
+            raise httpx.ReadTimeout('simulated lost response', request=request)
+        if not readable:
+            return httpx.Response(503)
+        if writes:
+            recovery_reads.append(request.method)
+        return httpx.Response(200, json=state)
+
+    class Budget:
+        async def acquire(self, *, bulk):
+            nonlocal remaining_before_takeover
+            if remaining_before_takeover is not None:
+                remaining_before_takeover -= 1
+                if remaining_before_takeover == 0:
+                    with SessionLocal.begin() as db:
+                        db.execute(text("""UPDATE conversations SET owner='HUMAN', state='HUMAN_OWNED'
+                            WHERE id=:id"""), {'id': conversation})
+                    remaining_before_takeover = None
+
+    def gateway(api_key, *_):
+        return Gateway(api_key, Budget(), transport=httpx.MockTransport(transport), jitter=lambda *_: 0)
+
+    monkeypatch.setattr(evaluator, 'gateway_for', gateway)
+    monkeypatch.setattr(tms_reconciliation, 'Gateway', gateway)
+    with TestClient(app) as client:
+        created = client.post('/api/eval/conversations', json={'awb': awb, 'tms_api_key': key})
+        assert created.status_code == 200
+        conversation = created.json()['conversation_id']
+        path = f'/api/eval/conversations/{conversation}/messages'
+        day = 'tomorrow' if datetime.now(INDIA_TIME).weekday() == 6 else 'today'
+        request = f'Please reschedule for {day} morning' if action == 'reattempt' else 'Change landmark; landmark: New Gate'
+        assert client.post(path, json={'text': request}).status_code == 200
+        if takeover_at_dispatch:
+            remaining_before_takeover = 1 if action == 'reattempt' else 2
+        reply = client.post(path, json={'text': 'yes'})
+        assert not reply.json()['messages'][0]['text'].startswith('The courier confirmed')
+        if not takeover_at_dispatch:
+            assert 'couldn’t verify' in reply.json()['messages'][0]['text']
+    with SessionLocal() as db:
+        tenant_id = db.scalar(text('SELECT tenant_id FROM conversations WHERE id=:id'), {'id': conversation})
+        job = db.query(Job).filter_by(tenant_id=tenant_id, kind='tms_reconcile').one()
+        assert job.status == 'pending'
+        job_id = job.id
+    if takeover_at_dispatch:
+        assert writes == []
+        assert asyncio.run(tms_reconciliation.reconcile_operation(tenant_id, job.payload))
+        return
+    readable = True
+
+    def claim_only_fixture(db, **kwargs):
+        claimed = db.get(Job, job_id)
+        claimed.status = 'running'
+        claimed.attempts += 1
+        db.commit()
+        return [claimed]
+
+    monkeypatch.setattr(worker, 'claim_due', claim_only_fixture)
+    assert worker.run_batch() == {'completed': 1, 'failed': 0}
+    assert asyncio.run(tms_reconciliation.reconcile_operation(tenant_id, job.payload))
+    assert len(writes) == 1 and recovery_reads == ['GET']
+    table = 'tms_reattempts' if action == 'reattempt' else 'tms_operations'
+    with SessionLocal() as db:
+        assert db.get(Job, job_id).status == 'completed'
+        assert db.scalar(text(f'SELECT status FROM {table} WHERE tenant_id=:t'),
+                         {'t': tenant_id}) == 'observed_match'
+
+
+def test_expired_job_claim_cannot_overwrite_new_owner():
+    from datetime import timedelta
+    from app.jobs import finish
+    from app.models import Job, Tenant, now
+
+    with SessionLocal.begin() as db:
+        tenant = Tenant(name='lease test')
+        db.add(tenant)
+        db.flush()
+        job = Job(tenant_id=tenant.id, kind='tms_reconcile', idempotency_key=uuid4().hex,
+                  status='running', attempts=1, due_at=now(), lease_until=now() - timedelta(seconds=1))
+        db.add(job)
+    with SessionLocal() as first, SessionLocal.begin() as second:
+        stale = first.get(Job, job.id)
+        current = second.get(Job, job.id)
+        current.attempts = 2
+        current.lease_until = now() + timedelta(minutes=2)
+        second.commit()
+        finish(first, stale, False)
+    with SessionLocal() as db:
+        current = db.get(Job, job.id)
+        assert current.status == 'running' and current.attempts == 2
+        finish(db, current, True)
+    with SessionLocal() as db:
+        assert db.get(Job, job.id).status == 'completed'
+
+
+def test_generic_write_process_exit_preserves_recovery_job(tmp_path, monkeypatch):
+    import asyncio
+    import subprocess
+    import sys
+    from app import tms_reconciliation
+    from app.models import Conversation, Job, NDREvent, Proposal, Shipment, Tenant
+
+    marker = tmp_path / 'courier-state.json'
+    with SessionLocal.begin() as db:
+        tenant = Tenant(name='generic crash rehearsal')
+        db.add(tenant)
+        db.flush()
+        shipment = Shipment(tenant_id=tenant.id, awb=uuid4().hex, payment_mode='COD')
+        db.add(shipment)
+        db.flush()
+        event = NDREvent(tenant_id=tenant.id, shipment_id=shipment.id,
+                         external_event_id=uuid4().hex, reason='COD_NOT_READY')
+        db.add(event)
+        db.flush()
+        conversation = Conversation(tenant_id=tenant.id, ndr_event_id=event.id,
+                                    state='AWAITING_CONFIRMATION')
+        db.add(conversation)
+        db.flush()
+        proposal = Proposal(tenant_id=tenant.id, conversation_id=conversation.id,
+                            revision=conversation.revision, action='payment-mode',
+                            confirmation_status='confirmed', payload={'mode': 'prepaid'})
+        db.add(proposal)
+    env = os.environ | {'ARTIOQ_CRASH_PROPOSAL': proposal.id, 'ARTIOQ_CRASH_SHIPMENT': shipment.id,
+                        'ARTIOQ_COURIER_STATE': str(marker)}
+    code = """
+import asyncio, json, os
+from pathlib import Path
+from app.db import SessionLocal
+from app.evaluator_actions import execute
+from app.models import Proposal, Shipment
+from app.tms import ShipmentState
+class Courier:
+    async def get_shipment(self, awb):
+        return ShipmentState(awb=awb, status='OPEN', next_attempt=None, payment_mode='COD')
+    async def update_shipment(self, awb, action, payload, key, *, before_dispatch):
+        await before_dispatch()
+        Path(os.environ['ARTIOQ_COURIER_STATE']).write_text(json.dumps(
+            dict(awb=awb, status='OPEN', next_attempt=None, payment_mode='PREPAID_PENDING')))
+        os._exit(74)
+with SessionLocal() as db:
+    proposal = db.get(Proposal, os.environ['ARTIOQ_CRASH_PROPOSAL'])
+    shipment = db.get(Shipment, os.environ['ARTIOQ_CRASH_SHIPMENT'])
+asyncio.run(execute(Courier(), shipment, proposal))
+"""
+    assert subprocess.run([sys.executable, '-c', code], env=env, timeout=20).returncode == 74
+    with SessionLocal() as db:
+        job = db.query(Job).filter_by(tenant_id=tenant.id, kind='tms_reconcile').one()
+        assert job.status == 'pending'
+    config = settings()
+    monkeypatch.setattr(config, 'tms_tenant_id', tenant.id)
+    monkeypatch.setattr(config, 'tms_api_key', type(config.tms_api_key)('fake-courier'))
+    calls = []
+
+    class Budget:
+        async def acquire(self, *, bulk):
+            pass
+
+    def handler(request):
+        calls.append(request.method)
+        assert request.method == 'GET'
+        return httpx.Response(200, json=json.loads(marker.read_text()))
+
+    monkeypatch.setattr(tms_reconciliation, 'Gateway',
+                        lambda key, _: Gateway(key, Budget(), transport=httpx.MockTransport(handler)))
+    assert asyncio.run(tms_reconciliation.reconcile_operation(tenant.id, job.payload))
+    assert calls == ['GET']

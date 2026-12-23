@@ -1,7 +1,9 @@
 """Prepare and verify confirmed evaluator shipment actions."""
 import re
 import unicodedata
+from typing import Literal
 from urllib.parse import urlsplit
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -9,9 +11,48 @@ from sqlalchemy.dialects.postgresql import insert
 from app.db import SessionLocal
 from app.models import TMSOperation
 from app.tms import TMSError, UncertainWrite
-from app.write_authorization import append_operation_event, lock_confirmed_proposal
+from app.write_authorization import append_operation_event, dispatch_guard, lock_confirmed_proposal
+from app.reconciliation_jobs import queue_reconciliation
 
 FIELDS = ('line1', 'landmark', 'city', 'pincode')
+
+
+class AddressFields(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    line1: str = Field(min_length=1, max_length=200)
+    landmark: str = Field(max_length=200)
+    city: str = Field(min_length=1, max_length=200)
+    pincode: str = Field(pattern=r'^[1-9][0-9]{5}$')
+
+
+class AddressChange(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    before: dict[str, str]
+    desired: AddressFields
+
+
+class PrepaidRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    mode: Literal['prepaid']
+
+
+class ReturnRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    reason: Literal['Customer confirmed permanent refusal']
+
+
+ACTION_PAYLOADS = {'address': AddressChange, 'payment-mode': PrepaidRequest, 'rto': ReturnRequest}
+
+
+def validated_payload(action, payload):
+    try:
+        model = ACTION_PAYLOADS[action].model_validate(payload)
+        if isinstance(model, AddressChange) and set(model.before) != set(FIELDS):
+            raise ValueError('Invalid original address')
+    except (KeyError, ValueError, ValidationError):
+        raise TMSError('invalid_action') from None
+    return model.model_dump()
+
 FIELD_LABELS = {
     'line1': ('line1', 'street', 'सड़क', 'मकान', 'theru', 'தெரு'),
     'landmark': ('landmark', 'निशानी', 'पहचान', 'அடையாளம்'),
@@ -164,6 +205,7 @@ def reserve(expected, shipment):
             TMSOperation.proposal_id == proposal_id, TMSOperation.tenant_id == tenant_id))
         if created:
             append_operation_event(db, tenant_id, locked_shipment.id, proposal_id, 'reserved')
+            queue_reconciliation(db, tenant_id, proposal_id, 'action')
         return bool(created), status
 
 
@@ -187,7 +229,11 @@ def match(state, action, payload):
 
 
 async def execute(gateway, shipment, proposal):
-    action, payload = proposal.action, proposal.payload
+    action = proposal.action
+    try:
+        payload = validated_payload(action, proposal.payload)
+    except TMSError:
+        return 'The proposal has invalid shipment details. The delivery team can help.', False
     created, status = reserve(proposal, shipment)
     if status == 'rejected':
         return 'The courier update could not be applied. The delivery team can help.', False
@@ -202,7 +248,11 @@ async def execute(gateway, shipment, proposal):
                 return 'The shipment changed before I could apply this request. Please contact the delivery team.', False
             body = payload['desired'] if action == 'address' else payload
             try:
-                receipt = await gateway.update_shipment(shipment.awb, action, body, proposal.id)
+                receipt = await gateway.update_shipment(
+                    shipment.awb, action, body, proposal.id,
+                    before_dispatch=dispatch_guard(shipment.tenant_id, proposal.id, action,
+                                                   shipment.awb, proposal.payload),
+                )
             except UncertainWrite:
                 pass
         state = await gateway.get_shipment(shipment.awb)
@@ -218,6 +268,7 @@ async def execute(gateway, shipment, proposal):
                 return 'The courier confirmed the updated delivery address.', True
             return 'The courier confirmed return to sender.', True
     except TMSError as error:
-        if created and error.category in {'validation', 'authentication', 'authorization', 'not_found'}:
+        if created and error.category in {'validation', 'authentication', 'authorization', 'not_found',
+                                           'action_not_confirmed', 'operation_conflict', 'operation_not_found'}:
             finish(proposal.id, shipment, 'rejected')
     return 'I couldn’t verify the courier update yet. The delivery team can check it.', False

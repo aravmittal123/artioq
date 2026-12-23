@@ -11,6 +11,7 @@ from app.jobs import claim_due, finish
 from app.recovery_outreach import simulate_first_contact, simulate_reminder
 from app.tms import TMSError
 from app.tms_sync import sync_configured_tenant
+from app.tms_reconciliation import reconcile_operation, record_exhausted_reconciliation
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s %(message)s')
 
@@ -19,7 +20,11 @@ def run_batch():
     completed = 0
     failed = 0
     with SessionLocal() as db:
-        for job in claim_due(db, simulate_outreach=settings().enable_outreach_simulator):
+        config = settings()
+        # Keep a courier batch shorter than the persistent two-minute claim lease.
+        for job in claim_due(db, limit=1 if config.enable_tms_reconciliation else 10,
+                             simulate_outreach=config.enable_outreach_simulator,
+                             reconcile=config.enable_tms_reconciliation):
             if job.kind == 'heartbeat':
                 finish(db, job, True)
                 completed += 1
@@ -29,6 +34,15 @@ def run_batch():
             elif job.kind == 'ndr_recovery':
                 simulate_first_contact(db, job)
                 completed += 1
+            elif job.kind == 'tms_reconcile':
+                try:
+                    success = asyncio.run(reconcile_operation(job.tenant_id, job.payload))
+                except TMSError as error:
+                    logging.warning('TMS reconciliation deferred: %s', error.category)
+                    success = False
+                finish(db, job, success, on_exhaustion=record_exhausted_reconciliation)
+                completed += int(success)
+                failed += int(not success)
             else:
                 logging.warning('No handler for job %s', job.id)
                 finish(db, job, False)

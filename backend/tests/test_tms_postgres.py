@@ -106,7 +106,7 @@ def test_customer_confirmation_and_opt_out_gate_operator_write():
         assert client.post(ownership + '/release', headers=operator).json()['owner'] == 'AI'
         timeline = f'/api/v1/tenants/{tenant}/shipments/{shipment.id}/timeline'
         events = client.get(timeline, headers=operator).json()
-        assert [event['data']['owner'] for event in events] == ['AI', 'HUMAN']
+        assert [event['data']['owner'] for event in events if event['type'] == 'ownership_changed'] == ['AI', 'HUMAN']
         assert client.post(chat, headers=customer, json={
             'text': 'yes', 'proposal_id': proposal['proposal_id'],
         }).json()['decision'] == 'CONTINUE'

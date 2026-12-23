@@ -1,8 +1,10 @@
-"""Revalidate proposal ownership and consent in the dispatch reservation transaction."""
+"""Revalidate proposal ownership and consent at reservation and dispatch."""
+import asyncio
 from sqlalchemy import select, text
 
 from app.models import Conversation, NDREvent, OptOut, Proposal, Shipment, TimelineEvent, TMSOperation
 from app.tms import TMSError
+from app.db import SessionLocal
 
 
 def lock_confirmed_proposal(db, tenant_id, proposal_id, action, awb=None):
@@ -49,3 +51,16 @@ def lock_confirmed_proposal(db, tenant_id, proposal_id, action, awb=None):
 def append_operation_event(db, tenant_id, shipment_id, operation_id, status):
     db.add(TimelineEvent(tenant_id=tenant_id, shipment_id=shipment_id, event_type='tms_operation',
                          metadata_json={'operation_id': str(operation_id), 'status': status}))
+
+
+def dispatch_guard(tenant_id, proposal_id, action, awb, expected_payload):
+    def verify():
+        with SessionLocal.begin() as db:
+            proposal, _ = lock_confirmed_proposal(db, tenant_id, proposal_id, action, awb)
+            if proposal.payload != expected_payload:
+                raise TMSError('action_not_confirmed')
+
+    async def check():
+        await asyncio.to_thread(verify)
+
+    return check

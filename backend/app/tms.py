@@ -98,13 +98,15 @@ class Gateway:
     async def __aexit__(self, *_):
         await self.client.aclose()
 
-    async def _request(self, method, path, schema, *, bulk=False, **kwargs):
+    async def _request(self, method, path, schema, *, bulk=False, before_dispatch=None, **kwargs):
         writing = method == 'POST'
         dispatched = False
         try:
             async with asyncio.timeout(self.deadline):
                 for number in range(1 if writing else 4):
                     await self.budget.acquire(bulk=bulk)
+                    if before_dispatch is not None:
+                        await before_dispatch()
                     dispatched = True
                     started = time.monotonic()
                     status = None
@@ -169,13 +171,15 @@ class Gateway:
             raise TMSError('shipment_mismatch')
         return result
 
-    async def reattempt(self, awb: str, attempt: Attempt, operation_key: str) -> ShipmentState:
+    async def reattempt(self, awb: str, attempt: Attempt, operation_key: str, *,
+                        before_dispatch=None) -> ShipmentState:
         if not awb or awb in {'.', '..'} or not operation_key:
             raise TMSError('validation')
         return await self._request(
             'POST', '/v1/shipments/' + quote(awb, safe='') + '/reattempt', ShipmentState,
             headers={'Idempotency-Key': operation_key},
             json={**attempt.model_dump(mode='json'), 'note': 'Artioq confirmed reattempt'},
+            before_dispatch=before_dispatch,
         )
 
     async def serviceable(self, pincode: str) -> bool:
@@ -183,10 +187,11 @@ class Gateway:
         return result.pincode == pincode and result.valid and result.serviceable
 
     async def update_shipment(self, awb: str, action: Literal['address', 'payment-mode', 'rto'],
-                              payload: dict, operation_key: str) -> ShipmentState:
+                              payload: dict, operation_key: str, *, before_dispatch=None) -> ShipmentState:
         if action not in {'address', 'payment-mode', 'rto'} or not awb or awb in {'.', '..'}:
             raise TMSError('validation')
         return await self._request(
             'POST', '/v1/shipments/' + quote(awb, safe='') + '/' + action, ShipmentState,
             json=payload, headers={'Idempotency-Key': operation_key},
+            before_dispatch=before_dispatch,
         )

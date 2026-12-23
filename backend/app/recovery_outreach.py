@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 
-from app.models import Conversation, Job, Message, NDREvent
+from app.models import Conversation, Job, Message, NDREvent, TimelineEvent
 from app.recovery import blocked
 from app.recovery_copy import REMINDERS, opening
 
@@ -55,5 +55,8 @@ def simulate_reminder(db, claimed: Job):
             db.add(Message(tenant_id=job.tenant_id, conversation_id=conversation.id,
                            actor='agent', channel='simulator',
                            protected_text=REMINDERS.get(conversation.language, REMINDERS['en'])))
+            db.add(TimelineEvent(tenant_id=job.tenant_id, shipment_id=event.shipment_id,
+                                 event_type='simulated_reminder',
+                                 metadata_json={'conversation_id': conversation.id, 'status': 'recorded'}))
     job.status, job.lease_until = 'completed', None
     db.commit()

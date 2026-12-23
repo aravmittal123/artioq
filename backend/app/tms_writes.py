@@ -12,7 +12,8 @@ from app.models import Conversation, Membership, NDREvent, OptOut, Proposal, Shi
 from app.tms import Attempt, Gateway, TMSError, UncertainWrite
 from app.tms_sync import PostgresBudget
 from app.tms_health import RequestMetrics, record_health
-from app.write_authorization import append_operation_event, lock_confirmed_proposal
+from app.write_authorization import append_operation_event, dispatch_guard, lock_confirmed_proposal
+from app.reconciliation_jobs import queue_reconciliation
 
 
 def _confirmed_action(tenant_id, actor_id, proposal_id):
@@ -93,6 +94,7 @@ def _reserve(operation_id, tenant_id, awb, attempt, require_confirmed=False):
             raise TMSError('operation_conflict')
         if created and require_confirmed:
             append_operation_event(db, tenant_id, shipment.id, operation_id, 'reserved')
+            queue_reconciliation(db, tenant_id, operation_id, 'reattempt')
         return bool(created), row.status
 
 
@@ -120,7 +122,12 @@ async def submit_reattempt(gateway: Gateway, tenant_id: str, awb: str,
     if not created:
         return status
     try:
-        reply = await gateway.reattempt(awb, attempt, str(operation_id))
+        dispatch_options = {}
+        if require_confirmed:
+            dispatch_options['before_dispatch'] = dispatch_guard(
+                tenant_id, operation_id, 'reattempt', awb, attempt.model_dump(mode='json'),
+            )
+        reply = await gateway.reattempt(awb, attempt, str(operation_id), **dispatch_options)
     except UncertainWrite:
         return 'uncertain'
     except TMSError:
