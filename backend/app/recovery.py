@@ -190,7 +190,7 @@ def customer_proposal(conversation_id: str, credentials=Depends(bearer),
         Message.channel.in_(('chat', 'voice', 'simulator')),
     ).order_by(Message.created_at.desc(), Message.id.desc()).limit(50)).all()
     history = [{'id': row.id, 'actor': row.actor, 'channel': row.channel,
-                'text': row.protected_text if row.actor == 'agent' else {
+                'text': row.protected_text if row.actor in {'agent', 'operator'} else {
                     'STOP_CONTACT': 'Opted out',
                     'CONFIRMED': 'Confirmed the proposed slot',
                 }.get(row.protected_text, 'Reply received')} for row in reversed(rows)]
@@ -200,9 +200,13 @@ def customer_proposal(conversation_id: str, credentials=Depends(bearer),
     ))
     if proposal is None:
         return {'proposal_id': None, 'date': None, 'slot': None,
-                'state': conversation.state, 'confirmation_status': 'none', 'history': history}
+                'state': conversation.state, 'confirmation_status': 'none', 'history': history, 'operation': None}
+    status = db.scalar(text("""SELECT status FROM tms_reattempts
+        WHERE tenant_id=:tenant AND operation_id=CAST(:id AS uuid)"""),
+        {'tenant': conversation.tenant_id, 'id': proposal.id})
     return {'proposal_id': proposal.id, 'date': proposal.payload['date'], 'slot': proposal.payload['slot'],
-            'state': conversation.state, 'confirmation_status': proposal.confirmation_status, 'history': history}
+            'state': conversation.state, 'confirmation_status': proposal.confirmation_status,
+            'history': history, 'operation': status}
 
 
 @router.post('/api/v1/customer/recovery/{conversation_id}/messages')

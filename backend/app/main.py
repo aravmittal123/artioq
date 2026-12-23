@@ -20,10 +20,12 @@ from app.tms import TMSError
 from app.tms_health import integration_state
 from app.tms_writes import recover_confirmed_reattempt
 from app.recovery import router as recovery_router
+from app.operations import router as operations_router
 from app.evaluator import router as evaluator_router
 
 app = FastAPI(title='Artioq', docs_url='/docs' if settings().app_env != 'production' else None)
 app.include_router(recovery_router)
+app.include_router(operations_router)
 app.include_router(evaluator_router)
 
 

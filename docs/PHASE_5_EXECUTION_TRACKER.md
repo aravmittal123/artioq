@@ -1,0 +1,15 @@
+# Phase 5 execution tracker
+
+Baseline: Phase 4 commit `5a170b0`. The previous portal was a login screen plus placeholder workspaces. Phase 5 uses the existing FastAPI authentication, tenant memberships, recovery routes, and operation ledgers.
+
+| Area | Implemented | Remaining |
+|---|---|---|
+| Shell and overview | Responsive workspace, login and logout, tenant selection, live totals, reason breakdown and verified courier trend. | Broader browser and accessibility coverage. |
+| Queue | Server-side AWB search, reason and state filters, sorting and pagination. Conversation view filters on the server. | Date, brand, channel and owner filters. |
+| Detail and timeline | Current NDR, proposal, operation status, persisted conversation history and tenant-scoped timeline. | Full history pagination and richer shipment context. |
+| Operator workflow | Create and share a reattempt proposal, take over or release, post to web chat, and invoke the existing confirmed reattempt endpoint. STOP blocks operator posting. | Broader browser verification of release and verified write status. |
+| Customer chat | Poll persisted history and operation results, send Unicode text, and confirm or opt out with quick replies. | Language selection and fully localized interface strings. |
+| Health | Persisted TMS status and metrics, AI configuration and messaging channel. | Observed worker and AI provider health. |
+| Verification | TypeScript and Vite, backend regression and a real browser against the built app with isolated PostgreSQL. | Full Phase 5 browser matrix and hosted acceptance. |
+
+Build with `npm --prefix frontend run build`. For the browser smoke, install Playwright in the test environment, use a migrated isolated local PostgreSQL database, set `ARTIOQ_POSTGRES_TESTS=1` and `PYTHONPATH=backend`, then run `python backend/scripts/smoke_console.py`. Set `ARTIOQ_BROWSER_CHANNEL=msedge` for installed Edge, or install Playwright Chromium. The smoke uses synthetic records and a temporary loopback server. It does not call the courier or an external messaging provider.

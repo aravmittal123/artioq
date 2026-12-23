@@ -1,0 +1,147 @@
+"""Tenant-scoped read models and operator messaging for the console."""
+from fastapi import APIRouter, Depends, HTTPException, Query
+from typing import Literal
+from pydantic import BaseModel, Field
+from sqlalchemy import and_, func, select, text
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.config import settings
+from app.models import Brand, Conversation, Message, NDREvent, Proposal, Shipment, TimelineEvent, TMSOperation, User
+from app.recovery import blocked
+from app.security import current_user, require_membership
+
+router = APIRouter(prefix='/api/v1/tenants/{tenant_id}/operations')
+
+
+@router.get('/overview')
+def overview(tenant_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_membership(tenant_id, user, db)
+    counts = dict(db.execute(select(Conversation.state, func.count()).where(
+        Conversation.tenant_id == tenant_id).group_by(Conversation.state)).all())
+    total = db.scalar(select(func.count()).select_from(NDREvent).where(NDREvent.tenant_id == tenant_id))
+    reasons = dict(db.execute(select(NDREvent.reason, func.count()).where(
+        NDREvent.tenant_id == tenant_id).group_by(NDREvent.reason)).all())
+    trend = db.execute(text("""WITH days AS (
+        SELECT generate_series(current_date - 6, current_date, interval '1 day')::date AS day
+    ), tab AS (
+        SELECT (created_at AT TIME ZONE 'UTC')::date AS day, count(*) AS count
+        FROM timeline_events WHERE tenant_id=:tenant AND event_type='tms_operation'
+          AND metadata_json->>'status' IN ('verified','observed_match')
+          AND created_at >= current_date - 6 GROUP BY 1
+    )
+    SELECT days.day, coalesce(tab.count,0) AS count
+    FROM days LEFT JOIN tab USING (day) ORDER BY days.day"""), {'tenant': tenant_id}).mappings().all()
+    return {'events': total, 'conversations': sum(counts.values()), 'resolved': counts.get('RESOLVED', 0),
+            'needs_attention': sum(counts.get(state, 0) for state in ('NEEDS_REVIEW', 'HUMAN_OWNED')),
+            'states': counts, 'reasons': reasons, 'trend': [dict(row) for row in trend]}
+
+
+@router.get('/capabilities')
+def capabilities(tenant_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_membership(tenant_id, user, db)
+    config = settings()
+    return {'ai_clarification_configured': bool(config.enable_nvidia_clarification and config.nvidia_model
+                                              and config.nvidia_api_key.get_secret_value()),
+            'messaging_channel': 'web_chat', 'outreach_mode': 'simulator' if config.enable_outreach_simulator else 'disabled'}
+
+
+def event_rows(tenant_id):
+    return select(NDREvent, Shipment, Conversation, Brand.name).join(
+        Shipment, and_(Shipment.id == NDREvent.shipment_id, Shipment.tenant_id == tenant_id),
+    ).outerjoin(Conversation, and_(Conversation.ndr_event_id == NDREvent.id, Conversation.tenant_id == tenant_id)
+    ).outerjoin(Brand, and_(Brand.id == Shipment.brand_id, Brand.tenant_id == tenant_id)
+    ).where(NDREvent.tenant_id == tenant_id)
+
+
+def summary(event, shipment, conversation, brand):
+    return {'event_id': event.id, 'shipment_id': shipment.id, 'awb': shipment.awb, 'brand': brand,
+            'reason': event.reason, 'occurred_at': event.occurred_at, 'attempt': event.attempt,
+            'payment_mode': shipment.payment_mode, 'shipment_status': shipment.status,
+            'conversation_id': conversation.id if conversation else None,
+            'state': conversation.state if conversation else 'NEW',
+            'owner': conversation.owner if conversation else None}
+
+
+@router.get('/queue')
+def queue(tenant_id: str, q: str = Query('', max_length=100), state: str = Query('', max_length=40),
+          reason: str = Query('', max_length=80), offset: int = Query(0, ge=0), limit: int = Query(25, ge=1, le=100),
+          conversations: bool = False, sort: Literal['newest', 'oldest'] = 'newest',
+          user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_membership(tenant_id, user, db)
+    query = event_rows(tenant_id)
+    if conversations:
+        query = query.where(Conversation.id.is_not(None))
+    if q.strip():
+        query = query.where(Shipment.awb.icontains(q.strip(), autoescape=True))
+    if state:
+        query = query.where(func.coalesce(Conversation.state, 'NEW') == state)
+    if reason:
+        query = query.where(NDREvent.reason == reason)
+    total = db.scalar(select(func.count()).select_from(query.subquery()))
+    order = (NDREvent.occurred_at.desc(), NDREvent.id.desc()) if sort == 'newest' else (
+        NDREvent.occurred_at, NDREvent.id)
+    rows = db.execute(query.order_by(*order).offset(offset).limit(limit))
+    return {'total': total, 'items': [summary(*row) for row in rows]}
+
+
+@router.get('/queue/{event_id}')
+def detail(tenant_id: str, event_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_membership(tenant_id, user, db)
+    row = db.execute(event_rows(tenant_id).where(NDREvent.id == event_id)).one_or_none()
+    if not row:
+        raise HTTPException(404, 'NDR event not found')
+    event, shipment, conversation, _ = row
+    result = summary(*row)
+    result.update(messages=[], proposal=None, opted_out=blocked(db, tenant_id, shipment.id))
+    if conversation:
+        messages = db.scalars(select(Message).where(
+            Message.tenant_id == tenant_id, Message.conversation_id == conversation.id,
+        ).order_by(Message.created_at.desc(), Message.id.desc()).limit(100)).all()
+        result['messages'] = [{'id': m.id, 'actor': m.actor, 'channel': m.channel,
+                               'text': m.protected_text, 'at': m.created_at} for m in reversed(messages)]
+        proposal = db.scalar(select(Proposal).where(
+            Proposal.tenant_id == tenant_id, Proposal.conversation_id == conversation.id,
+            Proposal.revision == conversation.revision))
+        if proposal:
+            if proposal.action == 'reattempt':
+                status = db.scalar(text("""SELECT status FROM tms_reattempts
+                    WHERE tenant_id=:tenant AND operation_id=CAST(:id AS uuid)"""),
+                    {'tenant': tenant_id, 'id': proposal.id})
+            else:
+                status = db.scalar(select(TMSOperation.status).where(
+                    TMSOperation.tenant_id == tenant_id, TMSOperation.proposal_id == proposal.id))
+            result['proposal'] = {'id': proposal.id, 'action': proposal.action,
+                                  'confirmation': proposal.confirmation_status, 'operation': status}
+    return result
+
+
+class OperatorMessage(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+@router.post('/conversations/{conversation_id}/messages', status_code=201)
+def message(tenant_id: str, conversation_id: str, data: OperatorMessage,
+            user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_membership(tenant_id, user, db)
+    row = db.execute(select(Conversation, NDREvent).join(
+        NDREvent, and_(NDREvent.id == Conversation.ndr_event_id, NDREvent.tenant_id == tenant_id)
+    ).where(Conversation.id == conversation_id, Conversation.tenant_id == tenant_id)
+      .with_for_update(of=Conversation)).one_or_none()
+    if not row:
+        raise HTTPException(404, 'Conversation not found')
+    conversation, event = row
+    db.execute(text('SELECT pg_advisory_xact_lock(hashtext(:shipment))'), {'shipment': event.shipment_id})
+    if conversation.state != 'HUMAN_OWNED' or conversation.owner != 'HUMAN' or blocked(db, tenant_id, event.shipment_id):
+        raise HTTPException(409, 'Operator messaging requires human control and active contact permission')
+    cleaned = data.text.strip()
+    if not cleaned:
+        raise HTTPException(422, 'Message cannot be empty')
+    entry = Message(tenant_id=tenant_id, conversation_id=conversation.id, actor='operator',
+                    channel='chat', protected_text=cleaned)
+    db.add(entry)
+    db.add(TimelineEvent(tenant_id=tenant_id, shipment_id=event.shipment_id,
+                         event_type='operator_message', metadata_json={'conversation_id': conversation.id,
+                                                                      'actor_id': user.id}))
+    db.commit()
+    return {'id': entry.id}
