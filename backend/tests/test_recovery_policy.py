@@ -3,7 +3,7 @@ import pytest
 from app.recovery_policy import TurnDecision, decide_turn
 
 
-@pytest.mark.parametrize('message', [' STOP! ', 'mujhe message mat karo',
+@pytest.mark.parametrize('message', [' STOP! ', 'mujhe message mat karo', 'STOP bhejna band karo',
                                     'संदेश मत भेजो।', 'செய்தி அனுப்ப வேண்டாம்'])
 def test_opt_out_is_independent_of_confirmation_state(message):
     assert decide_turn(message, state='AWAITING_CONFIRMATION', current_revision=2,

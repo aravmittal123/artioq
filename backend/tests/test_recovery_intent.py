@@ -29,3 +29,20 @@ def test_multiple_intents_and_ambiguous_pincode():
     assert set([result.primary, *result.secondary]) == {Intent.ADDRESS, Intent.PREPAID}
     assert result.pincode is None
     assert result.needs_clarification
+
+
+@pytest.mark.parametrize('message,slot', [
+    ('फ़ोन बंद था। कल शाम को भेज दीजिए।', 'evening'),
+    ('Main ghar pe nahi tha, kal dopahar theek hai', 'afternoon'),
+])
+def test_future_context_resolves_kal_without_using_past_clause(message, slot):
+    result = interpret(message)
+    assert (result.primary, result.day_offset, result.slot) == (Intent.REATTEMPT, 1, slot)
+    assert not result.needs_clarification
+
+
+def test_request_to_send_upi_link_is_not_a_reschedule():
+    result = interpret('UPI link bhej do, abhi pay karta hoon')
+    assert result.primary == Intent.PREPAID
+    assert not result.secondary
+    assert not result.needs_clarification

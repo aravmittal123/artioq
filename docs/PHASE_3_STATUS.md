@@ -91,3 +91,7 @@ The evaluator recognizes more explicit multilingual refusal commands and confirm
 The literal replay of all 300 pilot conversations recorded **200/209 matching write actions**, including **55/55 address**, **26/26 refusal**, **91/97 reattempt**, and **28/31 prepaid**. All **146** comparable address and reattempt detail sets matched. The other 54 matching writes had no reference details. No synthetic confirmations, duplicate writes, wrong action writes, or real courier writes occurred. The replay also observed 14/15 opt-outs and no writes for 21 no-reply cases. It does not grade the 55 unsupported nonwrite outcomes. This is a repeat run on the development pilot, not a held-out evaluation.
 
 PostgreSQL regression: **76 passed, 0 failed, 0 skipped**, one dependency warning. Phase 3 acceptance is still partial. Phase 4 has not started.
+
+### Shipment and opt-out closure
+
+Hindi and Hinglish future delivery cues now disambiguate `kal` when accompanied by a time slot. Sending a UPI link is classified as prepaid, and Hinglish requests to stop sending messages persist opt-out. The literal 300-case replay matched **209/209 writes and 15/15 opt-outs**, with all **152/152** comparable write details matched. It made no duplicate writes and supplied no synthetic confirmations. No real shipments changed. PostgreSQL regression: **80 passed, 0 failed, 0 skipped**, one dependency warning. The 55 nonwrite cases and the accepted live NVIDIA hint remain open.

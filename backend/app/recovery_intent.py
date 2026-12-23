@@ -36,7 +36,7 @@ WORDS = {
                     'ऑनलाइन पेमेंट', 'ऑनलाइन भुगतान', 'பணம் செலுத்த', 'ஆன்லைனில் செலுத்தலாமா'),
     Intent.REFUSAL: ('cancel', 'refuse', 'return to origin', 'नहीं चाहिए', 'ரத்து'),
     Intent.REATTEMPT: ('reschedule', 'deliver tomorrow', 'deliver today', 'retry delivery', 'parso', 'bhejna',
-                       'कल भेज', 'आ जाइए', 'aa jao', 'bhej do', 'परसों', 'நாளை', 'மறுநாள்', 'நாளை மறுநாள்'),
+                       'कल भेज', 'आ जाइए', 'aa jao', 'परसों', 'நாளை', 'மறுநாள்', 'நாளை மறுநாள்'),
 }
 SLOTS = {
     'morning': ('morning', 'subah', 'सुबह', 'காலை'),
@@ -92,9 +92,11 @@ def interpret(text: str, *, collecting_slot: bool = False) -> Interpretation:
     days = [day for day, words in RELATIVE_DAYS.items() if any(
         _contains(day_text, 'day-after' if word == 'day after tomorrow' else word) for word in words
     )]
-    if not days and Intent.REATTEMPT in active and any(
-        _contains(day_text, term) for term in ('कल', 'kal')
-    ) and any(_contains(day_text, term) for term in ('आ जाइए', 'aa jao', 'कल भेज', 'bhej do')):
+    future_delivery_cues = ('आ जाइए', 'aa jao', 'कल भेज', 'भेज दीजिए', 'भेज दो', 'bhej do',
+                            'theek hai', 'ठीक है')
+    if (not days and len(slots) == 1 and (not active or active == [Intent.REATTEMPT])
+            and any(_contains(day_text, term) for term in ('कल', 'kal'))
+            and any(_contains(day_text, term) for term in future_delivery_cues)):
         days = [1]
     if not active and not negated and len(days) == len(slots) == 1:
         active.append(Intent.REATTEMPT)
