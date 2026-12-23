@@ -62,7 +62,7 @@ def interpret(text: str, *, collecting_slot: bool = False) -> Interpretation:
         language = 'ta'
     elif re.search(r'[\u0900-\u097f]', normalized):
         language = 'hi'
-    elif re.search(r'\b(kal|parso|bhejna|mat|nahi|chahiye|mein|haan|subah|shaam)\b', normalized):
+    elif re.search(r'\b(kal|parso|bhejna|mat|nahi|chahiye|mein|haan|subah|shaam|aaj|jeeta|batao|toh|pehle|pagal|bekaar)\b', normalized):
         language = 'hinglish'
     if normalized in STOP_PHRASES:
         return Interpretation(primary=Intent.OPT_OUT, secondary=[], negated=[],

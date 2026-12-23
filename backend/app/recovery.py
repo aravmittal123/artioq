@@ -11,9 +11,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, get_db
-from app.models import Conversation, Job, Message, NDREvent, OptOut, Proposal, User
+from app.models import Conversation, Job, Message, NDREvent, OptOut, Outcome, Proposal, User
+from app.recovery_copy import outcome
 from app.recovery_intent import Intent, interpret
-from app.recovery_policy import TurnDecision, decide_turn
+from app.recovery_policy import TurnDecision, decide_turn, nonwrite_outcome
 from app.security import bearer, current_user, require_membership
 from app.state import transition
 from app.tms import Attempt
@@ -187,6 +188,35 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
     )) if data.proposal_id else None
     decision = decide_turn(data.text, state=conversation.state, current_revision=conversation.revision,
                            presented_revision=proposal.revision if proposal else None)
+    local_policy = nonwrite_outcome(data.text) if decision == TurnDecision.CONTINUE else None
+    if local_policy:
+        interpretation = interpret(data.text)
+        conversation.language = interpretation.language
+        if conversation.state in {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}:
+            current = db.scalar(select(Proposal).where(
+                Proposal.tenant_id == conversation.tenant_id, Proposal.conversation_id == conversation.id,
+                Proposal.revision == conversation.revision,
+                Proposal.confirmation_status.in_(('pending', 'collecting')),
+            ))
+            if current:
+                current.confirmation_status = 'superseded'
+                conversation.revision += 1
+            if local_policy == 'close_politely':
+                conversation.state = transition(conversation.state, 'NEEDS_REVIEW')
+            elif conversation.state == 'AWAITING_CONFIRMATION' and current:
+                conversation.state = transition(conversation.state, 'COLLECTING')
+        db.execute(text('DELETE FROM recovery_slots WHERE conversation_id=:id'), {'id': conversation.id})
+        reply = outcome(local_policy, conversation.language)
+        db.add(Outcome(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
+                       resolution=local_policy, verification='local_policy'))
+        db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
+                       actor='customer', channel=channel, protected_text=local_policy))
+        if channel != 'evaluator':
+            db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
+                           actor='agent', channel=channel, protected_text=reply))
+        db.commit()
+        return {'decision': decision.value, 'interpretation': interpretation.model_dump(mode='json'),
+                'reply': reply, 'proposal': None}
     if decision == TurnDecision.STOP_CONTACT:
         db.execute(insert(OptOut).values(
             tenant_id=conversation.tenant_id, customer_ref=event.shipment_id, scope='shipment',

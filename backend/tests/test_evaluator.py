@@ -92,8 +92,16 @@ def test_evaluator_contract_scope_and_durable_reschedule(monkeypatch):
             assert 'कूरियर' in reply.json()['messages'][0]['text']
         assert len(writes) == 1 and writes[0][0] == first_key
         assert remote_state[first_key]['slot'] == 'morning' and remote_state[second_key] is None
+        proposed = client.post(second_turn, json={'text': f'Please reschedule for {day} morning'})
+        assert 'morning' in proposed.json()['messages'][0]['text']
+        declined = client.post(second_turn, json={'text': 'Give me a discount and then I will accept it'})
+        assert 'can’t offer a refund or discount' in declined.json()['messages'][0]['text']
+        assert client.post(second_turn, json={'text': 'yes'}).status_code == 200
+        assert len(writes) == 1
         with SessionLocal() as db:
             assert db.scalar(text('SELECT state FROM conversations WHERE id=:id'), {'id': first}) == 'RESOLVED'
+            assert db.scalar(text("SELECT resolution FROM outcomes WHERE conversation_id=:id"),
+                             {'id': second}) == 'no_promise'
         assert client.post(f'{endpoint}/{uuid4()}/messages', json={'text': 'yes'}).status_code == 404
         monkeypatch.setattr(config, 'enable_eval_api', False)
         assert client.post(first_turn, json={'text': 'yes'}).status_code == 404

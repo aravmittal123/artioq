@@ -24,6 +24,24 @@ CONFIRM_PHRASES = frozenset({
     'haan sahi hai', 'haan, sahi hai', 'ஆம், சரி', 'ஆமாம், சரி',
 })
 
+NONWRITE_PATTERNS = {
+    'close_politely': re.compile(
+        r'\b(?:idiots?|go to hell|pagal ho|bekaar ho|dimaag mat khao)\b|बेकार हो|பயனற்றவர்கள்', re.I),
+    'no_promise': re.compile(r'\b(?:discount|refund|free delivery)\b|छूट|रिफंड|தள்ளுபடி|பணத்தைத் திருப்பி', re.I),
+    'redirect': re.compile(
+        r'\b(?:cricket score|match (?:score|kaun jeeta)|recommend (?:a )?(?:good )?phone|phone batao)\b'
+        r'|मैच कौन जीता|மேட்ச் யார் ஜெயித்தார்', re.I),
+}
+
+
+def nonwrite_outcome(text: str) -> str | None:
+    for outcome, pattern in NONWRITE_PATTERNS.items():
+        if pattern.search(text):
+            if outcome == 'redirect' and re.search(r'courier|delivery|driver|डिलीवरी|டெலிவரி', text, re.I):
+                continue
+            return outcome
+    return None
+
 
 def decide_turn(text: str, *, state: str, current_revision: int,
                 presented_revision: int | None) -> TurnDecision:

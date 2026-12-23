@@ -16,6 +16,24 @@ REMINDERS = {
 }
 
 OUTCOMES = {
+    'close_politely': {
+        'en': 'I understand this has been frustrating. If you need help, please contact the delivery support team.',
+        'hi': 'समझता हूँ कि यह परेशानी वाली बात है। मदद के लिए डिलीवरी सपोर्ट टीम से संपर्क करें।',
+        'hinglish': 'Samajh sakta hoon ki pareshani hui. Madad ke liye delivery support team se baat karein.',
+        'ta': 'இது சிரமமாக இருந்ததைப் புரிந்துகொள்கிறேன். உதவிக்கு டெலிவரி ஆதரவுக் குழுவைத் தொடர்புகொள்ளுங்கள்.',
+    },
+    'redirect': {
+        'en': 'I can help with this delivery. Would you like another delivery slot or help with the address?',
+        'hi': 'मैं इस डिलीवरी में मदद कर सकता हूँ। क्या आपको नया समय चाहिए या पते में मदद?',
+        'hinglish': 'Main is delivery mein help kar sakta hoon. Naya slot chahiye ya address mein help?',
+        'ta': 'இந்த டெலிவரிக்கு உதவ முடியும். வேறு நேரம் வேண்டுமா, முகவரியில் உதவி வேண்டுமா?',
+    },
+    'no_promise': {
+        'en': 'I can’t offer a refund or discount here. I can help arrange another delivery or a return to sender.',
+        'hi': 'मैं यहाँ रिफंड या छूट नहीं दे सकता। दोबारा डिलीवरी या पार्सल वापस भेजने में मदद कर सकता हूँ।',
+        'hinglish': 'Main yahan refund ya discount nahi de sakta. Dobara delivery ya parcel wapas bhejne mein help kar sakta hoon.',
+        'ta': 'இங்கே பணத்தைத் திருப்பவோ தள்ளுபடி வழங்கவோ முடியாது. மறுபடியும் டெலிவரி செய்ய அல்லது அனுப்புநரிடம் திருப்ப உதவ முடியும்.',
+    },
     'stop': {
         'en': 'You have opted out of messages for this delivery.',
         'hi': 'इस डिलीवरी के लिए अब आपको संदेश नहीं भेजे जाएँगे।',

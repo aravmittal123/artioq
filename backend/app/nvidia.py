@@ -29,7 +29,7 @@ async def suggest_clarification(local: Interpretation, provider: 'NvidiaProvider
     allowed = {local.primary, *local.secondary} - {Intent.UNKNOWN, Intent.OPT_OUT, *local.negated}
     if len(allowed) < 2:
         return None
-    result, remote = await provider.interpret_synthetic(clarification_hint(local))
+    result, remote = await provider.interpret_synthetic(clarification_hint(local), advisory=True)
     if remote and result.primary in allowed:
         return result.primary
     return None
@@ -42,10 +42,15 @@ class NvidiaProvider:
         self.transport = transport
         self.usage = {'requests': 0, 'input_tokens': 0, 'output_tokens': 0, 'quota_responses': 0}
 
-    async def interpret_synthetic(self, text: str) -> tuple[Interpretation, bool]:
+    async def interpret_synthetic(self, text: str, *, advisory: bool = False) -> tuple[Interpretation, bool]:
         """Caller supplies a reviewed artificial turn, never live customer text."""
         safe_text = re.sub(r'[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}', '[email]', text)
         safe_text = re.sub(r'(?<!\w)\+?\d(?:[ .()-]*\d){6,}(?!\w)', '[number]', safe_text)
+        instruction = (
+            'Choose one item from possible_intents that is not in negated_intents. '
+            'Put it in primary as a tentative topic for a clarification question. '
+            'Set needs_clarification to true. Copy language and do not infer fields or actions. '
+        ) if advisory else 'Classify the user turn for a parcel delivery workflow. '
         for attempt in range(2 if self.key and self.model else 0):
             try:
                 async with httpx.AsyncClient(transport=self.transport, timeout=12,
@@ -56,7 +61,7 @@ class NvidiaProvider:
                             'model': self.model,
                             'messages': [
                                 {'role': 'system', 'content': (
-                                    'Classify the user turn for a parcel delivery workflow. '
+                                    instruction +
                                     'Return one JSON object matching this schema. '
                                     + json.dumps(Interpretation.model_json_schema())
                                 )},

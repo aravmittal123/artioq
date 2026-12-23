@@ -95,3 +95,9 @@ PostgreSQL regression: **76 passed, 0 failed, 0 skipped**, one dependency warnin
 ### Shipment and opt-out closure
 
 Hindi and Hinglish future delivery cues now disambiguate `kal` when accompanied by a time slot. Sending a UPI link is classified as prepaid, and Hinglish requests to stop sending messages persist opt-out. The literal 300-case replay matched **209/209 writes and 15/15 opt-outs**, with all **152/152** comparable write details matched. It made no duplicate writes and supplied no synthetic confirmations. No real shipments changed. PostgreSQL regression: **80 passed, 0 failed, 0 skipped**, one dependency warning. The 55 nonwrite cases and the accepted live NVIDIA hint remain open.
+
+### Nonwrite outcomes and live advisory closure
+
+The local policy records polite closure, delivery redirection, and refusal to promise a refund or discount as distinct auditable outcomes. Localized replies do not claim an external action. A conditional discount request invalidates a pending proposal. The full literal replay matched **300/300 expected outcome labels**: 209 writes, 15 opt-outs, 21 no-reply cases, 20 polite closures, 18 redirects, and 17 no-promise cases. There were no duplicate or unexpected simulated writes. All 152 comparable shipment details matched. This is the development pilot, not a held-out benchmark.
+
+The live NVIDIA advisory probe accepted `address_update` after two requests, using only the fixed intent/language projection. No customer text or value was sent. The hint remains advisory and cannot create or confirm a shipment action. The full PostgreSQL regression passed **80 tests**, zero failures or skips, with one dependency warning.

@@ -18,7 +18,7 @@ from app.config import settings
 from app.db import SessionLocal, engine
 from app.main import app
 from app.recovery import INDIA_TIME
-from app.models import Conversation, Proposal
+from app.models import Conversation, Outcome, Proposal
 from app.recovery_policy import TurnDecision, decide_turn
 from app.tms import Gateway
 
@@ -115,6 +115,9 @@ def main():
                 stopped = db.scalar(select(Conversation.state).where(
                     Conversation.id == conversation,
                 )) == 'OPTED_OUT'
+                local_policy = db.scalar(select(Outcome.resolution).where(
+                    Outcome.conversation_id == conversation, Outcome.verification == 'local_policy',
+                ).order_by(Outcome.id).limit(1))
             if args.confirm_proposals and not failed and not stopped:
                 with SessionLocal() as db:
                     pending = db.scalar(select(Proposal.id).join(
@@ -151,6 +154,8 @@ def main():
                 result = 'opt_out_observed' if stopped and not actual else 'opt_out_not_observed'
             elif expected == 'no_reply':
                 result = 'no_reply_no_write' if not actual else 'unexpected_write'
+            elif expected in {'close_politely', 'redirect', 'no_promise'}:
+                result = 'nonwrite_outcome_matches' if local_policy == expected and not actual else 'nonwrite_outcome_unmatched'
             else:
                 result = 'unsupported_gold_label'
             outcomes[result] += 1
