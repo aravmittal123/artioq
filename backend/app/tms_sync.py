@@ -11,6 +11,7 @@ from app.db import SessionLocal
 from app.config import settings
 from app.models import Brand, Job, NDREvent, Shipment, Tenant, now
 from app.tms import Gateway, TMSError
+from app.tms_health import RequestMetrics, record_health
 
 
 async def sync_configured_tenant() -> dict:
@@ -18,8 +19,16 @@ async def sync_configured_tenant() -> dict:
     if not config.tms_tenant_id:
         raise TMSError('missing_local_tenant')
     key = config.tms_api_key.get_secret_value()
-    async with Gateway(key, PostgresBudget(key, config.app_secret_key)) as gateway:
-        return await sync(gateway, config.tms_tenant_id)
+    await asyncio.to_thread(checkpoint, config.tms_tenant_id)
+    metrics = RequestMetrics()
+    success = False
+    try:
+        async with Gateway(key, PostgresBudget(key, config.app_secret_key), observe=metrics.observe) as gateway:
+            result = await sync(gateway, config.tms_tenant_id)
+        success = True
+        return result
+    finally:
+        await asyncio.to_thread(record_health, config.tms_tenant_id, success=success, **metrics.counts)
 
 
 class PostgresBudget:
@@ -99,6 +108,11 @@ def persist_page(tenant_id, page, expected_page):
             last_success=CASE WHEN :complete THEN clock_timestamp() ELSE last_success END
             WHERE tenant_id=:tenant"""),
             {**params, 'next': page.next_page or 1, 'complete': page.next_page is None})
+        duplicates = len(page.data) - created
+        if duplicates:
+            db.execute(text("""INSERT INTO tms_health(tenant_id,duplicates) VALUES (:tenant,:duplicates)
+                ON CONFLICT (tenant_id) DO UPDATE SET duplicates=tms_health.duplicates+excluded.duplicates
+            """), {**params, 'duplicates': duplicates})
         return created
 
 

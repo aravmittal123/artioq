@@ -39,6 +39,14 @@ Apply the migration, then configure `TMS_TENANT_ID` with the local Artioq tenant
 
 ## Remediation audit
 
+### Scheduled worker and authorized sandbox write
+
+- A separate worker process automatically persisted ten real Dellivery pages and advanced its checkpoint to page 11. It recorded two HTTP 500 responses and two retries. This verifies automatic startup and pagination. It does not exercise a second scheduled interval or the new signal handlers.
+- The authenticated application endpoint verified a confirmed reattempt on a newly created disposable sandbox shipment. Replaying the proposal returned the stored verified operation. An independent sandbox GET matched the date and slot stored in PostgreSQL. The initial smoke assertion incorrectly expected 11 total requests and observed 13 because of the two retries. The subsequent independent read-back passed.
+- Migration `0004_tms_health` applied to isolated PostgreSQL. The tenant-authorized status endpoint reports cumulative request latency, requests, 429s, 500s, retries, duplicates, batch timestamps, uncertain writes and observed reconciliations. A write that has reserved its operation ID starts as uncertain, so this counter includes writes in flight. Request counters are flushed at batch or operation exit and can miss attempts if the process is killed before that flush.
+- With `ARTIOQ_POSTGRES_TESTS=1`, `DATABASE_URL` pointing to isolated migrated PostgreSQL and `PYTHONPATH=backend`, `python -m pytest backend/tests -q` passed seven tests, with zero failures or skips and one dependency warning. New checks forced a database failure after page processing had begun, verified rollback and concurrent resume, and counted actual simulated write calls across simultaneous submissions and read-only reconciliation.
+- Remaining acceptance checks include scheduled interval and restart verification in the worker process, graceful shutdown verification, hard process crash injection, and the remaining official write and error contract cases.
+
 Local engineering is **PARTIAL**. Official Dellivery integration is **PARTIAL**. The pilot ZIP is present, and a fresh check returned HTTP 200 from both the official documentation and an authenticated NDR request.
 
 | Requirement | Status | Source and evidence | Remaining limitation |

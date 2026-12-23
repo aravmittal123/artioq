@@ -1,6 +1,8 @@
 import asyncio
 import json
 import logging
+import signal
+from threading import Event
 import time
 from sqlalchemy.exc import SQLAlchemyError
 from app.config import settings
@@ -28,14 +30,21 @@ def run_batch():
 
 
 def run():
+    stopping = Event()
+
+    def stop(*_):
+        stopping.set()
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
     interval = settings().tms_sync_interval_seconds
     next_sync = time.monotonic()
-    while True:
+    while not stopping.is_set():
         run_batch()
-        if interval and time.monotonic() >= next_sync:
+        if not stopping.is_set() and interval and time.monotonic() >= next_sync:
             run_tms_batch()
             next_sync = time.monotonic() + interval
-        time.sleep(2)
+        stopping.wait(2)
 
 
 def run_tms_batch():

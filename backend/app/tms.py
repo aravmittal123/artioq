@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import random
+import time
 from datetime import date, datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Literal
@@ -67,12 +68,13 @@ def retry_after(value: str | None) -> float:
 
 
 class Gateway:
-    def __init__(self, api_key, budget, *, transport=None, deadline=25, jitter=random.uniform):
+    def __init__(self, api_key, budget, *, transport=None, deadline=25, jitter=random.uniform, observe=None):
         if not api_key:
             raise TMSError('missing_credentials')
         self.budget = budget
         self.deadline = deadline
         self.jitter = jitter
+        self.observe = observe
         self.client = httpx.AsyncClient(
             base_url=BASE, headers={'Authorization': f'Bearer {api_key}'},
             follow_redirects=False, trust_env=False, transport=transport,
@@ -94,6 +96,8 @@ class Gateway:
                 for number in range(1 if writing else 4):
                     await self.budget.acquire(bulk=bulk)
                     dispatched = True
+                    started = time.monotonic()
+                    status = None
                     try:
                         async with self.client.stream(method, path, **kwargs) as response:
                             status = response.status_code
@@ -116,6 +120,9 @@ class Gateway:
                                 return schema.model_validate_json(bytes(body))
                     except httpx.TransportError:
                         error = TMSError('transport')
+                    finally:
+                        if self.observe:
+                            self.observe(status, round((time.monotonic() - started) * 1000), number > 0)
                     if writing or number == 3:
                         raise error
                     await asyncio.sleep(self.jitter(0, min(8, 2**number)))

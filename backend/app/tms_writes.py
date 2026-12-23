@@ -10,6 +10,7 @@ from app.db import SessionLocal
 from app.models import Conversation, Membership, NDREvent, Proposal, Shipment, User
 from app.tms import Attempt, Gateway, TMSError, UncertainWrite
 from app.tms_sync import PostgresBudget
+from app.tms_health import RequestMetrics, record_health
 
 
 def _confirmed_action(tenant_id, actor_id, proposal_id):
@@ -49,10 +50,15 @@ async def recover_confirmed_reattempt(tenant_id: str, actor_id: str, proposal_id
     key = config.tms_api_key.get_secret_value()
     if config.tms_tenant_id != tenant_id or not key:
         raise TMSError('integration_unavailable')
-    async with Gateway(key, PostgresBudget(key, config.app_secret_key)) as gateway:
-        if reconcile:
-            return await reconcile_reattempt(gateway, tenant_id, proposal_id)
-        return await submit_reattempt(gateway, tenant_id, awb, attempt, proposal_id)
+    metrics = RequestMetrics()
+    try:
+        async with Gateway(key, PostgresBudget(key, config.app_secret_key), observe=metrics.observe) as gateway:
+            if reconcile:
+                return await reconcile_reattempt(gateway, tenant_id, proposal_id)
+            return await submit_reattempt(gateway, tenant_id, awb, attempt, proposal_id)
+    finally:
+        if metrics.counts['requests']:
+            await asyncio.to_thread(record_health, tenant_id, **metrics.counts)
 
 
 def _reserve(operation_id, tenant_id, awb, attempt):

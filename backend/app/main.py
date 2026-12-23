@@ -79,9 +79,17 @@ def tms_status(tenant_id: str, user: User = Depends(current_user), db: Session =
     row = db.execute(text(
         'SELECT next_page, last_success FROM tms_checkpoints WHERE tenant_id=:tenant'
     ), {'tenant': tenant_id}).mappings().one_or_none()
+    metrics = db.execute(text("""SELECT last_batch_success, last_batch_failure,
+        requests, latency_ms, rate_limited, server_errors, retries, duplicates
+        FROM tms_health WHERE tenant_id=:tenant"""), {'tenant': tenant_id}).mappings().one_or_none()
+    writes = dict(db.execute(text("""SELECT status,count(*) FROM tms_reattempts
+        WHERE tenant_id=:tenant GROUP BY status"""), {'tenant': tenant_id}).all())
     return {
         'next_page': row['next_page'] if row else None,
         'last_completed_scan_at': row['last_success'] if row else None,
+        'metrics': dict(metrics) if metrics else None,
+        'uncertain_writes': writes.get('uncertain', 0),
+        'reconciled_operations': writes.get('observed_match', 0),
     }
 
 
