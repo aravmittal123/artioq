@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     enable_eval_api: bool = False
     enable_voice: bool = False
     enable_automated_outreach: bool = False
+    cron_job_token: str = ''
 
 
 @lru_cache

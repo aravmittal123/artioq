@@ -14,4 +14,6 @@ The development bootstrap creates no default users or credentials. Set `BOOTSTRA
 
 ## Status
 
+See [free hosting setup](docs/free-hosting.md) for the Render, Neon, and cron-job.org deployment.
+
 Phase 1 code is present. Production hosting, monitoring, external accounts, and Phase 0 TMS contract verification still require real infrastructure. See [ARCHITECTURE.md](ARCHITECTURE.md).

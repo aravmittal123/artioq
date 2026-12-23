@@ -1,5 +1,8 @@
 import uuid
-from fastapi import Depends, FastAPI, HTTPException, Request
+from pathlib import Path
+from secrets import compare_digest
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import select, text
@@ -8,6 +11,7 @@ from app.config import settings
 from app.db import get_db
 from app.models import Conversation, Membership, NDREvent, Shipment, User
 from app.security import current_user, issue_token, passwords, require_membership
+from app.worker import run_batch
 
 app = FastAPI(title='Artioq', docs_url='/docs' if settings().app_env != 'production' else None)
 app.add_middleware(CORSMiddleware, allow_origins=settings().allowed_origins.split(','), allow_methods=['GET', 'POST'], allow_headers=['Authorization', 'Content-Type'])
@@ -25,8 +29,22 @@ class Login(BaseModel):
     password: str
 
 
+@app.get('/health')
 @app.get('/health/live')
 def live(): return {'status': 'ok'}
+
+
+@app.post('/internal/run-jobs', include_in_schema=False)
+def scheduled_jobs(authorization: str = Header(default='')):
+    token = settings().cron_job_token
+    if not token:
+        raise HTTPException(404)
+    if not compare_digest(authorization.encode(), f'Bearer {token}'.encode()):
+        raise HTTPException(401, 'Invalid scheduler credentials')
+    result = run_batch()
+    if result['failed']:
+        raise HTTPException(503, detail=result)
+    return result
 
 
 @app.get('/health/ready')
@@ -65,3 +83,8 @@ def conversations(tenant_id: str, user: User = Depends(current_user), db: Sessio
     require_membership(tenant_id, user, db)
     rows = db.scalars(select(Conversation).where(Conversation.tenant_id == tenant_id).limit(100)).all()
     return [{'id': c.id, 'state': c.state, 'language': c.language, 'owner': c.owner} for c in rows]
+
+
+web_root = Path(__file__).resolve().parents[2] / 'frontend' / 'dist'
+if web_root.is_dir():
+    app.mount('/', StaticFiles(directory=web_root, html=True), name='frontend')
