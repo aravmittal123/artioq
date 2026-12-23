@@ -61,3 +61,9 @@ The evaluator replayed 300 pilot conversations against a local PostgreSQL databa
 In a separate pass, a synthetic yes followed each open proposal. This resulted in 42 simulated writes matching the gold action category, 39 reattempts and three prepaid conversions, out of 209 cases with a gold write action. There were no duplicate writes or writes in a different gold action category. This comparison does not verify gold dates, slots, or address fields. The remaining 167 cases did not produce the expected write. No real shipments were changed. Pilot text stayed local and the run consumed no model tokens. The simulator's observed p95 original-turn latency was 47 ms on this machine.
 
 Reproduce the literal pass with `python backend/scripts/benchmark_recovery.py <pilot-zip>` using an isolated migrated local PostgreSQL database, `ARTIOQ_POSTGRES_TESTS=1`, and `PYTHONPATH=backend`. The optional `--confirm-proposals` flag runs the synthetic-consent variant. Phase 3 remains partial because proposal coverage, broader multilingual and entity handling, and automatic first-contact initiation are unfinished.
+
+### Multi-turn rescheduling and simulated first contact
+
+Migration `0006_recovery_slots` persists a requested date or slot while the agent collects the other detail. It resolves relative dates at the time they are given and keeps the confirmation gate. The evaluator regression now sends the day and time in separate turns. Additional tests cover a constrained natural-language English address and explicit refusal in Hindi. These additions left the synthetic-consent pilot benchmark at 42/209 action matches.
+
+With `ENABLE_OUTREACH_SIMULATOR=true`, the worker can consume deferred NDR recovery jobs and record the reason-specific opening as simulated first contact. It checks opt-out before creating a conversation. The PostgreSQL idempotency test verifies just one opening across repeated handling. It does not send messages externally.

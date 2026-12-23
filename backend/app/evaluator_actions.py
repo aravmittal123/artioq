@@ -14,7 +14,12 @@ FIELDS = ('line1', 'landmark', 'city', 'pincode')
 ADDRESS_FIELDS = re.compile(r'(?:^|[;\n])\s*(line1|landmark|city|pincode)\s*:\s*([^;\n]+)', re.I)
 REFUSAL = re.compile(r'(?:i (?:permanently refuse|refuse) (?:this|the) (?:parcel|delivery)|'
                      r'return (?:this|the) parcel to origin|mujhe (?:ye|yeh) parcel nahi chahiye|'
-                     r'मुझे यह पार्सल नहीं चाहिए|இந்த பார்சல் வேண்டாம்)[.! ]*', re.I)
+                     r'मुझे यह पार्सल नहीं चाहिए|இந்த பார்சல் வேண்டாம்)[.!। ]*', re.I)
+FREE_ADDRESS = re.compile(
+    r'^\s*(?:change|update|correct)\s+(?:my\s+|the\s+)?address\s+to\s+'
+    r'(?P<line1>[^,;\n]+),\s*(?P<city>[^,;\n\d]+),?\s+(?P<pincode>[1-9][0-9]{5})\s*[.!]?\s*$',
+    re.I,
+)
 
 
 def requested_action(message, interpretation):
@@ -41,6 +46,8 @@ async def prepare(gateway, awb, action, message):
             return None, 'Only a cash-on-delivery shipment can request a new prepaid link here.'
         return {'mode': 'prepaid'}, 'Would you like me to request a prepaid payment link? Reply yes to confirm.'
     edits = {key.lower(): value.strip() for key, value in ADDRESS_FIELDS.findall(message)}
+    if not edits and (matched := FREE_ADDRESS.fullmatch(message)):
+        edits = {key: value.strip() for key, value in matched.groupdict().items()}
     if not edits:
         return None, 'Which fields should I change? Use line1: …; landmark: …; city: …; pincode: …'
     current = {field: (state.address or {}).get(field) or '' for field in FIELDS}

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -87,7 +87,7 @@ def propose_reattempt(tenant_id: str, event_id: str, attempt: Attempt,
     db.add(proposal)
     if not db.scalar(select(Message.id).where(
         Message.tenant_id == tenant_id, Message.conversation_id == conversation.id,
-        Message.actor == 'agent', Message.channel == 'chat',
+        Message.actor == 'agent', Message.channel.in_(('chat', 'simulator')),
     ).limit(1)):
         from app.recovery_copy import opening
         db.add(Message(tenant_id=tenant_id, conversation_id=conversation.id, actor='agent',
@@ -194,7 +194,10 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
         conversation.state = 'OPTED_OUT'
     elif decision == TurnDecision.CONFIRMED:
         proposal.confirmation_status = 'confirmed'
-    interpretation = interpret(data.text)
+    draft = db.execute(text("""SELECT delivery_date, slot FROM recovery_slots
+        WHERE conversation_id=:id"""), {'id': conversation.id}).one_or_none()
+    interpretation = interpret(data.text, collecting_slot=(
+        conversation.state == 'COLLECTING' and draft is not None))
     conversation.language = interpretation.language
     next_proposal = None
     reply = None
@@ -216,12 +219,15 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
         elif active is not None:
             active = None
             reply = None
-        if (reply and conversation.state in {'CONTACTED', 'COLLECTING'}
-                and interpretation.slot and interpretation.day_offset is not None
-                and not interpretation.needs_clarification):
-            requested = today + timedelta(days=interpretation.day_offset)
-            if requested.weekday() != 6:
-                attempt = Attempt(date=requested, slot=interpretation.slot)
+        if reply and conversation.state in {'CONTACTED', 'COLLECTING'} and not interpretation.needs_clarification:
+            requested = (today + timedelta(days=interpretation.day_offset)
+                         if interpretation.day_offset is not None else draft.delivery_date if draft else None)
+            slot = interpretation.slot or (draft.slot if draft else None)
+            if requested and (requested.weekday() == 6 or not today <= requested <= today + timedelta(days=3)):
+                requested = None
+            if requested and slot:
+                attempt = Attempt(date=requested, slot=slot)
+                db.execute(text('DELETE FROM recovery_slots WHERE conversation_id=:id'), {'id': conversation.id})
                 conversation.state = transition(conversation.state, 'AWAITING_CONFIRMATION')
                 next_proposal = Proposal(
                     tenant_id=conversation.tenant_id, conversation_id=conversation.id,
@@ -232,6 +238,16 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
                 db.flush()
                 slot = SLOT_NAMES.get(interpretation.language, {}).get(attempt.slot, attempt.slot)
                 reply = confirm.format(date=attempt.date.isoformat(), slot=slot)
+            else:
+                if conversation.state == 'CONTACTED':
+                    conversation.state = transition(conversation.state, 'COLLECTING')
+                db.execute(text("""INSERT INTO recovery_slots(conversation_id,delivery_date,slot)
+                    VALUES (:id,:day,:slot) ON CONFLICT (conversation_id) DO UPDATE SET
+                    delivery_date=excluded.delivery_date, slot=excluded.slot"""),
+                    {'id': conversation.id, 'day': requested, 'slot': slot})
+    elif decision == TurnDecision.STOP_CONTACT or interpretation.primary not in {Intent.UNKNOWN, Intent.REATTEMPT}:
+        if draft:
+            db.execute(text('DELETE FROM recovery_slots WHERE conversation_id=:id'), {'id': conversation.id})
     db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                    actor='customer', channel=channel, protected_text=decision.value))
     if channel in {'chat', 'voice'} and reply:

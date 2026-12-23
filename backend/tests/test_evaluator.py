@@ -78,7 +78,10 @@ def test_evaluator_contract_scope_and_durable_reschedule(monkeypatch):
         assert client.post(second_turn, json={'text': 'yes'}).status_code == 200
         assert not writes
         day = 'tomorrow' if today.weekday() == 6 else 'today'
-        reply = client.post(first_turn, json={'text': f'Please reschedule for {day} morning'})
+        collecting = client.post(first_turn, json={'text': f'Please reschedule for {day}'})
+        assert collecting.status_code == 200
+        assert not writes
+        reply = client.post(first_turn, json={'text': 'morning'})
         assert 'morning' in reply.json()['messages'][0]['text']
         assert not writes
         for _ in range(2):
@@ -97,9 +100,11 @@ def test_evaluator_contract_scope_and_durable_reschedule(monkeypatch):
 @pytest.mark.parametrize('message,operation,expected', [
     ('Change address; line1: 202 Test Lane; landmark: Blue gate; city: Delhi; pincode: 110002',
      'address', 'updated delivery address'),
+    ('Change my address to 202 Test Lane, Delhi, 110002', 'address', 'updated delivery address'),
     ('Change landmark; landmark: New gate', 'address', 'updated delivery address'),
     ('Send me a payment link', 'payment-mode', 'Payment is not confirmed'),
     ('I refuse this parcel', 'rto', 'return to sender'),
+    ('मुझे यह पार्सल नहीं चाहिए।', 'rto', 'return to sender'),
 ])
 def test_additional_evaluator_writes_require_confirmation(monkeypatch, message, operation, expected):
     config = settings()

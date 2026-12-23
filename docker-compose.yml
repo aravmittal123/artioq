@@ -34,6 +34,7 @@ services:
       TMS_TENANT_ID: ${TMS_TENANT_ID:-}
       TMS_API_KEY: ${TMS_API_KEY:-}
       TMS_SYNC_INTERVAL_SECONDS: ${TMS_SYNC_INTERVAL_SECONDS:-0}
+      ENABLE_OUTREACH_SIMULATOR: ${ENABLE_OUTREACH_SIMULATOR:-false}
     depends_on:
       db: {condition: service_healthy}
       api: {condition: service_healthy}

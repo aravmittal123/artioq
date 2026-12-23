@@ -52,7 +52,7 @@ def _contains(text: str, term: str) -> bool:
     return bool(re.search(r'(?<!\w)' + re.escape(term) + r'(?!\w)', text))
 
 
-def interpret(text: str) -> Interpretation:
+def interpret(text: str, *, collecting_slot: bool = False) -> Interpretation:
     normalized = unicodedata.normalize('NFKC', text).casefold().replace('’', "'")
     normalized = re.sub(r'\s+', ' ', normalized).strip(' .!?।')
     language = 'en'
@@ -76,6 +76,12 @@ def interpret(text: str) -> Interpretation:
             if intent not in target:
                 target.append(intent)
     active = [intent for intent in positive if intent not in negated]
+    if not active and not negated and collecting_slot:
+        dates = {term for variants in RELATIVE_DAYS.values() for term in variants}
+        times = {term for variants in SLOTS.values() for term in variants}
+        if normalized in dates | times or any(normalized in {f'{day} {slot}', f'{slot} {day}'}
+                                                for day in dates for slot in times):
+            active.append(Intent.REATTEMPT)
     scheduling_text = ' '.join(clause for clause in re.split(r'[,;]|\bbut\b', normalized)
                                if not re.search(r"\b(nahi|mat|never|don't|do not|no)\b|வேண்டாம்", clause))
     slots = [slot for slot, words in SLOTS.items() if any(_contains(scheduling_text, word) for word in words)]

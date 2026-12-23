@@ -5,7 +5,30 @@ from sqlalchemy import select
 
 from app.models import Conversation, Job, Message, NDREvent
 from app.recovery import blocked
-from app.recovery_copy import REMINDERS
+from app.recovery_copy import REMINDERS, opening
+
+
+def simulate_first_contact(db, claimed: Job):
+    job = db.scalar(select(Job).where(
+        Job.id == claimed.id, Job.status == 'running', Job.attempts == claimed.attempts,
+    ).with_for_update().execution_options(populate_existing=True))
+    if job is None:
+        return
+    event = db.scalar(select(NDREvent).where(
+        NDREvent.id == job.payload.get('event_id'), NDREvent.tenant_id == job.tenant_id,
+    ).with_for_update())
+    if event and not blocked(db, job.tenant_id, event.shipment_id):
+        conversation = db.scalar(select(Conversation).where(
+            Conversation.ndr_event_id == event.id, Conversation.tenant_id == job.tenant_id,
+        ))
+        if conversation is None:
+            conversation = Conversation(tenant_id=job.tenant_id, ndr_event_id=event.id, state='CONTACTED')
+            db.add(conversation)
+            db.flush()
+            db.add(Message(tenant_id=job.tenant_id, conversation_id=conversation.id,
+                           actor='agent', channel='simulator', protected_text=opening(event.reason)))
+    job.status, job.lease_until = 'completed', None
+    db.commit()
 
 
 def simulate_reminder(db, claimed: Job):

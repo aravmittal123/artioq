@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     eval_credential_key: SecretStr = SecretStr('')
     enable_voice: bool = False
     enable_automated_outreach: bool = False
+    enable_outreach_simulator: bool = False
     cron_job_token: str = ''
     tms_api_key: SecretStr = SecretStr('')
     tms_tenant_id: str = ''

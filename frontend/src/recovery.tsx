@@ -71,7 +71,7 @@ export function RecoveryChat() {
     <p role="status">{feedback}</p>
     {!!proposal?.history.length && <ol aria-label="Conversation history">
       {proposal.history.map(item => <li key={item.id}>
-        <strong>{item.channel === 'simulator' ? 'Simulated reminder' : item.actor === 'agent' ? 'Artioq' : 'You'}: </strong>
+        <strong>{item.channel === 'simulator' ? 'Simulated outreach' : item.actor === 'agent' ? 'Artioq' : 'You'}: </strong>
         {item.text}
       </li>)}
     </ol>}

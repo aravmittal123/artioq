@@ -32,6 +32,31 @@ def make_tenant():
     return tenant.id
 
 
+def test_simulated_first_contact_is_persistent_and_idempotent():
+    from app.models import Conversation, Job, Message, NDREvent
+    from app.recovery_outreach import simulate_first_contact
+
+    tenant = make_tenant()
+    with SessionLocal.begin() as db:
+        shipment = Shipment(tenant_id=tenant, awb='outreach')
+        db.add(shipment)
+        db.flush()
+        event = NDREvent(tenant_id=tenant, shipment_id=shipment.id,
+                         external_event_id='outreach', reason='ADDRESS_ISSUE')
+        db.add(event)
+        db.flush()
+        job = Job(tenant_id=tenant, kind='ndr_recovery', idempotency_key='outreach',
+                  payload={'event_id': event.id}, due_at=datetime.now(timezone.utc),
+                  status='running', attempts=1)
+        db.add(job)
+    with SessionLocal() as db:
+        simulate_first_contact(db, job)
+        simulate_first_contact(db, job)
+        assert db.query(Conversation).filter_by(tenant_id=tenant, state='CONTACTED').count() == 1
+        assert db.query(Message).filter_by(tenant_id=tenant, channel='simulator').one().protected_text.startswith(
+            'The courier couldn’t locate')
+
+
 def test_customer_confirmation_and_opt_out_gate_operator_write():
     from datetime import timedelta
     from fastapi.testclient import TestClient
