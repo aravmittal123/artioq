@@ -32,10 +32,11 @@ class Interpretation(BaseModel):
 WORDS = {
     Intent.ADDRESS: ('address', 'pincode', 'landmark', 'pata', 'पता', 'पिनकोड', 'निशानी',
                      'முகவரி', 'அடையாளம்', 'அஞ்சல் குறியீடு'),
-    Intent.PREPAID: ('prepaid', 'payment link', 'pay online', 'online pay', 'ऑनलाइन पेमेंट', 'பணம் செலுத்த'),
+    Intent.PREPAID: ('prepaid', 'payment link', 'upi link', 'pay online', 'online pay',
+                    'ऑनलाइन पेमेंट', 'ऑनलाइन भुगतान', 'பணம் செலுத்த', 'ஆன்லைனில் செலுத்தலாமா'),
     Intent.REFUSAL: ('cancel', 'refuse', 'return to origin', 'नहीं चाहिए', 'ரத்து'),
     Intent.REATTEMPT: ('reschedule', 'deliver tomorrow', 'deliver today', 'retry delivery', 'parso', 'bhejna',
-                       'कल भेज', 'परसों', 'நாளை', 'மறுநாள்'),
+                       'कल भेज', 'आ जाइए', 'aa jao', 'bhej do', 'परसों', 'நாளை', 'மறுநாள்', 'நாளை மறுநாள்'),
 }
 SLOTS = {
     'morning': ('morning', 'subah', 'सुबह', 'காலை'),
@@ -67,7 +68,8 @@ def interpret(text: str, *, collecting_slot: bool = False) -> Interpretation:
         return Interpretation(primary=Intent.OPT_OUT, secondary=[], negated=[],
                               language=language, needs_clarification=False)
     positive, negated = [], []
-    for clause in re.split(r'[,;]|\bbut\b', normalized):
+    clauses = re.split(r'[,;।.!?](?:\s+|$)|\bbut\b', normalized)
+    for clause in clauses:
         for intent, words in WORDS.items():
             matched = [word for word in words if _contains(clause, word)]
             if not matched:
@@ -83,13 +85,21 @@ def interpret(text: str, *, collecting_slot: bool = False) -> Interpretation:
         if normalized in dates | times or any(normalized in {f'{day} {slot}', f'{slot} {day}'}
                                                 for day in dates for slot in times):
             active.append(Intent.REATTEMPT)
-    scheduling_text = ' '.join(clause for clause in re.split(r'[,;]|\bbut\b', normalized)
-                               if not re.search(r"\b(nahi|mat|never|don't|do not|no)\b|வேண்டாம்", clause))
+    scheduling_text = ' '.join(clause for clause in clauses
+                               if not re.search(r"\b(nahi|mat|never|don't|do not|no|not)\b|नहीं|வேண்டாம்", clause))
     slots = [slot for slot, words in SLOTS.items() if any(_contains(scheduling_text, word) for word in words)]
-    day_text = scheduling_text.replace('day after tomorrow', 'day-after')
+    day_text = scheduling_text.replace('day after tomorrow', 'day-after').replace('நாளை மறுநாள்', 'மறுநாள்')
     days = [day for day, words in RELATIVE_DAYS.items() if any(
         _contains(day_text, 'day-after' if word == 'day after tomorrow' else word) for word in words
-    )] if Intent.REATTEMPT in active else []
+    )]
+    if not days and Intent.REATTEMPT in active and any(
+        _contains(day_text, term) for term in ('कल', 'kal')
+    ) and any(_contains(day_text, term) for term in ('आ जाइए', 'aa jao', 'कल भेज', 'bhej do')):
+        days = [1]
+    if not active and not negated and len(days) == len(slots) == 1:
+        active.append(Intent.REATTEMPT)
+    if Intent.REATTEMPT not in active:
+        days = []
     pincodes = set(re.findall(r'(?<!\d)[1-9][0-9]{5}(?!\d)', normalized)) if Intent.ADDRESS in active else set()
     return Interpretation(primary=active[0] if active else Intent.UNKNOWN, secondary=active[1:],
                           negated=negated, language=language,

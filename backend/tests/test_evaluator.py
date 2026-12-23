@@ -112,6 +112,8 @@ def test_evaluator_contract_scope_and_durable_reschedule(monkeypatch):
     ('I refuse this parcel', 'rto', 'return to sender'),
     ('मुझे यह पार्सल नहीं चाहिए।', 'rto', 'return to sender'),
     ('இந்த ஆர்டர் எனக்கு வேண்டாம்', 'rto', 'return to sender'),
+    ('The address is wrong. It is Flat 8, Orchid House, near Town Library, pincode 11002',
+     'address', 'updated delivery address'),
 ])
 def test_additional_evaluator_writes_require_confirmation(monkeypatch, message, operation, expected):
     config = settings()
@@ -158,6 +160,10 @@ def test_additional_evaluator_writes_require_confirmation(monkeypatch, message, 
             assert 'Which fields' in first.json()['messages'][0]['text']
             assert not requests
         proposal = client.post(path, json={'text': message})
+        if message.endswith('11002'):
+            assert 'six-digit' in proposal.json()['messages'][0]['text']
+            assert not requests
+            proposal = client.post(path, json={'text': 'Sorry, 110002'})
         assert 'confirm' in proposal.json()['messages'][0]['text'].lower()
         assert not requests
         assert client.post(path, json={'text': 'Ok maybe'}).status_code == 200

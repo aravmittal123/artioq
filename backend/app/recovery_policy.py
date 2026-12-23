@@ -19,6 +19,8 @@ STOP_PHRASES = frozenset({
 CONFIRM_PHRASES = frozenset({
     'yes', 'yes confirm', 'confirm', 'haan', 'han', 'हाँ', 'हां',
     'हाँ पक्का', 'ஆமாம்', 'ஆம்', 'உறுதி செய்கிறேன்',
+    'yes, correct', 'yes correct', 'हाँ, सही है', 'हाँ सही है',
+    'haan sahi hai', 'haan, sahi hai', 'ஆம், சரி', 'ஆமாம், சரி',
 })
 
 

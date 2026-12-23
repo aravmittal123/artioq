@@ -11,6 +11,30 @@ from app.recovery_intent import Interpretation, interpret
 ENDPOINT = 'https://integrate.api.nvidia.com/v1/chat/completions'
 
 
+def clarification_hint(local: Interpretation) -> str:
+    """Serialize only closed vocabulary decisions and presence flags."""
+    return json.dumps({
+        'language': local.language,
+        'possible_intents': [local.primary.value, *(item.value for item in local.secondary)],
+        'negated_intents': [item.value for item in local.negated],
+        'has_slot': local.slot is not None,
+        'has_date': local.day_offset is not None,
+        'has_pincode': local.pincode is not None,
+    }, ensure_ascii=True)
+
+
+async def suggest_clarification(local: Interpretation, provider: 'NvidiaProvider'):
+    """An advisory choice cannot create a proposal or supply action inputs."""
+    from app.recovery_intent import Intent
+    allowed = {local.primary, *local.secondary} - {Intent.UNKNOWN, Intent.OPT_OUT, *local.negated}
+    if len(allowed) < 2:
+        return None
+    result, remote = await provider.interpret_synthetic(clarification_hint(local))
+    if remote and result.primary in allowed:
+        return result.primary
+    return None
+
+
 class NvidiaProvider:
     def __init__(self, key: str, model: str, *, transport=None):
         self.key = key

@@ -17,6 +17,9 @@ services:
       APP_ENV: ${APP_ENV:-development}
       ENABLE_EVAL_API: ${ENABLE_EVAL_API:-false}
       EVAL_CREDENTIAL_KEY: ${EVAL_CREDENTIAL_KEY:-}
+      ENABLE_NVIDIA_CLARIFICATION: ${ENABLE_NVIDIA_CLARIFICATION:-false}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      NVIDIA_MODEL: ${NVIDIA_MODEL:-}
     expose: ['8000']
     depends_on:
       db: {condition: service_healthy}

@@ -35,6 +35,32 @@ FREE_ADDRESS = re.compile(
     r'(?P<line1>[^,;\n]+),\s*(?P<city>[^,;\n\d]+),?\s+(?P<pincode>[1-9][0-9]{5})\s*[.!।]?\s*$',
     re.I,
 )
+ADDRESS_NOTICE = re.compile(
+    r'^\s*(?:the address is wrong|house (?:no\.?|number) is missing|address galat hai|'
+    r'ghar ka number missing tha|पता गलत है|முகவரி தவறு)[.!।:]\s*'
+    r'(?:(?:it is|full address)\s*:?\s*)?(?P<body>.+)$', re.I | re.S,
+)
+PIN_END = re.compile(r'[,;]\s*(?:(?:pin(?:\s*code)?|पिन\s*कोड|பின்கோடு)\s*:?\s*)?'
+                     r'(?P<pin>[0-9]{5,6})\s*[.!।]?$', re.I)
+LANDMARK = re.compile(r'[,;]\s*(?:landmark\s*:?\s*|near\s+)(?P<first>[^,;]+)$|'
+                      r'[,;]\s*(?P<last>[^,;]+?)\s+(?:ke paas|के पास|அருகில்)$', re.I)
+RETURN_REQUEST = re.compile(
+    r'(?:(?:i (?:never ordered this|do not want (?:this|the) (?:order|parcel)))[.!]\s*(?:cancel it|send it back)|'
+    r'maine (?:yeh? )?order (?:hi )?nahi kiya[.!]\s*cancel karo|'
+    r'अब नहीं चाहिए\s*[,।]\s*वापस ले जाइए|'
+    r'मैंने यह ऑर्डर नहीं किया[।.]\s*रद्द कीजिए|'
+    r'நான் இதை ஆர்டர் செய்யவில்லை[.!]\s*ரத்து செய்யுங்கள்|'
+    r'(?:please\s+)?send (?:the|this) parcel back|'
+    r'i (?:don[’\x27]t|do not) want (?:it|this parcel) anymore,\s*(?:please )?(?:return it|send it back)|'
+    r'nahi chahiye ab,\s*wapas le jao|'
+    r'இனி வேண்டாம்,\s*திருப்பி அனுப்புங்கள்)[.!। ]*', re.I,
+)
+PIN_CORRECTION = re.compile(
+    r'^(?:(?:sorry|correction|माफ़ कीजिए|माफ कीजिए|மன்னிக்கவும்)\s*[,.:।]?\s*)?'
+    r'(?:it is\s+)?'
+    r'(?:(?:the )?(?:correct )?(?:pincode|pin code|pin|पिनकोड|பின்கோடு)\s*(?:is|:)?\s*)?'
+    r'([1-9][0-9]{5})(?:\s+(?:है|hai|தான்))?[.!।]?$', re.I,
+)
 
 
 def normalize_message(message):
@@ -55,14 +81,28 @@ def address_edits(message, *, contextual=False):
     match = FREE_ADDRESS.fullmatch(message)
     if not match and contextual:
         match = FREE_ADDRESS.fullmatch('address: ' + message)
-    return {field: value.strip() for field, value in match.groupdict().items()} if match else {}
+    if match:
+        return {field: value.strip() for field, value in match.groupdict().items()}
+    notice = ADDRESS_NOTICE.fullmatch(message)
+    body = notice['body'].strip() if notice else message if contextual else ''
+    pin = PIN_END.search(body)
+    if not pin:
+        return {}
+    line = body[:pin.start()].strip()
+    landmark = LANDMARK.search(line)
+    result = {'line1': line[:landmark.start()].strip() if landmark else line, 'pincode': pin['pin']}
+    if landmark:
+        result['landmark'] = (landmark['first'] or landmark['last']).strip()
+    return result if result['line1'] and any(char.isdecimal() for char in result['line1']) else {}
 
 
 def requested_action(message, interpretation, *, collecting_address=False):
     message = normalize_message(message)
-    if REFUSAL.fullmatch(message):
+    if REFUSAL.fullmatch(message) or RETURN_REQUEST.fullmatch(message):
         return 'rto'
     if FREE_ADDRESS.fullmatch(message) and not interpretation['secondary'] and not interpretation['negated']:
+        return 'address'
+    if ADDRESS_NOTICE.fullmatch(message) and not interpretation['secondary'] and not interpretation['negated']:
         return 'address'
     if (collecting_address and interpretation['primary'] in {'unknown', 'address_update'}
             and not interpretation['secondary'] and not interpretation['negated']
@@ -77,7 +117,7 @@ def requested_action(message, interpretation, *, collecting_address=False):
     return None
 
 
-async def prepare(gateway, awb, action, message, *, collecting_address=False):
+async def prepare(gateway, awb, action, message, *, collecting_address=False, prior_address=None):
     if action == 'rto':
         return {'reason': 'Customer confirmed permanent refusal'}, (
             'Please confirm that you permanently refuse this parcel and want it returned to the sender.')
@@ -88,7 +128,10 @@ async def prepare(gateway, awb, action, message, *, collecting_address=False):
         if state.payment_mode != 'COD':
             return None, 'Only a cash-on-delivery shipment can request a new prepaid link here.'
         return {'mode': 'prepaid'}, 'Would you like me to request a prepaid payment link? Reply yes to confirm.'
-    edits = address_edits(normalize_message(message), contextual=collecting_address)
+    normalized = normalize_message(message)
+    correction = PIN_CORRECTION.fullmatch(normalized) if prior_address else None
+    edits = (prior_address | {'pincode': correction[1]}) if correction else address_edits(
+        normalized, contextual=collecting_address)
     if not edits:
         return None, 'Which fields should I change? Use line1: …; landmark: …; city: …; pincode: …'
     current = {field: (state.address or {}).get(field) or '' for field in FIELDS}

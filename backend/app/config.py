@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     tms_sync_interval_seconds: int = Field(default=0, ge=0)
     nvidia_api_key: SecretStr = SecretStr('')
     nvidia_model: str = ''
+    enable_nvidia_clarification: bool = False
 
 
 @lru_cache

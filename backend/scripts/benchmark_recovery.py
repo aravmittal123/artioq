@@ -39,6 +39,7 @@ def main():
         parser.error('Use ARTIOQ_POSTGRES_TESTS=1 with an isolated, migrated local PostgreSQL database')
     config = settings()
     config.enable_eval_api = True
+    config.enable_nvidia_clarification = False
     config.eval_credential_key = type(config.eval_credential_key)(Fernet.generate_key().decode())
     token = 'simulator-' + uuid4().hex
     records = {}

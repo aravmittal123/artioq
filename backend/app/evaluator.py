@@ -11,10 +11,11 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
-from app.evaluator_actions import execute, prepare, requested_action
+from app.evaluator_actions import PIN_CORRECTION, address_edits, execute, normalize_message, prepare, requested_action
 from app.models import Conversation, Message, NDREvent, Proposal, Shipment, Tenant
+from app.nvidia import NvidiaProvider, suggest_clarification
 from app.recovery import INDIA_TIME, Turn, blocked, process_turn
-from app.recovery_intent import Intent
+from app.recovery_intent import Intent, Interpretation
 from app.recovery_copy import outcome
 from app.recovery_policy import TurnDecision, decide_turn
 from app.state import transition
@@ -158,6 +159,9 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
     decision = result['decision']
     collecting_address = bool(proposal and proposal.action == 'address'
                               and proposal.confirmation_status == 'collecting')
+    prior_address = (proposal.payload.get('desired') if proposal and proposal.action == 'address'
+                     and proposal.confirmation_status in {'pending', 'collecting'} else None)
+    pin_correction = bool(prior_address and PIN_CORRECTION.fullmatch(normalize_message(data.text)))
     if decision == TurnDecision.STOP_CONTACT:
         reply = outcome('stop', conversation.language)
     elif confirmation_requested and proposal.confirmation_status == 'confirmed':
@@ -176,12 +180,14 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
                     conversation.state = transition(conversation.state, state)
     elif result.get('reply'):
         reply = result['reply']
-    elif action := requested_action(data.text, result['interpretation'], collecting_address=collecting_address):
+    elif action := ('address' if pin_correction else requested_action(
+        data.text, result['interpretation'], collecting_address=collecting_address
+    )):
         revision = conversation.revision
         try:
             async with gateway_for(key) as gateway:
                 payload, reply = await prepare(gateway, shipment.awb, action, data.text,
-                                               collecting_address=collecting_address)
+                                               collecting_address=collecting_address, prior_address=prior_address)
         except TMSError:
             payload, reply = None, 'The courier is unavailable. No change has been requested.'
         db.refresh(conversation, with_for_update=True)
@@ -209,11 +215,26 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
                 if not payload and action == 'address':
                     db.add(Proposal(tenant_id=conversation.tenant_id, conversation_id=str(id),
                                     revision=conversation.revision, action='address',
-                                    confirmation_status='collecting', payload={}))
+                                    confirmation_status='collecting', payload={'desired': (
+                                        prior_address or address_edits(normalize_message(data.text),
+                                                                       contextual=collecting_address)
+                                    )}))
     elif result['interpretation']['primary'] in {Intent.ADDRESS, Intent.PREPAID, Intent.REFUSAL}:
         reply = outcome('clarify', conversation.language)
     else:
         reply = 'Tell me the day and time for another delivery, for example “reschedule for tomorrow morning”.'
+    config = settings()
+    if (config.enable_nvidia_clarification and decision == TurnDecision.CONTINUE
+            and not result.get('reply') and result['interpretation']['needs_clarification']
+            and result['interpretation']['secondary']):
+        hint = await suggest_clarification(
+            Interpretation.model_validate(result['interpretation']),
+            NvidiaProvider(config.nvidia_api_key.get_secret_value(), config.nvidia_model),
+        )
+        if hint and conversation.language == 'en':
+            labels = {Intent.ADDRESS: 'correct the address', Intent.PREPAID: 'request a prepaid link',
+                      Intent.REFUSAL: 'return the parcel', Intent.REATTEMPT: 'reschedule delivery'}
+            reply = f'Which request should I handle first? If you want to {labels[hint]}, please say so explicitly.'
     db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                    actor='agent', channel='evaluator',
                    protected_text='Address proposal presented' if reply.startswith('Please confirm this delivery address:')
