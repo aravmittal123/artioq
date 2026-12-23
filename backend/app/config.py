@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     tms_api_key: SecretStr = SecretStr('')
     tms_tenant_id: str = ''
     tms_sync_interval_seconds: int = Field(default=0, ge=0)
+    nvidia_api_key: SecretStr = SecretStr('')
+    nvidia_model: str = ''
 
 
 @lru_cache

@@ -3,6 +3,7 @@ from pathlib import Path
 from secrets import compare_digest
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import select, text
@@ -125,4 +126,8 @@ def conversations(tenant_id: str, user: User = Depends(current_user), db: Sessio
 
 web_root = Path(__file__).resolve().parents[2] / 'frontend' / 'dist'
 if web_root.is_dir():
+    @app.get('/recovery', include_in_schema=False)
+    def recovery_page():
+        return FileResponse(web_root / 'index.html', headers={'Cache-Control': 'no-store'})
+
     app.mount('/', StaticFiles(directory=web_root, html=True), name='frontend')

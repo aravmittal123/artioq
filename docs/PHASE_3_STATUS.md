@@ -22,4 +22,12 @@ The pilot benchmark read all 300 conversations and compared the final recognized
 
 Speech recognition, synthesis, and telephony protocols plus a consent-gated session adapter define the voice boundary. Live calls and a real speech provider have not been integrated or verified.
 
-The PostgreSQL-enabled backend suite passed 50 tests with zero failures and zero skips after the intent changes. Phase 3 remains partial. Open items include NVIDIA validation, broader intent coverage, customer chat UI and outreach, address and prepaid conversations, evaluator endpoints, an end-to-end recovery benchmark, and voice integration tests.
+The PostgreSQL-enabled backend suite passed 50 tests with zero failures and zero skips after the intent changes.
+
+## Customer reattempt page and NVIDIA probe
+
+An operator-created proposal now returns a customer chat path. The bearer credential is in the URL fragment, and the page sends it in the authorization header when reading the current proposal or posting a reply. The page shows the proposed date and slot, acknowledges confirmation and opt-out, and distinguishes a saved confirmation from a completed courier update. It does not automatically send the link.
+
+The configured NVIDIA chat endpoint was tested with four fixed synthetic turns. English, Hindi, and Tamil returned matching typed intents. Hinglish used the deterministic fallback and also matched. This four-example probe is not a benchmark. The provider adapter is used by the synthetic probe only. Live customer turns remain local. Four fault tests passed for valid output, malformed output, quota, and timeout.
+
+The frontend production build and the 50-test PostgreSQL suite passed with the chat changes. The four additional provider tests passed separately. Phase 3 remains partial. Open items include broader intent coverage, automated outreach, address and prepaid conversations, evaluator endpoints, an end-to-end recovery benchmark, and voice integration tests.

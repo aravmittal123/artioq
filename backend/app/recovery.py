@@ -73,7 +73,28 @@ def propose_reattempt(tenant_id: str, event_id: str, attempt: Attempt,
                         payload=attempt.model_dump(mode='json'))
     db.add(proposal)
     db.commit()
-    return {'conversation_id': conversation.id, 'proposal_id': proposal.id, 'customer_token': token}
+    return {'conversation_id': conversation.id, 'proposal_id': proposal.id, 'customer_token': token,
+            'chat_path': f'/recovery?conversation={conversation.id}#token={token}'}
+
+
+@router.get('/api/v1/customer/recovery/{conversation_id}')
+def customer_proposal(conversation_id: str, credentials=Depends(bearer),
+                      db: Session = Depends(get_db)):
+    digest = sha256(credentials.credentials.encode()).hexdigest()
+    conversation = db.scalar(select(Conversation).where(
+        Conversation.id == conversation_id, Conversation.customer_token_hash == digest,
+        Conversation.customer_token_expires_at > datetime.now(timezone.utc),
+    ))
+    if conversation is None:
+        raise HTTPException(404, 'Conversation not found')
+    proposal = db.scalar(select(Proposal).where(
+        Proposal.conversation_id == conversation.id, Proposal.tenant_id == conversation.tenant_id,
+        Proposal.revision == conversation.revision, Proposal.action == 'reattempt',
+    ))
+    if proposal is None:
+        raise HTTPException(404, 'Proposal not found')
+    return {'proposal_id': proposal.id, 'date': proposal.payload['date'], 'slot': proposal.payload['slot'],
+            'state': conversation.state, 'confirmation_status': proposal.confirmation_status}
 
 
 @router.post('/api/v1/customer/recovery/{conversation_id}/messages')
