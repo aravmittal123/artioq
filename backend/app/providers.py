@@ -13,6 +13,18 @@ class VoiceProvider(Protocol):
     async def call(self, destination: str, context: dict) -> str: ...
 
 
+class SpeechToTextProvider(Protocol):
+    async def transcribe(self, audio: bytes, language: str) -> str: ...
+
+
+class TextToSpeechProvider(Protocol):
+    async def synthesize(self, text: str, language: str) -> bytes: ...
+
+
+class TelephonyProvider(VoiceProvider, Protocol):
+    async def end(self, session_id: str) -> None: ...
+
+
 class ServiceabilityProvider(Protocol):
     async def check(self, pincode: str) -> str: ...
 

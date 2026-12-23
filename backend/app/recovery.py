@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import Conversation, Message, NDREvent, OptOut, Proposal, User
+from app.recovery_intent import interpret
 from app.recovery_policy import TurnDecision, decide_turn
 from app.security import bearer, current_user, require_membership
 from app.state import transition
@@ -106,7 +107,9 @@ def customer_turn(conversation_id: str, data: Turn,
         conversation.state = 'OPTED_OUT'
     elif decision == TurnDecision.CONFIRMED:
         proposal.confirmation_status = 'confirmed'
+    interpretation = interpret(data.text)
+    conversation.language = interpretation.language
     db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                    actor='customer', channel='chat', protected_text=decision.value))
     db.commit()
-    return {'decision': decision.value}
+    return {'decision': decision.value, 'interpretation': interpretation.model_dump(mode='json')}
