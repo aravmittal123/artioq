@@ -11,8 +11,9 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
+from app.evaluator_actions import execute, prepare, requested_action
 from app.models import Conversation, Message, NDREvent, Proposal, Shipment, Tenant
-from app.recovery import INDIA_TIME, Turn, process_turn
+from app.recovery import INDIA_TIME, Turn, blocked, process_turn
 from app.recovery_intent import Intent
 from app.recovery_policy import TurnDecision, decide_turn
 from app.state import transition
@@ -146,7 +147,7 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
         raise HTTPException(503, 'Evaluator credentials unavailable') from None
     proposal = db.scalar(select(Proposal).where(
         Proposal.conversation_id == str(id), Proposal.tenant_id == conversation.tenant_id,
-        Proposal.revision == conversation.revision, Proposal.action == 'reattempt'))
+        Proposal.revision == conversation.revision))
     confirmation_requested = proposal is not None and decide_turn(
         data.text, state='AWAITING_CONFIRMATION', current_revision=conversation.revision,
         presented_revision=proposal.revision,
@@ -157,8 +158,14 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
     if decision == TurnDecision.STOP_CONTACT:
         reply = 'You have opted out of messages for this delivery.'
     elif confirmation_requested and proposal.confirmation_status == 'confirmed':
-        attempt = Attempt.model_validate(proposal.payload)
-        reply, verified = await execute_reattempt(key, shipment, proposal, attempt, conversation.language)
+        if proposal.action == 'reattempt':
+            attempt = Attempt.model_validate(proposal.payload)
+            reply, verified = await execute_reattempt(key, shipment, proposal, attempt, conversation.language)
+        elif proposal.action in {'address', 'payment-mode', 'rto'}:
+            async with gateway_for(key) as gateway:
+                reply, verified = await execute(gateway, shipment, proposal)
+        else:
+            reply, verified = 'The delivery team can help with this request.', False
         if verified:
             db.refresh(conversation, with_for_update=True)
             if conversation.state == 'AWAITING_CONFIRMATION':
@@ -166,12 +173,43 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
                     conversation.state = transition(conversation.state, state)
     elif result.get('reply'):
         reply = result['reply']
+    elif action := requested_action(data.text, result['interpretation']):
+        revision = conversation.revision
+        try:
+            async with gateway_for(key) as gateway:
+                payload, reply = await prepare(gateway, shipment.awb, action, data.text)
+        except TMSError:
+            payload, reply = None, 'The courier is unavailable. No change has been requested.'
+        db.refresh(conversation, with_for_update=True)
+        if (conversation.revision != revision
+                or conversation.state not in {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}
+                or blocked(db, conversation.tenant_id, shipment.id)):
+            reply = 'This conversation changed. No new action was proposed.'
+        else:
+            current = db.scalar(select(Proposal).where(
+                Proposal.conversation_id == str(id), Proposal.tenant_id == conversation.tenant_id,
+                Proposal.revision == conversation.revision))
+            if current and current.confirmation_status == 'confirmed':
+                reply = 'A previous action is already confirmed. The delivery team can help.'
+            else:
+                if current:
+                    current.confirmation_status = 'superseded'
+                conversation.revision += 1
+                if payload:
+                    if conversation.state != 'AWAITING_CONFIRMATION':
+                        conversation.state = transition(conversation.state, 'AWAITING_CONFIRMATION')
+                    db.add(Proposal(tenant_id=conversation.tenant_id, conversation_id=str(id),
+                                    revision=conversation.revision, action=action, payload=payload))
+                elif conversation.state in {'CONTACTED', 'AWAITING_CONFIRMATION'}:
+                    conversation.state = transition(conversation.state, 'COLLECTING')
     elif result['interpretation']['primary'] in {Intent.ADDRESS, Intent.PREPAID, Intent.REFUSAL}:
-        reply = 'I can help arrange another delivery slot here. The delivery team can help with this request.'
+        reply = 'Please clarify one request at a time. If you permanently refuse the parcel, say “I refuse this parcel”.'
     else:
         reply = 'Tell me the day and time for another delivery, for example “reschedule for tomorrow morning”.'
     db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
-                   actor='agent', channel='evaluator', protected_text=reply))
+                   actor='agent', channel='evaluator',
+                   protected_text='Address proposal presented' if reply.startswith('Please confirm this delivery address:')
+                   else 'Prepaid request verified; payment link returned' if ' Payment link: ' in reply else reply))
     db.commit()
     return Replies(messages=[Reply(text=reply)])
 

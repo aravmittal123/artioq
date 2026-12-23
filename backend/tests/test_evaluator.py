@@ -92,3 +92,63 @@ def test_evaluator_contract_scope_and_durable_reschedule(monkeypatch):
         assert client.post(f'{endpoint}/{uuid4()}/messages', json={'text': 'yes'}).status_code == 404
         monkeypatch.setattr(config, 'enable_eval_api', False)
         assert client.post(first_turn, json={'text': 'yes'}).status_code == 404
+
+
+@pytest.mark.parametrize('message,operation,expected', [
+    ('Change address; line1: 202 Test Lane; landmark: Blue gate; city: Delhi; pincode: 110002',
+     'address', 'updated delivery address'),
+    ('Change landmark; landmark: New gate', 'address', 'updated delivery address'),
+    ('Send me a payment link', 'payment-mode', 'Payment is not confirmed'),
+    ('I refuse this parcel', 'rto', 'return to sender'),
+])
+def test_additional_evaluator_writes_require_confirmation(monkeypatch, message, operation, expected):
+    config = settings()
+    monkeypatch.setattr(config, 'enable_eval_api', True)
+    monkeypatch.setattr(config, 'eval_credential_key', type(config.eval_credential_key)(Fernet.generate_key().decode()))
+    awb = uuid4().hex
+    address = dict(line1='101 Test Lane', city='Delhi', landmark='Old gate', pincode='110001')
+    state = dict(awb=awb, status='OPEN', next_attempt=None, address=address, payment_mode='COD')
+    requests = []
+
+    class Budget:
+        async def acquire(self, *, bulk):
+            pass
+
+    def handler(request):
+        if request.url.path == '/v1/ndr':
+            event = dict(ndr_id=awb, awb=awb, brand='test', reason_code='ADDRESS_ISSUE',
+                         attempt_no=1, attempted_at='2026-12-23T00:00:00Z')
+            return httpx.Response(200, json=dict(data=[event], page=1, per_page=50, total=1, next_page=None))
+        if '/pincodes/' in request.url.path:
+            return httpx.Response(200, json=dict(pincode=request.url.path.rsplit('/', 1)[1],
+                                                 valid=True, serviceable=True))
+        if request.method == 'POST':
+            assert request.url.path.endswith('/' + operation)
+            assert request.headers.get('Idempotency-Key')
+            payload = json.loads(request.content)
+            requests.append(payload)
+            if operation == 'address':
+                state['address'] = payload
+            elif operation == 'payment-mode':
+                state.update(payment_mode='PREPAID_PENDING', payment_link='https://example.invalid/payment')
+            else:
+                state['status'] = 'RTO_CONFIRMED'
+        return httpx.Response(200, json=state)
+
+    monkeypatch.setattr(evaluator, 'gateway_for',
+                        lambda key: Gateway(key, Budget(), transport=httpx.MockTransport(handler)))
+    with TestClient(app) as client:
+        start = client.post('/api/eval/conversations', json={'awb': awb, 'tms_api_key': 'fake-' + awb})
+        assert start.status_code == 200
+        path = f'/api/eval/conversations/{start.json()["conversation_id"]}/messages'
+        proposal = client.post(path, json={'text': message})
+        assert 'confirm' in proposal.json()['messages'][0]['text'].lower()
+        assert not requests
+        assert client.post(path, json={'text': 'Ok maybe'}).status_code == 200
+        assert not requests
+        for _ in range(2):
+            result = client.post(path, json={'text': 'yes'})
+            assert expected in result.json()['messages'][0]['text']
+        assert len(requests) == 1
+        if message.startswith('Change landmark'):
+            assert requests[0] == address | {'landmark': 'New gate'}

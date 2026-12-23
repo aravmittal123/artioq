@@ -41,3 +41,11 @@ Both official endpoints are implemented. The start route retrieves the shipment 
 Both endpoints were run on a disposable Dellivery shipment. A read before confirmation found no reattempt. After confirmation, an independent read matched the requested date and slot. The dedicated PostgreSQL test also verified isolated conversations for the same remote identifiers under two different keys, encrypted key persistence, request and response shape, feature flag, stale capability rejection and one write across duplicate confirmations. The full suite passed 55 tests, and the focused evaluator test passed again after adding the persisted resolved-state assertion. The evaluator currently escalates address, prepaid and refusal requests rather than writing them.
 
 See the [execution tracker](PHASE_3_EXECUTION_TRACKER.md) for deployment configuration.
+
+### Verified evaluator actions
+
+The evaluator now accepts labeled address fields, preserves unspecified fields, validates serviceability and rejects an intervening address change. A landmark-only edit uses the same courier address contract. Prepaid conversion checks COD eligibility, returns a courier-issued HTTPS link when available, and does not claim payment completion. Permanent refusal requires an explicit refusal followed by a separate confirmation.
+
+Disposable sandbox checks verified full address, landmark-only update, prepaid pending with a link, and return to sender. Independent reads showed no change before confirmation and the requested state afterward. The first prepaid attempt hit the provider quota and remained uncertain locally with COD unchanged remotely. A fresh disposable event passed after the quota window recovered. No ambiguous write was resent.
+
+The full PostgreSQL run passed **59 tests, zero failures or skips**. The new HTTP/PostgreSQL tests count one outbound write for each confirmed action even when confirmation is replayed. Free-form address collection and broad multilingual phrasing are still outside this implementation.

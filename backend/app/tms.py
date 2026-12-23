@@ -55,6 +55,15 @@ class ShipmentState(BaseModel):
     status: str
     next_attempt: Attempt | None
     opted_out: bool = False
+    address: dict[str, str | None] | None = None
+    payment_mode: str | None = None
+    payment_link: str | None = None
+
+
+class Serviceability(BaseModel):
+    pincode: str
+    valid: bool
+    serviceable: bool
 
 
 def retry_after(value: str | None) -> float:
@@ -167,4 +176,17 @@ class Gateway:
             'POST', '/v1/shipments/' + quote(awb, safe='') + '/reattempt', ShipmentState,
             headers={'Idempotency-Key': operation_key},
             json={**attempt.model_dump(mode='json'), 'note': 'Artioq confirmed reattempt'},
+        )
+
+    async def serviceable(self, pincode: str) -> bool:
+        result = await self._request('GET', '/v1/pincodes/' + quote(pincode, safe=''), Serviceability)
+        return result.pincode == pincode and result.valid and result.serviceable
+
+    async def update_shipment(self, awb: str, action: Literal['address', 'payment-mode', 'rto'],
+                              payload: dict, operation_key: str) -> ShipmentState:
+        if action not in {'address', 'payment-mode', 'rto'} or not awb or awb in {'.', '..'}:
+            raise TMSError('validation')
+        return await self._request(
+            'POST', '/v1/shipments/' + quote(awb, safe='') + '/' + action, ShipmentState,
+            json=payload, headers={'Idempotency-Key': operation_key},
         )
