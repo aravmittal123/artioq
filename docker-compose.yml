@@ -29,6 +29,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://artioq:${POSTGRES_PASSWORD:-local-development-only}@db:5432/artioq
       APP_SECRET_KEY: ${APP_SECRET_KEY:-development-only-change-this-secret}
+      TMS_TENANT_ID: ${TMS_TENANT_ID:-}
+      TMS_API_KEY: ${TMS_API_KEY:-}
+      TMS_SYNC_INTERVAL_SECONDS: ${TMS_SYNC_INTERVAL_SECONDS:-0}
     depends_on:
       db: {condition: service_healthy}
       api: {condition: service_healthy}

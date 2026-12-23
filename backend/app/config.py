@@ -1,5 +1,5 @@
 from functools import lru_cache
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     cron_job_token: str = ''
     tms_api_key: SecretStr = SecretStr('')
     tms_tenant_id: str = ''
+    tms_sync_interval_seconds: int = Field(default=0, ge=0)
 
 
 @lru_cache

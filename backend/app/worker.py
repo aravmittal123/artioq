@@ -1,7 +1,13 @@
+import asyncio
+import json
 import logging
 import time
+from sqlalchemy.exc import SQLAlchemyError
+from app.config import settings
 from app.db import SessionLocal
 from app.jobs import claim_due, finish
+from app.tms import TMSError
+from app.tms_sync import sync_configured_tenant
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s %(message)s')
 
@@ -22,9 +28,29 @@ def run_batch():
 
 
 def run():
+    interval = settings().tms_sync_interval_seconds
+    next_sync = time.monotonic()
     while True:
         run_batch()
+        if interval and time.monotonic() >= next_sync:
+            run_tms_batch()
+            next_sync = time.monotonic() + interval
         time.sleep(2)
+
+
+def run_tms_batch():
+    logger = logging.getLogger(__name__)
+    fields = {'event': 'tms_sync_batch'}
+    started = time.monotonic()
+    try:
+        fields.update(asyncio.run(sync_configured_tenant()), status='success')
+    except TMSError as error:
+        fields.update(status='failed', category=error.category)
+    except SQLAlchemyError:
+        fields.update(status='failed', category='database')
+    fields['duration_ms'] = round((time.monotonic() - started) * 1000)
+    logger.log(logging.INFO if fields['status'] == 'success' else logging.WARNING,
+               '%s', json.dumps(fields))
 
 
 if __name__ == '__main__':

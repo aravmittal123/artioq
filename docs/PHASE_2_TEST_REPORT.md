@@ -1,6 +1,6 @@
 # Artioq Phase 2 engineering report
 
-**Verdict: PARTIAL.** The read integration and a single disposable reschedule were verified. Scheduled sync, durable write state, and the full acceptance test matrix remain open.
+**Verdict: PARTIAL.** The read integration and a single disposable reschedule were verified. The worker now supports scheduled sync. Durable reattempt recovery was verified against PostgreSQL with simulated courier response loss. The full acceptance matrix remains open.
 
 ## Implementation
 
@@ -37,4 +37,8 @@ Apply the migration, then configure `TMS_TENANT_ID` with the local Artioq tenant
 
 ## Remaining acceptance work
 
-Wire scheduled sync and authorized status reporting. Add persistent write authorization, operation ownership, and crash-safe reconciliation. Verify additional sandbox writes on disposable records and implement supported action methods. Expand the PostgreSQL concurrency, rollback, lease, cooldown, and fault test matrix. Add tenant credential rotation and a dedicated security review before enabling hosted sync. Pagination can shift when the remote open list changes during a scan, so deduplication and later scans reduce duplicates and omissions without guaranteeing a consistent remote snapshot.
+The worker can run a sync batch at startup and at intervals configured through `TMS_SYNC_INTERVAL_SECONDS`. The default of zero disables it. Batches emit JSON log records with outcome and duration. Tenant members can inspect the checkpoint and last completed scan through `GET /api/v1/tenants/{tenant_id}/integrations/tms`.
+
+Migration `0003_tms_writes` stores reattempt intent before dispatch. A repeated submission of the same operation ID returns the stored state. Read-only reconciliation records an observed match separately from a verified write response. An isolated PostgreSQL check simulated response loss, repeated the submission, reconciled the shipment, and asserted exactly one external dispatch.
+
+Persist integration failure and health history and finish the requested metrics. Connect the durable write service to an authorized application workflow and verify it on a disposable sandbox shipment. Verify additional sandbox writes and implement supported action methods. Expand the PostgreSQL concurrency, rollback, lease, cooldown, and fault test matrix. Add tenant credential rotation and a dedicated security review before enabling hosted sync. Pagination can shift when the remote open list changes during a scan, so deduplication and later scans reduce duplicates and omissions without guaranteeing a consistent remote snapshot.

@@ -8,8 +8,18 @@ from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from app.db import SessionLocal
+from app.config import settings
 from app.models import Brand, Job, NDREvent, Shipment, Tenant, now
-from app.tms import TMSError
+from app.tms import Gateway, TMSError
+
+
+async def sync_configured_tenant() -> dict:
+    config = settings()
+    if not config.tms_tenant_id:
+        raise TMSError('missing_local_tenant')
+    key = config.tms_api_key.get_secret_value()
+    async with Gateway(key, PostgresBudget(key, config.app_secret_key)) as gateway:
+        return await sync(gateway, config.tms_tenant_id)
 
 
 class PostgresBudget:

@@ -71,6 +71,18 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return {'id': user.id, 'email': user.email, 'memberships': [{'tenant_id': m.tenant_id, 'role': m.role} for m in memberships]}
 
 
+@app.get('/api/v1/tenants/{tenant_id}/integrations/tms')
+def tms_status(tenant_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_membership(tenant_id, user, db)
+    row = db.execute(text(
+        'SELECT next_page, last_success FROM tms_checkpoints WHERE tenant_id=:tenant'
+    ), {'tenant': tenant_id}).mappings().one_or_none()
+    return {
+        'next_page': row['next_page'] if row else None,
+        'last_completed_scan_at': row['last_success'] if row else None,
+    }
+
+
 @app.get('/api/v1/tenants/{tenant_id}/shipments')
 def shipments(tenant_id: str, limit: int = 50, offset: int = 0, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_membership(tenant_id, user, db)
