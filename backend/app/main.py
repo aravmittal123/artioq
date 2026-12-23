@@ -12,6 +12,8 @@ from app.db import get_db
 from app.models import Conversation, Membership, NDREvent, Shipment, User
 from app.security import current_user, issue_token, passwords, require_membership
 from app.worker import run_batch
+from app.tms import TMSError
+from app.tms_writes import recover_confirmed_reattempt
 
 app = FastAPI(title='Artioq', docs_url='/docs' if settings().app_env != 'production' else None)
 app.add_middleware(CORSMiddleware, allow_origins=settings().allowed_origins.split(','), allow_methods=['GET', 'POST'], allow_headers=['Authorization', 'Content-Type'])
@@ -81,6 +83,18 @@ def tms_status(tenant_id: str, user: User = Depends(current_user), db: Session =
         'next_page': row['next_page'] if row else None,
         'last_completed_scan_at': row['last_success'] if row else None,
     }
+
+
+@app.post('/api/v1/tenants/{tenant_id}/tms/reattempts/{proposal_id}')
+async def confirmed_reattempt(tenant_id: str, proposal_id: uuid.UUID, reconcile: bool = False,
+                              user: User = Depends(current_user)):
+    try:
+        status = await recover_confirmed_reattempt(tenant_id, user.id, proposal_id, reconcile=reconcile)
+    except TMSError as error:
+        code = {'forbidden': 403, 'operation_not_found': 404, 'action_not_confirmed': 409,
+                'operation_conflict': 409, 'invalid_action': 422}.get(error.category, 503)
+        raise HTTPException(code, error.category) from None
+    return {'operation_id': proposal_id, 'status': status}
 
 
 @app.get('/api/v1/tenants/{tenant_id}/shipments')

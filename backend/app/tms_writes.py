@@ -2,10 +2,57 @@
 import asyncio
 from uuid import UUID
 
-from sqlalchemy import text
+from sqlalchemy import select, text
+from pydantic import ValidationError
 
+from app.config import settings
 from app.db import SessionLocal
+from app.models import Conversation, Membership, NDREvent, Proposal, Shipment, User
 from app.tms import Attempt, Gateway, TMSError, UncertainWrite
+from app.tms_sync import PostgresBudget
+
+
+def _confirmed_action(tenant_id, actor_id, proposal_id):
+    with SessionLocal() as db:
+        allowed = db.scalar(select(Membership.id).join(User, User.id == Membership.user_id).where(
+            Membership.tenant_id == tenant_id, Membership.user_id == actor_id,
+            Membership.role.in_(('admin', 'operator')), User.active.is_(True),
+        ))
+        if not allowed:
+            raise TMSError('forbidden')
+        row = db.execute(
+            select(Proposal, Shipment.awb, Conversation.revision)
+            .join(Conversation, Conversation.id == Proposal.conversation_id)
+            .join(NDREvent, NDREvent.id == Conversation.ndr_event_id)
+            .join(Shipment, Shipment.id == NDREvent.shipment_id)
+            .where(Proposal.id == str(proposal_id), Proposal.tenant_id == tenant_id,
+                   Conversation.tenant_id == tenant_id, NDREvent.tenant_id == tenant_id,
+                   Shipment.tenant_id == tenant_id)
+        ).one_or_none()
+        if row is None:
+            raise TMSError('operation_not_found')
+        proposal, awb, revision = row
+        if (proposal.action != 'reattempt' or proposal.confirmation_status != 'confirmed'
+                or proposal.revision != revision):
+            raise TMSError('action_not_confirmed')
+        try:
+            return awb, Attempt.model_validate(proposal.payload)
+        except ValidationError:
+            raise TMSError('invalid_action') from None
+
+
+async def recover_confirmed_reattempt(tenant_id: str, actor_id: str, proposal_id: UUID,
+                                      *, reconcile: bool = False) -> str:
+    """Apply an existing confirmed proposal, using its UUID as operation identity."""
+    awb, attempt = await asyncio.to_thread(_confirmed_action, tenant_id, actor_id, proposal_id)
+    config = settings()
+    key = config.tms_api_key.get_secret_value()
+    if config.tms_tenant_id != tenant_id or not key:
+        raise TMSError('integration_unavailable')
+    async with Gateway(key, PostgresBudget(key, config.app_secret_key)) as gateway:
+        if reconcile:
+            return await reconcile_reattempt(gateway, tenant_id, proposal_id)
+        return await submit_reattempt(gateway, tenant_id, awb, attempt, proposal_id)
 
 
 def _reserve(operation_id, tenant_id, awb, attempt):

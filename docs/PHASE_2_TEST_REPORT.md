@@ -37,6 +37,31 @@ Apply the migration, then configure `TMS_TENANT_ID` with the local Artioq tenant
 
 ## Remaining acceptance work
 
+## Remediation audit
+
+Local engineering is **PARTIAL**. Official Dellivery integration is **PARTIAL**. The pilot ZIP is present, and a fresh check returned HTTP 200 from both the official documentation and an authenticated NDR request.
+
+| Requirement | Status | Source and evidence | Remaining limitation |
+|---|---|---|---|
+| Phase 1 prerequisites | PASS | Foundation regression tests passed | |
+| Official contract | PARTIAL | `api-contract.md`, fresh documentation read | Other write and error responses |
+| Sandbox authentication | PASS | Authenticated NDR returned 200 | |
+| Async client | PARTIAL | `app/tms.py`, HTTPX mock tests passed | Malformed response and credential test matrix |
+| Shared quota | PARTIAL | `app/tms_sync.py`, earlier PostgreSQL check admitted 30 of 35 | Restart and persisted cooldown coverage |
+| Retry and jitter | PASS | `app/tms.py`, simulated 500 and 429 passed | |
+| Pagination | PASS | `app/tms.py`, earlier four-page live ingestion | Failure scenarios tracked under fault testing |
+| Normalization | PARTIAL | `app/tms.py`, 2,000 pilot records | Full malformed data coverage |
+| Persistent ingestion | PASS | `app/tms_sync.py`, pilot SQL counts | |
+| Deduplication | PARTIAL | `app/tms_sync.py`, zero duplicate events on replay | Concurrent ingestion and rollback tests |
+| Checkpoints and restart | PARTIAL | `app/tms_sync.py`, successive batches resumed | Process crash and database rollback tests |
+| Scheduled worker | PARTIAL | `app/worker.py`, configured entry point | Full lifecycle and graceful shutdown evidence |
+| Authorized write and reconciliation | PARTIAL | `app/main.py` and `app/tms_writes.py`. PostgreSQL accepted a confirmed proposal and denied access across tenants. Earlier simulated response loss recorded one dispatch. | Endpoint-level live write, concurrent invocation, and crash tests |
+| Migrations | PASS | `0003_tms_writes` previously applied on isolated PostgreSQL 16 | |
+| Integration health | PARTIAL | `app/main.py` and `app/worker.py` expose progress and log batch results | Persistent failure and request metrics |
+| Fault injection | PARTIAL | Five backend tests passed with one dependency warning | Full requested matrix remains unrun |
+| Live sandbox | PARTIAL | Fresh authenticated read and prior disposable reschedule | Live authorized workflow and additional actions |
+| Documentation and commits | PARTIAL | This audit and Git history | Final acceptance evidence pending |
+
 The worker can run a sync batch at startup and at intervals configured through `TMS_SYNC_INTERVAL_SECONDS`. The default of zero disables it. Batches emit JSON log records with outcome and duration. Tenant members can inspect the checkpoint and last completed scan through `GET /api/v1/tenants/{tenant_id}/integrations/tms`.
 
 Migration `0003_tms_writes` stores reattempt intent before dispatch. A repeated submission of the same operation ID returns the stored state. Read-only reconciliation records an observed match separately from a verified write response. An isolated PostgreSQL check simulated response loss, repeated the submission, reconciled the shipment, and asserted exactly one external dispatch.
