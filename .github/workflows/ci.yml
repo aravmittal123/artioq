@@ -9,6 +9,10 @@ jobs:
         with: {python-version: '3.12'}
       - run: pip install -r backend/requirements.txt
       - run: PYTHONPATH=backend pytest backend/tests
+      - name: Verify migrations and worker against isolated PostgreSQL
+        run: |
+          docker compose up --build --wait api
+          docker compose exec -T api python backend/scripts/smoke.py
   frontend:
     runs-on: ubuntu-latest
     steps:

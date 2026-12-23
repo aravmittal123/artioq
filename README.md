@@ -16,4 +16,6 @@ The development bootstrap creates no default users or credentials. Set `BOOTSTRA
 
 See [free hosting setup](docs/free-hosting.md) for the Render, Neon, and cron-job.org deployment.
 
+See [Phase 2 status](docs/DEVELOPMENT_STATUS.md) for the PostgreSQL regression checks and the Dellivery contract blocker. Run the PostgreSQL smoke against a fresh, isolated Compose project with only the API and database running.
+
 Phase 1 code is present. Production hosting, monitoring, external accounts, and Phase 0 TMS contract verification still require real infrastructure. See [ARCHITECTURE.md](ARCHITECTURE.md).

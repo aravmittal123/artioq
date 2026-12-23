@@ -1,15 +1,15 @@
 """Container smoke test for a migrated PostgreSQL database."""
 import secrets
-import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from threading import Barrier
 from fastapi.testclient import TestClient
-from sqlalchemy.exc import IntegrityError
 from app.db import SessionLocal
-from app.jobs import claim_due
+from app.jobs import claim_due, finish
 from app.main import app
-from app.models import Job, Membership, NDREvent, Shipment, Tenant, User
+from app.models import Job, Membership, Shipment, Tenant, User
 from app.security import passwords
+from app.worker import run_batch
 
 email = f'smoke-{secrets.token_hex(5)}@example.invalid'
 password = secrets.token_urlsafe(20)
@@ -36,14 +36,9 @@ own = client.get(f'/api/v1/tenants/{tenant_id}/shipments', headers=headers)
 assert own.status_code == 200 and any(row['awb'] == awb for row in own.json())
 assert client.get(f'/api/v1/tenants/{other_id}/shipments', headers=headers).status_code == 403
 assert client.get(f'/api/v1/tenants/{tenant_id}/shipments', headers={'Authorization': 'Bearer ' + login.json()['access_token'] + 'tampered'}).status_code == 401
-for _ in range(20):
-    with SessionLocal() as db:
-        job = db.get(Job, job_id)
-        if job.status == 'completed':
-            break
-    time.sleep(1)
-else:
-    raise AssertionError('Worker did not complete heartbeat job')
+assert run_batch() == {'completed': 1, 'failed': 0}
+with SessionLocal() as db:
+    assert db.get(Job, job_id).status == 'completed'
 print('PASS: login, tenant isolation, persisted shipment, worker execution')
 
 # Concurrent claims must assign a due job to only one worker.
@@ -53,12 +48,19 @@ with SessionLocal() as db:
     db.commit()
     claim_ids = {job.id for job in two}
 
+start = Barrier(2, timeout=5)
+
+
 def take_one():
     with SessionLocal() as db:
-        return [job.id for job in claim_due(db, 1) if job.id in claim_ids]
+        start.wait()
+        jobs = claim_due(db, 1)
+        for job in jobs:
+            finish(db, job, True)
+        return [job.id for job in jobs]
 
 with ThreadPoolExecutor(max_workers=2) as pool:
     claimed = list(pool.map(lambda _: take_one(), range(2)))
-assert sum(claimed, []), 'No job was claimed by the concurrent workers'
-assert len(set(sum(claimed, []))) == len(sum(claimed, [])), claimed
-print('PASS: concurrent claims have no duplicate job IDs')
+assert all(len(batch) == 1 for batch in claimed), claimed
+assert {job_id for batch in claimed for job_id in batch} == claim_ids, claimed
+print('PASS: two concurrent claimers processed both distinct jobs')
