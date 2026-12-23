@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +14,8 @@ class Settings(BaseSettings):
     enable_voice: bool = False
     enable_automated_outreach: bool = False
     cron_job_token: str = ''
+    tms_api_key: SecretStr = SecretStr('')
+    tms_tenant_id: str = ''
 
 
 @lru_cache

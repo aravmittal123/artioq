@@ -1,7 +1,34 @@
 # Dellivery TMS contract verification
 
-Status: **blocked; no API contract verified**.
+Verified against the live sandbox on 23 Dec 2026: https://d2fx6o52qv8n2b.cloudfront.net/ . The key is stored locally outside Git. Do not paste it into issues, logs, or chat.
 
-The URL supplied for the TMS sandbox did not resolve in DNS on 22 Dec 2026. The release repository also was unavailable to the current GitHub account. `POST /v1/sandbox/tenants` is mentioned in the supplied planning document, but this endpoint has not been confirmed against live documentation and was not called.
+## Documented contract
 
-Do not treat the local `TMSProvider` protocol as an external API specification. Its method names are internal design choices. This document will be filled with observed methods, paths, authentication, request and response fields, pagination, limits, error cases, idempotency support, and reconciliation evidence once the sandbox is reachable.
+Authentication: `Authorization: Bearer <key>`. `POST /v1/sandbox/tenants` with JSON `{"name":"Artioq development"}` issued a tenant ID and API key. The documentation states 30 requests/minute/key, HTTP 429 with `Retry-After`, intermittent 5xx responses, and `Idempotency-Key` on writes.
+
+| Operation | Path and request |
+|---|---|
+| List NDRs | `GET /v1/ndr?status=open|closed&page=1&per_page=50`; optional `awb` filter |
+| Shipment | `GET /v1/shipments/{awb}` |
+| Reattempt | `POST /v1/shipments/{awb}/reattempt` with `date`, `slot`, `note` |
+| Address | `POST /v1/shipments/{awb}/address` with `line1`, `landmark`, `city`, `pincode` |
+| Prepaid | `POST /v1/shipments/{awb}/payment-mode` with `mode: prepaid` |
+| Return to origin | `POST /v1/shipments/{awb}/rto` with `reason` |
+| Opt out | `POST /v1/shipments/{awb}/opt-out` with `{}` |
+| Serviceability | `GET /v1/pincodes/{pincode}` |
+| Webhook | `POST /v1/webhooks` with `url` |
+| Test event | `POST /v1/sandbox/ndr` with `reason_code`, `language`, `customer_name` |
+
+The documentation permits reattempt dates from today through three days ahead in IST, except Sunday. Sandbox event creation and reattempt are verified below. The remaining write operations are documented and untested.
+
+## Observed disposable write
+
+Created a synthetic NDR using the development tenant. The shipment's initial `next_attempt` was null. A single reattempt POST with an idempotency header returned HTTP 200 and the fields `awb`, `status`, `next_attempt`, `address`, `payment_mode`, `payment_link`, and `opted_out`. A separate authenticated shipment GET returned `{"date":"2026-12-24","slot":"morning"}` in `next_attempt`, matching the request.
+
+## Observed reads
+
+- Authenticated `GET /v1/ndr?status=open&page=1&per_page=2` returned HTTP 200 with `data`, `page`, `per_page`, `total`, `next_page`; `data` had two items, `total` was 2000, and `next_page` was 2. Item fields: `ndr_id`, `awb`, `brand`, `reason_code`, `courier_remark`, `attempt_no`, `attempted_at`, `payment_mode`, `cod_amount`, `customer`, `address`, `items`.
+- Authenticated `GET /v1/shipments/{awb}` for an AWB from the list returned HTTP 200. Top-level fields: `awb`, `brand`, `status`, `payment_mode`, `cod_amount`, `address`, `next_attempt`, `opted_out`, `timeline`. The `address` object contained `line1`, `city`, `pincode`.
+- Authenticated `GET /v1/pincodes/110001` returned HTTP 200 with `pincode`, `valid`, `serviceable`; the observed values were `true` for valid and `false` for serviceable.
+
+Still to verify against the provider: 401/403, 429 headers, 5xx behavior, final page boundary, the other write response schemas, and idempotent replay. The lost response scenario was simulated locally; it was not induced against the sandbox.

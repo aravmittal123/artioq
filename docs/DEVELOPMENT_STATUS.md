@@ -1,6 +1,6 @@
 # Phase 2 engineering status
 
-**Verdict: BLOCKED on the official Dellivery contract and pilot files.** Phase 1 regression verification passed. No live TMS transport, sync worker, normalized mapping, or external write was enabled.
+**Verdict: PARTIAL.** Local transport, request budget, checkpointed ingestion, and a disposable sandbox reschedule have verification evidence. See [the Phase 2 report](PHASE_2_TEST_REPORT.md) for remaining acceptance work.
 
 | Prerequisite | Status | Evidence |
 |---|---|---|
@@ -11,7 +11,7 @@
 | State transitions | PASS | Existing invalid-transition regression passed. |
 | Frontend and dependencies | PASS | Existing frontend dependencies built with `npm --prefix frontend run build`. Backend requirements built in Docker. |
 | Security evidence | PARTIAL | Tenant authorization passed on synthetic data. TMS credentials, logging, and other external controls remain untested. |
-| Contract and pilot data | BLOCKED | See [contract status](verified-tms-contract.md). |
+| Contract and pilot data | PARTIAL | Pilot ZIP and authenticated sandbox reads verified on 23 Dec 2026. See [contract status](api-contract.md). Write and failure behavior remains untested. |
 
 The prior concurrent smoke assertion accepted one claimed job and raced the background worker. The revised smoke runs on a dedicated database without a background worker, explicitly executes a heartbeat through the batch and synchronizes two independent database sessions before claiming. CI runs the same PostgreSQL check. This verifies Phase 1 worker behavior and lays the groundwork for future ingestion tests.
 
@@ -21,5 +21,3 @@ The prior concurrent smoke assertion accepted one claimed job and raced the back
 - `npm --prefix frontend run build` → passed.
 - `docker compose -p artioq-phase2-check up --build --wait api` → migrated, API healthy.
 - `docker compose -p artioq-phase2-check exec -T api python backend/scripts/smoke.py` → both smoke checks passed.
-
-There are no Phase 2 schema revisions, pilot performance measurements, external fault-injection results, or verified M2 or M4 results. The next modules are the TMS transport and shared request budget, followed by normalization, transactional ingestion and checkpointing. Their adapter and database constraints depend on the verified quota scope, event identity, ordering, and pagination behavior. Phase 3 should continue to treat shipment writes and reconciliation as unavailable until supported actions are documented and tested.
