@@ -155,6 +155,8 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
     result = process_turn(db, conversation, event, Turn(text=data.text, proposal_id=proposal.id if proposal else None),
                           channel='evaluator')
     decision = result['decision']
+    collecting_address = bool(proposal and proposal.action == 'address'
+                              and proposal.confirmation_status == 'collecting')
     if decision == TurnDecision.STOP_CONTACT:
         reply = 'You have opted out of messages for this delivery.'
     elif confirmation_requested and proposal.confirmation_status == 'confirmed':
@@ -173,11 +175,12 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
                     conversation.state = transition(conversation.state, state)
     elif result.get('reply'):
         reply = result['reply']
-    elif action := requested_action(data.text, result['interpretation']):
+    elif action := requested_action(data.text, result['interpretation'], collecting_address=collecting_address):
         revision = conversation.revision
         try:
             async with gateway_for(key) as gateway:
-                payload, reply = await prepare(gateway, shipment.awb, action, data.text)
+                payload, reply = await prepare(gateway, shipment.awb, action, data.text,
+                                               collecting_address=collecting_address)
         except TMSError:
             payload, reply = None, 'The courier is unavailable. No change has been requested.'
         db.refresh(conversation, with_for_update=True)
@@ -202,6 +205,10 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
                                     revision=conversation.revision, action=action, payload=payload))
                 elif conversation.state in {'CONTACTED', 'AWAITING_CONFIRMATION'}:
                     conversation.state = transition(conversation.state, 'COLLECTING')
+                if not payload and action == 'address':
+                    db.add(Proposal(tenant_id=conversation.tenant_id, conversation_id=str(id),
+                                    revision=conversation.revision, action='address',
+                                    confirmation_status='collecting', payload={}))
     elif result['interpretation']['primary'] in {Intent.ADDRESS, Intent.PREPAID, Intent.REFUSAL}:
         reply = 'Please clarify one request at a time. If you permanently refuse the parcel, say “I refuse this parcel”.'
     else:

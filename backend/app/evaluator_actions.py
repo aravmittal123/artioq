@@ -1,5 +1,6 @@
 """Prepare and verify confirmed evaluator shipment actions."""
 import re
+import unicodedata
 from urllib.parse import urlsplit
 
 from sqlalchemy import select, update
@@ -11,20 +12,62 @@ from app.recovery import blocked
 from app.tms import TMSError, UncertainWrite
 
 FIELDS = ('line1', 'landmark', 'city', 'pincode')
-ADDRESS_FIELDS = re.compile(r'(?:^|[;\n])\s*(line1|landmark|city|pincode)\s*:\s*([^;\n]+)', re.I)
+FIELD_LABELS = {
+    'line1': ('line1', 'street', 'सड़क', 'मकान', 'theru', 'தெரு'),
+    'landmark': ('landmark', 'निशानी', 'पहचान', 'அடையாளம்'),
+    'city': ('city', 'शहर', 'shehar', 'நகரம்'),
+    'pincode': ('pincode', 'pin code', 'पिनकोड', 'पिन कोड', 'அஞ்சல் குறியீடு'),
+}
+LABEL_TO_FIELD = {label: field for field, labels in FIELD_LABELS.items() for label in labels}
+ADDRESS_FIELDS = re.compile(r'(?:^|[;\n])\s*(' + '|'.join(map(re.escape, LABEL_TO_FIELD))
+                            + r')\s*:\s*([^;\n]+)', re.I)
 REFUSAL = re.compile(r'(?:i (?:permanently refuse|refuse) (?:this|the) (?:parcel|delivery)|'
                      r'return (?:this|the) parcel to origin|mujhe (?:ye|yeh) parcel nahi chahiye|'
-                     r'मुझे यह पार्सल नहीं चाहिए|இந்த பார்சல் வேண்டாம்)[.!। ]*', re.I)
+                     r'मुझे (?:यह|ये) (?:पार्सल|ऑर्डर) नहीं चाहिए|'
+                     r'(?:इस|यह) (?:पार्सल|ऑर्डर) वापस भेज (?:दो|दीजिए)|'
+                     r'இந்த (?:பார்சல்|ஆர்டர்) (?:எனக்கு )?வேண்டாம்|'
+                     r'இந்த பார்சலை திருப்பி அனுப்புங்கள்)[.!। ]*', re.I)
 FREE_ADDRESS = re.compile(
-    r'^\s*(?:change|update|correct)\s+(?:my\s+|the\s+)?address\s+to\s+'
-    r'(?P<line1>[^,;\n]+),\s*(?P<city>[^,;\n\d]+),?\s+(?P<pincode>[1-9][0-9]{5})\s*[.!]?\s*$',
+    r'^\s*(?:(?:change|update|correct)\s+(?:(?:my|the)\s+)?address\s+to|'
+    r'(?:mera |naya )?(?:address|pata)(?: change karo| badal do)?|'
+    r'(?:मेरा |नया )?पता(?: बदलें| बदल दो)?|'
+    r'(?:எனது |புதிய )?முகவரி(?: மாற்றவும்)?)\s*[:：]?\s+'
+    r'(?P<line1>[^,;\n]+),\s*(?P<city>[^,;\n\d]+),?\s+(?P<pincode>[1-9][0-9]{5})\s*[.!।]?\s*$',
     re.I,
 )
 
 
-def requested_action(message, interpretation):
-    if REFUSAL.fullmatch(message.strip()):
+def normalize_message(message):
+    value = unicodedata.normalize('NFKC', message).strip()
+    return ''.join(str(unicodedata.decimal(char)) if char.isdecimal() else char for char in value)
+
+
+def address_edits(message, *, contextual=False):
+    fields = ADDRESS_FIELDS.findall(message)
+    if fields:
+        edits = {}
+        for label, value in fields:
+            field = LABEL_TO_FIELD[label.casefold()]
+            if field in edits or not value.strip():
+                return {}
+            edits[field] = value.strip()
+        return edits
+    match = FREE_ADDRESS.fullmatch(message)
+    if not match and contextual:
+        match = FREE_ADDRESS.fullmatch('address: ' + message)
+    return {field: value.strip() for field, value in match.groupdict().items()} if match else {}
+
+
+def requested_action(message, interpretation, *, collecting_address=False):
+    message = normalize_message(message)
+    if REFUSAL.fullmatch(message):
         return 'rto'
+    if FREE_ADDRESS.fullmatch(message) and not interpretation['secondary'] and not interpretation['negated']:
+        return 'address'
+    if (collecting_address and interpretation['primary'] in {'unknown', 'address_update'}
+            and not interpretation['secondary'] and not interpretation['negated']
+            and address_edits(message, contextual=True)):
+        return 'address'
     if interpretation['needs_clarification'] or interpretation['negated']:
         return None
     if interpretation['primary'] == 'address_update':
@@ -34,7 +77,7 @@ def requested_action(message, interpretation):
     return None
 
 
-async def prepare(gateway, awb, action, message):
+async def prepare(gateway, awb, action, message, *, collecting_address=False):
     if action == 'rto':
         return {'reason': 'Customer confirmed permanent refusal'}, (
             'Please confirm that you permanently refuse this parcel and want it returned to the sender.')
@@ -45,9 +88,7 @@ async def prepare(gateway, awb, action, message):
         if state.payment_mode != 'COD':
             return None, 'Only a cash-on-delivery shipment can request a new prepaid link here.'
         return {'mode': 'prepaid'}, 'Would you like me to request a prepaid payment link? Reply yes to confirm.'
-    edits = {key.lower(): value.strip() for key, value in ADDRESS_FIELDS.findall(message)}
-    if not edits and (matched := FREE_ADDRESS.fullmatch(message)):
-        edits = {key: value.strip() for key, value in matched.groupdict().items()}
+    edits = address_edits(normalize_message(message), contextual=collecting_address)
     if not edits:
         return None, 'Which fields should I change? Use line1: …; landmark: …; city: …; pincode: …'
     current = {field: (state.address or {}).get(field) or '' for field in FIELDS}

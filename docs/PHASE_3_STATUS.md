@@ -67,3 +67,11 @@ Reproduce the literal pass with `python backend/scripts/benchmark_recovery.py <p
 Migration `0006_recovery_slots` persists a requested date or slot while the agent collects the other detail. It resolves relative dates at the time they are given and keeps the confirmation gate. The evaluator regression now sends the day and time in separate turns. Additional tests cover a constrained natural-language English address and explicit refusal in Hindi. These additions left the synthetic-consent pilot benchmark at 42/209 action matches.
 
 With `ENABLE_OUTREACH_SIMULATOR=true`, the worker can consume deferred NDR recovery jobs and record the reason-specific opening as simulated first contact. It checks opt-out before creating a conversation. The PostgreSQL idempotency test verifies just one opening across repeated handling. It does not send messages externally.
+
+### Multilingual address and refusal follow-up
+
+The evaluator now accepts bounded address phrases and labeled fields across English, Hindi, Hinglish and Tamil, normalizes Unicode decimal digits, rejects duplicate field labels, and persists a collection marker for a follow-up address without a repeated command. Refusal patterns include explicit Hindi and Tamil variants. Negated cancellation, temporary unavailability, and wrong-recipient replies are tested to ensure they do not propose a write.
+
+The synthetic-consent 300-case replay still matched **42/209** expected write actions, with no duplicate writes or writes of a different action category. The engine recorded 87 proposal or collection records and reached 42 open offers. None of the 55 address or 26 refusal pilot cases reached a verified write. Focused evaluator examples pass, but this remains a pilot-coverage gap. This pass used simulated TMS only.
+
+Final PostgreSQL regression for this pass: 73 passed, zero failures or skips, one dependency warning.

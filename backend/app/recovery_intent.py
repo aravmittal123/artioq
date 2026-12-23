@@ -30,7 +30,8 @@ class Interpretation(BaseModel):
 
 
 WORDS = {
-    Intent.ADDRESS: ('address', 'pincode', 'landmark', 'पता', 'पिनकोड', 'முகவரி'),
+    Intent.ADDRESS: ('address', 'pincode', 'landmark', 'pata', 'पता', 'पिनकोड', 'निशानी',
+                     'முகவரி', 'அடையாளம்', 'அஞ்சல் குறியீடு'),
     Intent.PREPAID: ('prepaid', 'payment link', 'pay online', 'online pay', 'ऑनलाइन पेमेंट', 'பணம் செலுத்த'),
     Intent.REFUSAL: ('cancel', 'refuse', 'return to origin', 'नहीं चाहिए', 'ரத்து'),
     Intent.REATTEMPT: ('reschedule', 'deliver tomorrow', 'deliver today', 'retry delivery', 'parso', 'bhejna',

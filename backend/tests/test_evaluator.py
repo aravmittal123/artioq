@@ -10,10 +10,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from app import evaluator
+from app.evaluator_actions import requested_action
 from app.config import settings
 from app.db import SessionLocal, engine
 from app.main import app
 from app.recovery import INDIA_TIME
+from app.recovery_intent import interpret
 from app.tms import Gateway
 
 pytestmark = pytest.mark.skipif(
@@ -101,10 +103,15 @@ def test_evaluator_contract_scope_and_durable_reschedule(monkeypatch):
     ('Change address; line1: 202 Test Lane; landmark: Blue gate; city: Delhi; pincode: 110002',
      'address', 'updated delivery address'),
     ('Change my address to 202 Test Lane, Delhi, 110002', 'address', 'updated delivery address'),
+    ('नया पता: मकान २०२, दिल्ली, ११०००२', 'address', 'updated delivery address'),
+    ('புதிய முகவரி: 202 சாலை, சென்னை, 600001', 'address', 'updated delivery address'),
+    ('Naya pata: 202 Test Lane, Delhi, 110002', 'address', 'updated delivery address'),
+    ('202 Test Lane, Delhi, 110002', 'address', 'updated delivery address'),
     ('Change landmark; landmark: New gate', 'address', 'updated delivery address'),
     ('Send me a payment link', 'payment-mode', 'Payment is not confirmed'),
     ('I refuse this parcel', 'rto', 'return to sender'),
     ('मुझे यह पार्सल नहीं चाहिए।', 'rto', 'return to sender'),
+    ('இந்த ஆர்டர் எனக்கு வேண்டாம்', 'rto', 'return to sender'),
 ])
 def test_additional_evaluator_writes_require_confirmation(monkeypatch, message, operation, expected):
     config = settings()
@@ -146,6 +153,10 @@ def test_additional_evaluator_writes_require_confirmation(monkeypatch, message, 
         start = client.post('/api/eval/conversations', json={'awb': awb, 'tms_api_key': 'fake-' + awb})
         assert start.status_code == 200
         path = f'/api/eval/conversations/{start.json()["conversation_id"]}/messages'
+        if message.startswith('202'):
+            first = client.post(path, json={'text': 'Change my address'})
+            assert 'Which fields' in first.json()['messages'][0]['text']
+            assert not requests
         proposal = client.post(path, json={'text': message})
         assert 'confirm' in proposal.json()['messages'][0]['text'].lower()
         assert not requests
@@ -157,3 +168,12 @@ def test_additional_evaluator_writes_require_confirmation(monkeypatch, message, 
         assert len(requests) == 1
         if message.startswith('Change landmark'):
             assert requests[0] == address | {'landmark': 'New gate'}
+
+
+@pytest.mark.parametrize('message', [
+    'I cannot take the parcel today', 'You have the wrong recipient',
+    'Cancel nahi karna, mujhe order chahiye', 'मुझे यह पार्सल आज नहीं चाहिए',
+    'இந்த ஆர்டர் இன்று எனக்கு வேண்டாம்', 'Do not change my address',
+])
+def test_temporary_unavailability_wrong_recipient_and_negation_do_not_propose_write(message):
+    assert requested_action(message, interpret(message).model_dump(mode='json')) is None
