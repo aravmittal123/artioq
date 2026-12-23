@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models import Conversation, Membership, NDREvent, Proposal, Shipment, User
+from app.models import Conversation, Membership, NDREvent, OptOut, Proposal, Shipment, User
 from app.tms import Attempt, Gateway, TMSError, UncertainWrite
 from app.tms_sync import PostgresBudget
 from app.tms_health import RequestMetrics, record_health
@@ -22,7 +22,7 @@ def _confirmed_action(tenant_id, actor_id, proposal_id):
         if not allowed:
             raise TMSError('forbidden')
         row = db.execute(
-            select(Proposal, Shipment.awb, Conversation.revision)
+            select(Proposal, Shipment.awb, Conversation.revision, Shipment.id, Conversation.state)
             .join(Conversation, Conversation.id == Proposal.conversation_id)
             .join(NDREvent, NDREvent.id == Conversation.ndr_event_id)
             .join(Shipment, Shipment.id == NDREvent.shipment_id)
@@ -32,7 +32,12 @@ def _confirmed_action(tenant_id, actor_id, proposal_id):
         ).one_or_none()
         if row is None:
             raise TMSError('operation_not_found')
-        proposal, awb, revision = row
+        proposal, awb, revision, shipment_id, state = row
+        if state == 'OPTED_OUT' or db.scalar(select(OptOut.id).where(
+            OptOut.tenant_id == tenant_id, OptOut.customer_ref == shipment_id,
+            OptOut.scope == 'shipment',
+        )):
+            raise TMSError('action_not_confirmed')
         if (proposal.action != 'reattempt' or proposal.confirmation_status != 'confirmed'
                 or proposal.revision != revision):
             raise TMSError('action_not_confirmed')

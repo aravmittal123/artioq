@@ -15,8 +15,10 @@ from app.worker import run_batch
 from app.tms import TMSError
 from app.tms_health import integration_state
 from app.tms_writes import recover_confirmed_reattempt
+from app.recovery import router as recovery_router
 
 app = FastAPI(title='Artioq', docs_url='/docs' if settings().app_env != 'production' else None)
+app.include_router(recovery_router)
 app.add_middleware(CORSMiddleware, allow_origins=settings().allowed_origins.split(','), allow_methods=['GET', 'POST'], allow_headers=['Authorization', 'Content-Type'])
 
 

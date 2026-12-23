@@ -1,0 +1,112 @@
+"""Persistent customer recovery turns and operator-created proposals."""
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+from secrets import token_urlsafe
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import Conversation, Message, NDREvent, OptOut, Proposal, User
+from app.recovery_policy import TurnDecision, decide_turn
+from app.security import bearer, current_user, require_membership
+from app.state import transition
+from app.tms import Attempt
+
+router = APIRouter()
+
+
+class Turn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    proposal_id: UUID | None = None
+
+
+def blocked(db, tenant_id, shipment_id):
+    return db.scalar(select(OptOut.id).where(
+        OptOut.tenant_id == tenant_id, OptOut.customer_ref == shipment_id,
+        OptOut.scope == 'shipment',
+    )) is not None
+
+
+@router.post('/api/v1/tenants/{tenant_id}/recovery/{event_id}/reattempt')
+def propose_reattempt(tenant_id: str, event_id: str, attempt: Attempt,
+                      user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_membership(tenant_id, user, db)
+    event = db.scalar(select(NDREvent).where(
+        NDREvent.id == event_id, NDREvent.tenant_id == tenant_id,
+    ).with_for_update())
+    if event is None:
+        raise HTTPException(404, 'NDR event not found')
+    if blocked(db, tenant_id, event.shipment_id):
+        raise HTTPException(409, 'Contact opted out')
+    today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+    if not today <= attempt.date <= today + timedelta(days=3) or attempt.date.weekday() == 6:
+        raise HTTPException(422, 'Delivery date is outside the allowed window')
+    conversation = db.scalar(select(Conversation).where(
+        Conversation.ndr_event_id == event_id, Conversation.tenant_id == tenant_id,
+    ).with_for_update())
+    if conversation is None:
+        conversation = Conversation(tenant_id=tenant_id, ndr_event_id=event_id, state='CONTACTED')
+        db.add(conversation)
+        db.flush()
+    if conversation.state not in {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}:
+        raise HTTPException(409, 'Conversation cannot accept a proposal')
+    existing = db.scalar(select(Proposal).where(
+        Proposal.conversation_id == conversation.id, Proposal.revision == conversation.revision,
+        Proposal.confirmation_status == 'confirmed',
+    ))
+    if existing:
+        raise HTTPException(409, 'Confirmed proposal already exists')
+    if conversation.state != 'AWAITING_CONFIRMATION':
+        conversation.state = transition(conversation.state, 'AWAITING_CONFIRMATION')
+    conversation.revision += 1
+    token = token_urlsafe(32)
+    conversation.customer_token_hash = sha256(token.encode()).hexdigest()
+    conversation.customer_token_expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
+    proposal = Proposal(tenant_id=tenant_id, conversation_id=conversation.id,
+                        revision=conversation.revision, action='reattempt',
+                        payload=attempt.model_dump(mode='json'))
+    db.add(proposal)
+    db.commit()
+    return {'conversation_id': conversation.id, 'proposal_id': proposal.id, 'customer_token': token}
+
+
+@router.post('/api/v1/customer/recovery/{conversation_id}/messages')
+def customer_turn(conversation_id: str, data: Turn,
+                  credentials=Depends(bearer),
+                  db: Session = Depends(get_db)):
+    digest = sha256(credentials.credentials.encode()).hexdigest()
+    conversation = db.scalar(select(Conversation).where(
+        Conversation.id == conversation_id, Conversation.customer_token_hash == digest,
+        Conversation.customer_token_expires_at > datetime.now(timezone.utc),
+    ).with_for_update())
+    if conversation is None:
+        raise HTTPException(404, 'Conversation not found')
+    event = db.scalar(select(NDREvent).where(
+        NDREvent.id == conversation.ndr_event_id, NDREvent.tenant_id == conversation.tenant_id,
+    ))
+    if event is None:
+        raise HTTPException(404, 'Conversation not found')
+    if blocked(db, conversation.tenant_id, event.shipment_id):
+        return {'decision': 'STOP_CONTACT'}
+    proposal = db.scalar(select(Proposal).where(
+        Proposal.id == str(data.proposal_id), Proposal.conversation_id == conversation.id,
+        Proposal.tenant_id == conversation.tenant_id, Proposal.confirmation_status == 'pending',
+    )) if data.proposal_id else None
+    decision = decide_turn(data.text, state=conversation.state, current_revision=conversation.revision,
+                           presented_revision=proposal.revision if proposal else None)
+    if decision == TurnDecision.STOP_CONTACT:
+        db.execute(insert(OptOut).values(
+            tenant_id=conversation.tenant_id, customer_ref=event.shipment_id, scope='shipment',
+        ).on_conflict_do_nothing(index_elements=['tenant_id', 'customer_ref', 'scope']))
+        conversation.state = 'OPTED_OUT'
+    elif decision == TurnDecision.CONFIRMED:
+        proposal.confirmation_status = 'confirmed'
+    db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
+                   actor='customer', channel='chat', protected_text=decision.value))
+    db.commit()
+    return {'decision': decision.value}

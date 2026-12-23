@@ -32,6 +32,48 @@ def make_tenant():
     return tenant.id
 
 
+def test_customer_confirmation_and_opt_out_gate_operator_write():
+    from datetime import timedelta
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.models import Membership, NDREvent, User
+    from app.security import issue_token
+
+    tenant = make_tenant()
+    with SessionLocal.begin() as db:
+        user = User(email=f'{uuid4()}@example.invalid', password_hash='unused')
+        shipment = Shipment(tenant_id=tenant, awb='phase3-customer')
+        db.add_all([user, shipment])
+        db.flush()
+        db.add(Membership(tenant_id=tenant, user_id=user.id, role='operator'))
+        event = NDREvent(tenant_id=tenant, shipment_id=shipment.id,
+                         external_event_id='customer-test', reason='CUSTOMER_NOT_REACHABLE')
+        db.add(event)
+    date_value = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+    if date_value.weekday() == 6:
+        date_value += timedelta(days=1)
+    operator = {'Authorization': 'Bearer ' + issue_token(user.id)}
+    path = f'/api/v1/tenants/{tenant}/recovery/{event.id}/reattempt'
+    with TestClient(app) as client:
+        created = client.post(path, headers=operator, json={'date': date_value.isoformat(), 'slot': 'morning'})
+        assert created.status_code == 200
+        proposal = created.json()
+        chat = f'/api/v1/customer/recovery/{proposal["conversation_id"]}/messages'
+        customer = {'Authorization': 'Bearer ' + proposal['customer_token']}
+        write = f'/api/v1/tenants/{tenant}/tms/reattempts/{proposal["proposal_id"]}'
+        assert client.post(write, headers=operator).status_code == 409
+        assert client.post(chat, headers=customer, json={
+            'text': 'हाँ', 'proposal_id': proposal['proposal_id'],
+        }).json()['decision'] == 'CONFIRMED'
+        assert client.post(chat, headers=customer, json={'text': 'STOP'}).json()['decision'] == 'STOP_CONTACT'
+        assert client.post(write, headers=operator).status_code == 409
+        assert client.post(path, headers=operator, json={
+            'date': date_value.isoformat(), 'slot': 'morning',
+        }).status_code == 409
+    with SessionLocal() as db:
+        assert db.scalar(text("SELECT count(*) FROM opt_outs WHERE tenant_id=:t"), {'t': tenant}) == 1
+
+
 def test_shared_quota_concurrency_cooldown_and_recovery():
     from app.tms_sync import PostgresBudget
     key = str(uuid4())
