@@ -4,7 +4,37 @@ from datetime import date
 import httpx
 import pytest
 
-from app.tms import Attempt, Gateway, UncertainWrite
+from app.tms import Attempt, Gateway, TMSError, UncertainWrite
+
+
+@pytest.mark.parametrize('scenario,category,attempts', [
+    ('unauthorized', 'authentication', 1),
+    ('malformed', 'invalid_schema', 1),
+    ('pagination', 'invalid_pagination', 1),
+    ('timeout', 'transport', 4),
+])
+def test_read_errors_are_classified_and_bounded(scenario, category, attempts):
+    def handler(request):
+        if scenario == 'unauthorized':
+            return httpx.Response(401)
+        if scenario == 'malformed':
+            return httpx.Response(200, headers={'Content-Type': 'application/json'}, content=b'{')
+        if scenario == 'pagination':
+            return httpx.Response(200, json={
+                'data': [], 'page': 1, 'per_page': 50, 'total': 100, 'next_page': 1,
+            })
+        raise httpx.ReadTimeout('simulated', request=request)
+
+    async def run():
+        budget = Budget()
+        async with Gateway('synthetic', budget, transport=httpx.MockTransport(handler),
+                           jitter=lambda *_: 0) as gateway:
+            with pytest.raises(TMSError) as error:
+                await gateway.list_events()
+        assert error.value.category == category
+        assert budget.calls == attempts
+
+    asyncio.run(run())
 
 
 class Budget:

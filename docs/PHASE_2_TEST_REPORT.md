@@ -41,11 +41,17 @@ Apply the migration, then configure `TMS_TENANT_ID` with the local Artioq tenant
 
 ### Scheduled worker and authorized sandbox write
 
+The subprocess lifecycle test now verifies a first and second scheduled batch, graceful SIGTERM handler exit, and restart from the committed checkpoint against isolated PostgreSQL and a simulated courier. The test ages its own quota records before restart to model window expiration. The first run of this test hit the 25-request bulk ceiling, which prevented the expected third batch inside the test deadline. The corrected test preserves the shared quota policy.
+
+Hard-exit subprocess tests terminate before the page transaction commits and at the simulated courier dispatch boundary after write intent commits. PostgreSQL preserved the old checkpoint and the uncertain write record. Resubmitting that operation did not call the simulated courier again. The crash test does not assert that the external shipment changed. A separate lost-response test covers read-only verification.
+
+Live disposable sandbox checks observed HTTP 401, 404, and 422, a terminal page, prepaid pending and payment link creation, return to origin, opt-out, and identical same-key opt-out replay. Successful address write-back, webhook delivery, live 403, and live 429 headers remain open. See [the contract evidence](api-contract.md).
+
 - A separate worker process automatically persisted ten real Dellivery pages and advanced its checkpoint to page 11. It recorded two HTTP 500 responses and two retries. This verifies automatic startup and pagination. It does not exercise a second scheduled interval or the new signal handlers.
 - The authenticated application endpoint verified a confirmed reattempt on a newly created disposable sandbox shipment. Replaying the proposal returned the stored verified operation. An independent sandbox GET matched the date and slot stored in PostgreSQL. The initial smoke assertion incorrectly expected 11 total requests and observed 13 because of the two retries. The subsequent independent read-back passed.
 - Migration `0004_tms_health` applied to isolated PostgreSQL. The tenant-authorized status endpoint reports cumulative request latency, requests, 429s, 500s, retries, duplicates, batch timestamps, uncertain writes and observed reconciliations. A write that has reserved its operation ID starts as uncertain, so this counter includes writes in flight. Request counters are flushed at batch or operation exit and can miss attempts if the process is killed before that flush.
 - With `ARTIOQ_POSTGRES_TESTS=1`, `DATABASE_URL` pointing to isolated migrated PostgreSQL and `PYTHONPATH=backend`, `python -m pytest backend/tests -q` passed seven tests, with zero failures or skips and one dependency warning. New checks forced a database failure after page processing had begun, verified rollback and concurrent resume, and counted actual simulated write calls across simultaneous submissions and read-only reconciliation.
-- Remaining acceptance checks include scheduled interval and restart verification in the worker process, graceful shutdown verification, hard process crash injection, and the remaining official write and error contract cases.
+- Worker interval, restart, signal handling, and hard process exits are now covered by the PostgreSQL subprocess tests. The live worker evidence covers its first scheduled batch.
 
 Local engineering is **PARTIAL**. Official Dellivery integration is **PARTIAL**. The pilot ZIP is present, and a fresh check returned HTTP 200 from both the official documentation and an authenticated NDR request.
 
@@ -60,13 +66,13 @@ Local engineering is **PARTIAL**. Official Dellivery integration is **PARTIAL**.
 | Pagination | PASS | `app/tms.py`, earlier four-page live ingestion | Failure scenarios tracked under fault testing |
 | Normalization | PARTIAL | `app/tms.py`, 2,000 pilot records | Full malformed data coverage |
 | Persistent ingestion | PASS | `app/tms_sync.py`, pilot SQL counts | |
-| Deduplication | PARTIAL | `app/tms_sync.py`, zero duplicate events on replay | Concurrent ingestion and rollback tests |
-| Checkpoints and restart | PARTIAL | `app/tms_sync.py`, successive batches resumed | Process crash and database rollback tests |
-| Scheduled worker | PARTIAL | `app/worker.py`, configured entry point | Full lifecycle and graceful shutdown evidence |
+| Deduplication | PASS | `app/tms_sync.py`, pilot replay plus PostgreSQL concurrency and rollback tests | |
+| Checkpoints and restart | PASS | `app/tms_sync.py`, PostgreSQL rollback and hard-exit tests plus worker restart | |
+| Scheduled worker | PASS | `app/worker.py`, PostgreSQL subprocess tests cover two intervals, shutdown, and restart | Live sandbox verification covers first batch |
 | Authorized write and reconciliation | PARTIAL | `app/main.py` and `app/tms_writes.py`. PostgreSQL accepted a confirmed proposal and denied access across tenants. Earlier simulated response loss recorded one dispatch. | Endpoint-level live write, concurrent invocation, and crash tests |
 | Migrations | PASS | `0003_tms_writes` previously applied on isolated PostgreSQL 16 | |
 | Integration health | PARTIAL | `app/main.py` and `app/worker.py` expose progress and log batch results | Persistent failure and request metrics |
-| Fault injection | PARTIAL | Five backend tests passed with one dependency warning | Full requested matrix remains unrun |
+| Fault injection | PASS | PostgreSQL-enabled suite passed 13 tests, zero failures or skips, one dependency warning | Live errors are documented separately |
 | Live sandbox | PARTIAL | Fresh authenticated read and prior disposable reschedule | Live authorized workflow and additional actions |
 | Documentation and commits | PARTIAL | This audit and Git history | Final acceptance evidence pending |
 

@@ -1,6 +1,9 @@
 """Requires a migrated, isolated PostgreSQL database explicitly selected for tests."""
 import asyncio
 import os
+import subprocess
+import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from uuid import uuid4
@@ -81,3 +84,100 @@ def test_concurrent_write_loss_then_read_only_recovery():
 
     asyncio.run(run())
     assert courier.writes == 1
+
+
+def test_worker_second_interval_and_graceful_restart():
+    tenant = make_tenant()
+    worker_code = """
+import signal, threading
+import httpx
+from app import tms_sync, worker
+from app.tms import Gateway
+
+def reply(request):
+    page = int(request.url.params['page'])
+    event = dict(ndr_id=f'worker-{page}', awb=f'worker-{page}', brand='Test',
+                 reason_code='test', attempt_no=1, attempted_at='2026-12-23T00:00:00Z')
+    return httpx.Response(200, json=dict(data=[event], page=page, per_page=50,
+                                       total=5000, next_page=page+1))
+tms_sync.Gateway = lambda *args, **kw: Gateway(*args, transport=httpx.MockTransport(reply), **kw)
+def stop_on_input():
+    input()
+    signal.raise_signal(signal.SIGTERM)
+threading.Thread(target=stop_on_input, daemon=True).start()
+worker.run()
+"""
+    env = os.environ | {'TMS_TENANT_ID': tenant, 'TMS_API_KEY': f'test-{tenant}',
+                        'TMS_SYNC_INTERVAL_SECONDS': '1'}
+
+    def run_until(expected):
+        with subprocess.Popen([sys.executable, '-c', worker_code], env=env,
+                              stdin=subprocess.PIPE, text=True) as worker:
+            try:
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline and worker.poll() is None:
+                    if checkpoint(tenant) >= expected:
+                        break
+                    time.sleep(0.1)
+                else:
+                    pytest.fail(f'worker did not reach checkpoint {expected}')
+                assert checkpoint(tenant) == expected
+                worker.communicate('\n', timeout=8)
+                assert worker.returncode == 0
+            finally:
+                if worker.poll() is None:
+                    worker.kill()
+
+    run_until(21)
+    # Move the test key's reservations past the rolling window without sleeping a minute.
+    from app.config import settings
+    from app.tms_sync import PostgresBudget
+    scope = PostgresBudget(env['TMS_API_KEY'], settings().app_secret_key).scope
+    with SessionLocal.begin() as db:
+        db.execute(text("""UPDATE tms_reservations SET reserved_at=clock_timestamp()-interval '61 seconds'
+            WHERE scope=:scope"""), {'scope': scope})
+    run_until(31)
+    with SessionLocal() as db:
+        assert db.scalar(text('SELECT count(*) FROM ndr_events WHERE tenant_id=:t'), {'t': tenant}) == 30
+
+
+def test_hard_exit_before_page_commit_and_after_write_dispatch():
+    tenant = make_tenant()
+    assert checkpoint(tenant) == 1
+    operation = uuid4()
+    with SessionLocal.begin() as db:
+        db.add(Shipment(tenant_id=tenant, awb='crash-write'))
+    env = os.environ | {'CRASH_TEST_TENANT': tenant, 'CRASH_TEST_OPERATION': str(operation)}
+    for code in ("""
+import os
+from sqlalchemy import event
+from sqlalchemy.orm import Session
+from app.tms import Page
+from app.tms_sync import persist_page
+@event.listens_for(Session, 'before_commit')
+def kill(session):
+    os._exit(73)
+persist_page(os.environ['CRASH_TEST_TENANT'],
+             Page(data=[], page=1, per_page=50, total=50, next_page=2), 1)
+""", """
+import asyncio, os
+from datetime import date
+from uuid import UUID
+from app.tms import Attempt
+from app.tms_writes import submit_reattempt
+class Courier:
+    async def reattempt(self, *_):
+        os._exit(73)
+asyncio.run(submit_reattempt(Courier(), os.environ['CRASH_TEST_TENANT'], 'crash-write',
+                           Attempt(date=date.today(), slot='morning'),
+                           UUID(os.environ['CRASH_TEST_OPERATION'])))
+"""):
+        assert subprocess.run([sys.executable, '-c', code], env=env, timeout=15).returncode == 73
+    assert checkpoint(tenant) == 1
+
+    class NeverDispatch:
+        async def reattempt(self, *_):
+            pytest.fail('recovery dispatched a second write')
+
+    assert asyncio.run(submit_reattempt(NeverDispatch(), tenant, 'crash-write',
+                                       Attempt(date=date.today(), slot='morning'), operation)) == 'uncertain'

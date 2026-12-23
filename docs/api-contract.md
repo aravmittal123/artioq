@@ -19,7 +19,7 @@ Authentication: `Authorization: Bearer <key>`. `POST /v1/sandbox/tenants` with J
 | Webhook | `POST /v1/webhooks` with `url` |
 | Test event | `POST /v1/sandbox/ndr` with `reason_code`, `language`, `customer_name` |
 
-The documentation permits reattempt dates from today through three days ahead in IST, except Sunday. Sandbox event creation and reattempt are verified below. The remaining write operations are documented and untested.
+The documentation permits reattempt dates from today through three days ahead in IST, except Sunday. Sandbox write observations are recorded below.
 
 ## Observed disposable write
 
@@ -31,4 +31,18 @@ Created a synthetic NDR using the development tenant. The shipment's initial `ne
 - Authenticated `GET /v1/shipments/{awb}` for an AWB from the list returned HTTP 200. Top-level fields: `awb`, `brand`, `status`, `payment_mode`, `cod_amount`, `address`, `next_attempt`, `opted_out`, `timeline`. The `address` object contained `line1`, `city`, `pincode`.
 - Authenticated `GET /v1/pincodes/110001` returned HTTP 200 with `pincode`, `valid`, `serviceable`; the observed values were `true` for valid and `false` for serviceable.
 
-Still to verify against the provider: 401/403, 429 headers, 5xx behavior, final page boundary, the other write response schemas, and idempotent replay. The lost response scenario was simulated locally; it was not induced against the sandbox.
+## Additional live checks
+
+| Case | Observed result |
+|---|---|
+| Missing and invalid bearer credentials | Both returned HTTP 401. |
+| Unknown shipment | HTTP 404. |
+| Last open NDR page | HTTP 200 with null `next_page`. |
+| Out-of-window reattempt date | HTTP 422. |
+| Address update using an unserviceable pincode | HTTP 422. Twelve subsequent pincode probes yielded no serviceable candidate, so successful address write-back remains unverified. |
+| Prepaid conversion | HTTP 200 with a payment link. Independent GET changed from `COD` to `PREPAID_PENDING`. No payment was submitted. |
+| Return to origin | HTTP 200. Independent GET returned `RTO_CONFIRMED`. |
+| Opt out and same-key replay | HTTP 200 with `opted_out: true` on independent GET. Replay returned HTTP 200 with an identical JSON response. |
+| Transient server errors | The earlier scheduled live run recorded two HTTP 500s and recovered on retry. |
+
+Provider HTTP 403, live HTTP 429 headers, webhook delivery, and successful address write-back remain unverified. The write-loss and HTTP 429 cases were tested with the local simulator. The sandbox was not deliberately overloaded.
