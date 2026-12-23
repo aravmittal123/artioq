@@ -1,5 +1,6 @@
 """Persist intent before dispatch and reconcile with read-only requests."""
 import asyncio
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from sqlalchemy import select, text
@@ -11,6 +12,7 @@ from app.models import Conversation, Membership, NDREvent, OptOut, Proposal, Shi
 from app.tms import Attempt, Gateway, TMSError, UncertainWrite
 from app.tms_sync import PostgresBudget
 from app.tms_health import RequestMetrics, record_health
+from app.write_authorization import append_operation_event, lock_confirmed_proposal
 
 
 def _confirmed_action(tenant_id, actor_id, proposal_id):
@@ -60,16 +62,24 @@ async def recover_confirmed_reattempt(tenant_id: str, actor_id: str, proposal_id
         async with Gateway(key, PostgresBudget(key, config.app_secret_key), observe=metrics.observe) as gateway:
             if reconcile:
                 return await reconcile_reattempt(gateway, tenant_id, proposal_id)
-            return await submit_reattempt(gateway, tenant_id, awb, attempt, proposal_id)
+            return await submit_reattempt(gateway, tenant_id, awb, attempt, proposal_id,
+                                          require_confirmed=True)
     finally:
         if metrics.counts['requests']:
             await asyncio.to_thread(record_health, tenant_id, **metrics.counts)
 
 
-def _reserve(operation_id, tenant_id, awb, attempt):
+def _reserve(operation_id, tenant_id, awb, attempt, require_confirmed=False):
     params = dict(operation=operation_id, tenant=tenant_id, awb=awb,
                   date=attempt.date, slot=attempt.slot)
     with SessionLocal.begin() as db:
+        if require_confirmed:
+            proposal, shipment = lock_confirmed_proposal(db, tenant_id, operation_id, 'reattempt', awb)
+            if Attempt.model_validate(proposal.payload) != attempt:
+                raise TMSError('action_not_confirmed')
+            today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+            if not today <= attempt.date <= today + timedelta(days=3) or attempt.date.weekday() == 6:
+                raise TMSError('invalid_action')
         created = db.scalar(text("""
             INSERT INTO tms_reattempts(operation_id, tenant_id, awb, attempt_date, slot, status)
             VALUES (:operation, :tenant, :awb, :date, :slot, 'uncertain')
@@ -81,27 +91,32 @@ def _reserve(operation_id, tenant_id, awb, attempt):
         """), params).one_or_none()
         if row is None or (row.awb, row.attempt_date, row.slot) != (awb, attempt.date, attempt.slot):
             raise TMSError('operation_conflict')
+        if created and require_confirmed:
+            append_operation_event(db, tenant_id, shipment.id, operation_id, 'reserved')
         return bool(created), row.status
 
 
 def _finish(operation_id, tenant_id, status):
     with SessionLocal.begin() as db:
-        current = db.scalar(text("""
+        current = db.execute(text("""
             UPDATE tms_reattempts SET status=:status, updated_at=clock_timestamp()
             WHERE operation_id=:operation AND tenant_id=:tenant AND status='uncertain'
-            RETURNING status
-        """), dict(operation=operation_id, tenant=tenant_id, status=status))
+            RETURNING status, awb
+        """), dict(operation=operation_id, tenant=tenant_id, status=status)).one_or_none()
         if current is not None:
-            return current
+            shipment_id = db.scalar(select(Shipment.id).where(Shipment.tenant_id == tenant_id,
+                                                               Shipment.awb == current.awb))
+            append_operation_event(db, tenant_id, shipment_id, operation_id, current.status)
+            return current.status
         return db.scalar(text("""
             SELECT status FROM tms_reattempts WHERE operation_id=:operation AND tenant_id=:tenant
         """), dict(operation=operation_id, tenant=tenant_id))
 
 
 async def submit_reattempt(gateway: Gateway, tenant_id: str, awb: str,
-                           attempt: Attempt, operation_id: UUID) -> str:
+                           attempt: Attempt, operation_id: UUID, *, require_confirmed=False) -> str:
     """Call from a trusted service after authorizing the tenant and shipment."""
-    created, status = await asyncio.to_thread(_reserve, operation_id, tenant_id, awb, attempt)
+    created, status = await asyncio.to_thread(_reserve, operation_id, tenant_id, awb, attempt, require_confirmed)
     if not created:
         return status
     try:

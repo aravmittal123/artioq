@@ -2,16 +2,18 @@
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from secrets import token_urlsafe
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, get_db
-from app.models import Conversation, Job, Message, NDREvent, OptOut, Outcome, Proposal, User
+from app.config import settings
+from app.models import Conversation, Job, Message, NDREvent, OptOut, Outcome, Proposal, Shipment, TimelineEvent, User
 from app.recovery_copy import outcome
 from app.recovery_intent import Intent, interpret
 from app.recovery_policy import TurnDecision, decide_turn, nonwrite_outcome
@@ -40,11 +42,79 @@ class Turn(BaseModel):
     proposal_id: UUID | None = None
 
 
+class OwnershipRequest(BaseModel):
+    reason: Literal['operator_review', 'customer_request', 'resolution_check'] = 'operator_review'
+
+
+def cancel_reminder(db, conversation):
+    db.execute(update(Job).where(
+        Job.tenant_id == conversation.tenant_id,
+        Job.idempotency_key == f'reminder:{conversation.id}',
+        Job.status.in_(('pending', 'running')),
+    ).values(status='cancelled', lease_until=None))
+
+
 def blocked(db, tenant_id, shipment_id):
     return db.scalar(select(OptOut.id).where(
         OptOut.tenant_id == tenant_id, OptOut.customer_ref == shipment_id,
         OptOut.scope == 'shipment',
     )) is not None
+
+
+@router.post('/api/v1/tenants/{tenant_id}/conversations/{conversation_id}/ownership/{action}')
+def set_recovery_owner(tenant_id: str, conversation_id: str, action: Literal['takeover', 'release'],
+                       data: OwnershipRequest | None = None,
+                       user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_membership(tenant_id, user, db)
+    row = db.execute(select(Conversation, NDREvent).join(NDREvent, NDREvent.id == Conversation.ndr_event_id)
+        .where(Conversation.id == conversation_id, Conversation.tenant_id == tenant_id,
+               NDREvent.tenant_id == tenant_id).with_for_update(of=Conversation)).one_or_none()
+    if not row:
+        raise HTTPException(404, 'Conversation not found')
+    conversation, event = row
+    if not db.scalar(select(Shipment.id).where(Shipment.id == event.shipment_id, Shipment.tenant_id == tenant_id)):
+        raise HTTPException(404, 'Shipment not found')
+    previous = conversation.state
+    if action == 'release':
+        if conversation.state != 'HUMAN_OWNED' or blocked(db, tenant_id, event.shipment_id):
+            raise HTTPException(409, 'Conversation cannot return to automation')
+        conversation.state = transition(conversation.state, 'COLLECTING')
+        conversation.owner = 'AI'
+    else:
+        if conversation.state not in {'NEW', 'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION', 'NEEDS_REVIEW'}:
+            raise HTTPException(409, 'Conversation cannot be taken over')
+        conversation.state = 'HUMAN_OWNED'
+        conversation.owner = 'HUMAN'
+    proposal = db.scalar(select(Proposal).where(
+        Proposal.conversation_id == conversation.id, Proposal.tenant_id == tenant_id,
+        Proposal.revision == conversation.revision,
+    ))
+    if proposal and proposal.confirmation_status in {'pending', 'collecting'}:
+        proposal.confirmation_status = 'superseded'
+    conversation.revision += 1
+    cancel_reminder(db, conversation)
+    db.execute(text('DELETE FROM recovery_slots WHERE conversation_id=:id'), {'id': conversation.id})
+    db.add(TimelineEvent(tenant_id=tenant_id, shipment_id=event.shipment_id, event_type='ownership_changed',
+                         metadata_json={'conversation_id': conversation.id, 'owner': conversation.owner,
+                                        'actor_id': user.id, 'previous_state': previous,
+                                        'reason': (data or OwnershipRequest()).reason}))
+    db.commit()
+    return {'owner': conversation.owner, 'state': conversation.state}
+
+
+@router.get('/api/v1/tenants/{tenant_id}/shipments/{shipment_id}/timeline')
+def shipment_timeline(tenant_id: str, shipment_id: str, user: User = Depends(current_user),
+                      db: Session = Depends(get_db)):
+    require_membership(tenant_id, user, db)
+    if not db.scalar(select(Shipment.id).where(Shipment.id == shipment_id, Shipment.tenant_id == tenant_id)):
+        raise HTTPException(404, 'Shipment not found')
+    events = db.scalars(select(TimelineEvent).where(
+        TimelineEvent.tenant_id == tenant_id, TimelineEvent.shipment_id == shipment_id,
+    ).order_by(TimelineEvent.created_at.desc(), TimelineEvent.id.desc()).limit(100)).all()
+    return [{'type': event.event_type, 'at': event.created_at,
+             'data': {k: v for k, v in event.metadata_json.items()
+                      if k in {'operation_id', 'status', 'conversation_id', 'owner',
+                               'actor_id', 'previous_state', 'reason'}}} for event in events]
 
 
 @router.post('/api/v1/tenants/{tenant_id}/recovery/{event_id}/reattempt')
@@ -99,7 +169,7 @@ def propose_reattempt(tenant_id: str, event_id: str, attempt: Attempt,
         db.add(Job(tenant_id=tenant_id, kind='recovery_reminder',
                    idempotency_key=f'reminder:{conversation.id}',
                    payload={'conversation_id': conversation.id},
-                   due_at=datetime.now(timezone.utc) + timedelta(minutes=20)))
+                   due_at=datetime.now(timezone.utc) + timedelta(minutes=settings().recovery_reminder_minutes)))
     db.commit()
     return {'conversation_id': conversation.id, 'proposal_id': proposal.id, 'customer_token': token,
             'chat_path': f'/recovery?conversation={conversation.id}#token={token}'}
@@ -167,6 +237,7 @@ def process_voice_turn(conversation_id: str, token: str, proposal_id: UUID | Non
     decision = result['decision']
     language = result.get('interpretation', {}).get('language', 'en')
     if decision == TurnDecision.STOP_CONTACT:
+        db.execute(text('SELECT pg_advisory_xact_lock(hashtext(:shipment))'), {'shipment': event.shipment_id})
         return 'You have opted out of messages for this delivery.'
     if decision == TurnDecision.CONFIRMED:
         return {
@@ -182,12 +253,18 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
     """Apply the shared customer rules with the conversation row locked by the caller."""
     if blocked(db, conversation.tenant_id, event.shipment_id):
         return {'decision': 'STOP_CONTACT'}
+    cancel_reminder(db, conversation)
     proposal = db.scalar(select(Proposal).where(
         Proposal.id == str(data.proposal_id), Proposal.conversation_id == conversation.id,
         Proposal.tenant_id == conversation.tenant_id, Proposal.confirmation_status == 'pending',
     )) if data.proposal_id else None
     decision = decide_turn(data.text, state=conversation.state, current_revision=conversation.revision,
                            presented_revision=proposal.revision if proposal else None)
+    if conversation.owner == 'HUMAN' and decision != TurnDecision.STOP_CONTACT:
+        interpretation = interpret(data.text)
+        db.commit()
+        return {'decision': 'CONTINUE', 'interpretation': interpretation.model_dump(mode='json'),
+                'reply': 'The delivery team is handling this conversation.', 'proposal': None}
     local_policy = nonwrite_outcome(data.text) if decision == TurnDecision.CONTINUE else None
     if local_policy:
         interpretation = interpret(data.text)
@@ -222,6 +299,8 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
             tenant_id=conversation.tenant_id, customer_ref=event.shipment_id, scope='shipment',
         ).on_conflict_do_nothing(index_elements=['tenant_id', 'customer_ref', 'scope']))
         conversation.state = 'OPTED_OUT'
+        db.add(TimelineEvent(tenant_id=conversation.tenant_id, shipment_id=event.shipment_id,
+                             event_type='opt_out', metadata_json={'conversation_id': conversation.id}))
     elif decision == TurnDecision.CONFIRMED:
         proposal.confirmation_status = 'confirmed'
     draft = db.execute(text("""SELECT delivery_date, slot FROM recovery_slots

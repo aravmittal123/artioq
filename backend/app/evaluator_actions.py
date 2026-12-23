@@ -7,9 +7,9 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.db import SessionLocal
-from app.models import Conversation, NDREvent, Proposal, TMSOperation
-from app.recovery import blocked
+from app.models import TMSOperation
 from app.tms import TMSError, UncertainWrite
+from app.write_authorization import append_operation_event, lock_confirmed_proposal
 
 FIELDS = ('line1', 'landmark', 'city', 'pincode')
 FIELD_LABELS = {
@@ -146,19 +146,15 @@ async def prepare(gateway, awb, action, message, *, collecting_address=False, pr
         desired[field] for field in FIELDS if desired[field]) + '. Reply yes to confirm.'
 
 
-def reserve(proposal_id, tenant_id):
+def reserve(expected, shipment):
+    proposal_id, tenant_id = expected.id, shipment.tenant_id
     with SessionLocal.begin() as db:
-        row = db.execute(select(Proposal, Conversation, NDREvent)
-            .join(Conversation, Conversation.id == Proposal.conversation_id)
-            .join(NDREvent, NDREvent.id == Conversation.ndr_event_id)
-            .where(Proposal.id == proposal_id, Proposal.tenant_id == tenant_id,
-                   Conversation.tenant_id == tenant_id, NDREvent.tenant_id == tenant_id)
-            .with_for_update(of=Conversation)).one_or_none()
-        if row is None:
+        try:
+            proposal, locked_shipment = lock_confirmed_proposal(
+                db, tenant_id, proposal_id, expected.action, shipment.awb)
+        except TMSError:
             return False, 'rejected'
-        proposal, conversation, event = row
-        if (proposal.confirmation_status != 'confirmed' or proposal.revision != conversation.revision
-                or blocked(db, tenant_id, event.shipment_id)):
+        if proposal.payload != expected.payload:
             return False, 'rejected'
         created = db.scalar(insert(TMSOperation).values(
             tenant_id=tenant_id, proposal_id=proposal_id, idempotency_key=proposal_id,
@@ -166,15 +162,20 @@ def reserve(proposal_id, tenant_id):
         ).on_conflict_do_nothing().returning(TMSOperation.id))
         status = db.scalar(select(TMSOperation.status).where(
             TMSOperation.proposal_id == proposal_id, TMSOperation.tenant_id == tenant_id))
+        if created:
+            append_operation_event(db, tenant_id, locked_shipment.id, proposal_id, 'reserved')
         return bool(created), status
 
 
-def finish(proposal_id, tenant_id, status):
+def finish(proposal_id, shipment, status):
+    tenant_id = shipment.tenant_id
     with SessionLocal.begin() as db:
-        db.execute(update(TMSOperation).where(
+        changed = db.scalar(update(TMSOperation).where(
             TMSOperation.proposal_id == proposal_id, TMSOperation.tenant_id == tenant_id,
             TMSOperation.status == 'uncertain',
-        ).values(status=status))
+        ).values(status=status).returning(TMSOperation.id))
+        if changed:
+            append_operation_event(db, tenant_id, shipment.id, proposal_id, status)
 
 
 def match(state, action, payload):
@@ -187,7 +188,7 @@ def match(state, action, payload):
 
 async def execute(gateway, shipment, proposal):
     action, payload = proposal.action, proposal.payload
-    created, status = reserve(proposal.id, shipment.tenant_id)
+    created, status = reserve(proposal, shipment)
     if status == 'rejected':
         return 'The courier update could not be applied. The delivery team can help.', False
     receipt = None
@@ -197,7 +198,7 @@ async def execute(gateway, shipment, proposal):
             stale_address = action == 'address' and any(
                 ((state.address or {}).get(k) or '') != v for k, v in payload['before'].items())
             if state.opted_out or stale_address or (action == 'payment-mode' and state.payment_mode != 'COD'):
-                finish(proposal.id, shipment.tenant_id, 'rejected')
+                finish(proposal.id, shipment, 'rejected')
                 return 'The shipment changed before I could apply this request. Please contact the delivery team.', False
             body = payload['desired'] if action == 'address' else payload
             try:
@@ -206,7 +207,7 @@ async def execute(gateway, shipment, proposal):
                 pass
         state = await gateway.get_shipment(shipment.awb)
         if match(state, action, payload):
-            finish(proposal.id, shipment.tenant_id, 'verified')
+            finish(proposal.id, shipment, 'verified')
             if action == 'payment-mode':
                 link = state.payment_link or (receipt.payment_link if receipt and receipt.awb == shipment.awb else None)
                 parts = urlsplit(link) if link else None
@@ -218,5 +219,5 @@ async def execute(gateway, shipment, proposal):
             return 'The courier confirmed return to sender.', True
     except TMSError as error:
         if created and error.category in {'validation', 'authentication', 'authorization', 'not_found'}:
-            finish(proposal.id, shipment.tenant_id, 'rejected')
+            finish(proposal.id, shipment, 'rejected')
     return 'I couldn’t verify the courier update yet. The delivery team can check it.', False

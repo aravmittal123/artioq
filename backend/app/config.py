@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     enable_voice: bool = False
     enable_automated_outreach: bool = False
     enable_outreach_simulator: bool = False
+    recovery_reminder_minutes: int = Field(default=20, ge=1, le=1440)
     cron_job_token: str = ''
     tms_api_key: SecretStr = SecretStr('')
     tms_tenant_id: str = ''

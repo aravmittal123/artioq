@@ -98,6 +98,23 @@ def test_customer_confirmation_and_opt_out_gate_operator_write():
         history = client.get(chat.removesuffix('/messages'), headers=customer).json()['history']
         assert [item['channel'] for item in history] == ['chat', 'simulator']
         assert client.post(write, headers=operator).status_code == 409
+        ownership = f'/api/v1/tenants/{tenant}/conversations/{proposal["conversation_id"]}/ownership'
+        assert client.post(ownership + '/takeover', headers=operator).json()['owner'] == 'HUMAN'
+        assert client.post(chat, headers=customer, json={
+            'text': 'yes', 'proposal_id': proposal['proposal_id'],
+        }).json()['decision'] == 'CONTINUE'
+        assert client.post(ownership + '/release', headers=operator).json()['owner'] == 'AI'
+        timeline = f'/api/v1/tenants/{tenant}/shipments/{shipment.id}/timeline'
+        events = client.get(timeline, headers=operator).json()
+        assert [event['data']['owner'] for event in events] == ['AI', 'HUMAN']
+        assert client.post(chat, headers=customer, json={
+            'text': 'yes', 'proposal_id': proposal['proposal_id'],
+        }).json()['decision'] == 'CONTINUE'
+        proposal = client.post(path, headers=operator, json={'date': date_value.isoformat(),
+                                                             'slot': 'morning'}).json()
+        chat = f'/api/v1/customer/recovery/{proposal["conversation_id"]}/messages'
+        customer = {'Authorization': 'Bearer ' + proposal['customer_token']}
+        write = f'/api/v1/tenants/{tenant}/tms/reattempts/{proposal["proposal_id"]}'
         correction = client.post(chat, headers=customer, json={'text': 'Please reschedule for today evening'})
         if date_value == datetime.now(timezone(timedelta(hours=5, minutes=30))).date():
             replacement = correction.json()['proposal']

@@ -20,6 +20,7 @@ services:
       ENABLE_NVIDIA_CLARIFICATION: ${ENABLE_NVIDIA_CLARIFICATION:-false}
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
       NVIDIA_MODEL: ${NVIDIA_MODEL:-}
+      RECOVERY_REMINDER_MINUTES: ${RECOVERY_REMINDER_MINUTES:-20}
     expose: ['8000']
     depends_on:
       db: {condition: service_healthy}

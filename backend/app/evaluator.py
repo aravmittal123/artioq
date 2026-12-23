@@ -249,7 +249,8 @@ async def execute_reattempt(key, shipment, proposal, attempt, language):
         return 'That delivery date is no longer available. Please request a new slot.', False
     try:
         async with gateway_for(key) as gateway:
-            status = await submit_reattempt(gateway, shipment.tenant_id, shipment.awb, attempt, UUID(proposal.id))
+            status = await submit_reattempt(gateway, shipment.tenant_id, shipment.awb, attempt, UUID(proposal.id),
+                                            require_confirmed=True)
             if status == 'uncertain':
                 status = await reconcile_reattempt(gateway, shipment.tenant_id, UUID(proposal.id))
             if status in {'verified', 'observed_match'}:
