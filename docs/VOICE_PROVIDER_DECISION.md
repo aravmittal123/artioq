@@ -239,3 +239,14 @@ was performed in this investigation.
 - [Vyora product](https://www.vyora.ai/), [plan comparison](https://www.vyora.ai/help/credits-billing/plans-compared), [API and webhook signing](https://www.vyora.ai/help/integrations/api-key-webhooks)
 - [Cora Call pricing](https://coracall.com/), [developer claims](https://coracall.com/demo), [terms](https://coracall.com/terms-and-conditions/)
 - [Edesy Voice Agent billing](https://edesy.in/docs/voice-agent/billing), [trial numbers](https://www.edesy.in/docs/voice-agent/phone-numbers), [Voice API](https://www.edesy.in/docs/voice-api), [developer pricing](https://edesy.in/ai-voice-agent/developers)
+
+## Signed-in DotVoice eligibility check
+
+The signed-in KYC page explicitly states that individual/personal accounts
+are ineligible and that service requires a registered business. The account
+showed KYC Not Started and a ₹20.00 wallet balance. The separate wallet
+route requested API-key sign-in, so allowance details and expiry were not
+verified. The public signup's optional company field does not establish
+service eligibility. DotVoice is ineligible for the owner's current
+unregistered-student status. Exotel is the next account-verification candidate.
+No KYC submission, key disclosure, purchase or call took place.
