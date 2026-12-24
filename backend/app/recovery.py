@@ -256,7 +256,7 @@ def process_voice_turn(conversation_id: str, token: str, proposal_id: UUID | Non
 
 
 def process_turn(db: Session, conversation: Conversation, event: NDREvent, data: Turn,
-                 *, channel: str = 'chat'):
+                 *, channel: str = 'chat', commit: bool = True):
     """Apply the shared customer rules with the conversation row locked by the caller."""
     if blocked(db, conversation.tenant_id, event.shipment_id):
         return {'decision': 'STOP_CONTACT', 'interpretation': {'language': conversation.language}}
@@ -272,7 +272,7 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
                          metadata_json={'conversation_id': conversation.id, 'status': decision.value}))
     if conversation.owner == 'HUMAN' and decision != TurnDecision.STOP_CONTACT:
         interpretation = interpret(data.text)
-        db.commit()
+        db.commit() if commit else db.flush()
         return {'decision': 'CONTINUE', 'interpretation': interpretation.model_dump(mode='json'),
                 'reply': outcome('human_owned', conversation.language), 'proposal': None}
     policy = shipment_policy(db, conversation.tenant_id, event.shipment_id)
@@ -302,7 +302,7 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
         if channel != 'evaluator':
             db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                            actor='agent', channel=channel, protected_text=reply))
-        db.commit()
+        db.commit() if commit else db.flush()
         return {'decision': decision.value, 'interpretation': interpretation.model_dump(mode='json'),
                 'reply': reply, 'proposal': None}
     if decision == TurnDecision.STOP_CONTACT:
@@ -375,7 +375,7 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
     if channel in {'chat', 'voice'} and reply:
         db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                        actor='agent', channel=channel, protected_text=reply))
-    db.commit()
+    db.commit() if commit else db.flush()
     return {'decision': decision.value, 'interpretation': interpretation.model_dump(mode='json'),
             'reply': reply, 'proposal': (
                 {'proposal_id': next_proposal.id, **next_proposal.payload} if next_proposal else None

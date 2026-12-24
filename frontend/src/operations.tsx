@@ -7,7 +7,8 @@ type Overview = { events: number; conversations: number; resolved: number; needs
 type Detail = Row & { opted_out: boolean; messages: { id: string; actor: string; text: string; at: string }[]; proposal: { id: string; action: string; confirmation: string; operation: string | null } | null }
 type Event = { type: string; at: string; data: { status?: string; owner?: string } }
 type Health = { status: string; next_page: number | null; last_completed_scan_at: string | null; uncertain_writes: number; reconciled_operations: number; metrics: { requests: number; rate_limited: number; retries: number } | null }
-type Capabilities = { ai_clarification_configured: boolean; messaging_channel: string; outreach_mode: string; observations: Record<string, { status: string; observed_at: string }> }
+type VoiceCall = { id: string; conversation_id: string; status: string; scheduled_at: string; answered_at: string | null; ended_at: string | null }
+type Capabilities = { voice_simulator_enabled?: boolean; ai_clarification_configured: boolean; messaging_channel: string; outreach_mode: string; observations: Record<string, { status: string; observed_at: string }> }
 const pages = ['Overview', 'NDR queue', 'Conversations', 'Integration health'] as const
 type Page = typeof pages[number]
 const text = (value: string) => value.toLowerCase().replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
@@ -31,6 +32,7 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
   const [selected, setSelected] = useState<Detail>()
   const [timeline, setTimeline] = useState<Event[]>([])
   const [health, setHealth] = useState<Health>()
+  const [voiceCalls, setVoiceCalls] = useState<VoiceCall[]>([])
   const [capabilities, setCapabilities] = useState<Capabilities>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -72,7 +74,8 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
         if (page === 'Integration health') {
           const [value, config] = await Promise.all([api<Health>(base + '/integrations/tms'),
             api<Capabilities>(base + '/operations/capabilities')])
-          if (active) { setHealth(value); setCapabilities(config) }
+          const calls = config.voice_simulator_enabled ? await api<VoiceCall[]>(base + '/voice-simulator/calls') : []
+          if (active) { setHealth(value); setCapabilities(config); setVoiceCalls(calls) }
         } else {
           const params = new URLSearchParams({ q: search, state, reason, sort, offset: String(page === 'Overview' ? 0 : offset),
             limit: page === 'Overview' ? '8' : '25', conversations: String(page === 'Conversations') })
@@ -142,7 +145,7 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
     <main id="workspace" className="ops-content">
       <div className="ops-top"><span>Workspace <b>/</b> {page}</span><div>
         {identity && identity.memberships.length > 1 && <select aria-label="Workspace tenant" value={tenant} onChange={e => {
-          setTenant(e.target.value); setRows([]); setSummary(undefined); setHealth(undefined); setOffset(0); open()
+          setTenant(e.target.value); setRows([]); setCapabilities(undefined); setVoiceCalls([]); setSummary(undefined); setHealth(undefined); setOffset(0); open()
         }}>{identity.memberships.map((m, i) => <option key={m.tenant_id} value={m.tenant_id}>Workspace {i + 1} · {m.role}</option>)}</select>}
         <span className="ops-email">{identity?.email}</span><button className="ops-secondary" onClick={signOut}>Sign out</button>
       </div></div>
@@ -180,6 +183,14 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
             'Job runner last seen': capabilities.observations.job_runner ? text(capabilities.observations.job_runner.status) + ' · ' + date(capabilities.observations.job_runner.observed_at) : 'Not observed',
             'Customer messaging': text(capabilities.messaging_channel), 'Outreach': text(capabilities.outreach_mode) } : {})
         }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      </section>}
+      {page === 'Integration health' && capabilities?.voice_simulator_enabled && <section className="ops-panel ops-health">
+        <h2>Voice simulator</h2>
+        {voiceCalls.length ? <ul>{voiceCalls.map(call => <li key={call.id}>
+          {text(call.status)} · Scheduled {date(call.scheduled_at)}
+          {call.answered_at && ` · Answered ${date(call.answered_at)}`}
+          {call.ended_at && ` · Ended ${date(call.ended_at)}`}
+        </li>)}</ul> : <p>No simulated calls recorded.</p>}
       </section>}
       {page !== 'Integration health' && tenant && <div className={'ops-grid' + (selection ? ' with-detail' : '')}>
         <section className="ops-panel ops-queue"><div className="ops-panel-header"><h2>{page === 'Overview' ? 'Recent exceptions' : page}</h2>

@@ -22,6 +22,7 @@ from app.tms_writes import recover_confirmed_reattempt
 from app.recovery import router as recovery_router
 from app.operations import router as operations_router
 from app.evaluator import router as evaluator_router
+from app.voice_simulator import router as voice_simulator_router
 
 from app.brand_policy import router as brand_router
 
@@ -29,6 +30,7 @@ app = FastAPI(title='Artioq', docs_url='/docs' if settings().app_env != 'product
 app.include_router(recovery_router)
 app.include_router(operations_router)
 app.include_router(evaluator_router)
+app.include_router(voice_simulator_router)
 app.include_router(brand_router)
 
 

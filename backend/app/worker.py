@@ -11,6 +11,7 @@ from app.db import SessionLocal
 from app.jobs import claim_due, finish
 from app.recovery_outreach import simulate_first_contact, simulate_reminder
 from app.tms import TMSError
+from app.voice_simulator import enabled as voice_simulator_enabled, run_scheduled_call
 from app.tms_sync import sync_configured_tenant
 from app.tms_reconciliation import reconcile_operation, record_exhausted_reconciliation
 
@@ -25,7 +26,7 @@ def run_batch():
         # Keep a courier batch shorter than the persistent two-minute claim lease.
         for job in claim_due(db, limit=1 if config.enable_tms_reconciliation else 10,
                              simulate_outreach=config.enable_outreach_simulator,
-                             reconcile=config.enable_tms_reconciliation):
+                             reconcile=config.enable_tms_reconciliation, voice_simulator=voice_simulator_enabled()):
             if job.kind == 'heartbeat':
                 finish(db, job, True)
                 completed += 1
@@ -34,6 +35,9 @@ def run_batch():
                 completed += 1
             elif job.kind == 'ndr_recovery':
                 simulate_first_contact(db, job)
+                completed += 1
+            elif job.kind == 'voice_simulator':
+                run_scheduled_call(db, job)
                 completed += 1
             elif job.kind == 'tms_reconcile':
                 try:

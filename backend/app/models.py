@@ -158,3 +158,27 @@ class ProviderUsage(Base):
     provider: Mapped[str] = mapped_column(String(60))
     units: Mapped[int] = mapped_column(Integer, default=0)
     estimated_cost: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class VoiceCall(Base):
+    __tablename__ = 'voice_calls'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey('conversations.id'), unique=True)
+    authorized_by: Mapped[str] = mapped_column(ForeignKey('users.id'))
+    status: Mapped[str] = mapped_column(String(24), default='scheduled')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    presented_proposal_id: Mapped[str | None] = mapped_column(ForeignKey('proposals.id'))
+
+
+class VoiceCallEvent(Base):
+    __tablename__ = 'voice_call_events'
+    __table_args__ = (UniqueConstraint('call_id', 'event_key'),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    call_id: Mapped[str] = mapped_column(ForeignKey('voice_calls.id', ondelete='CASCADE'), index=True)
+    event_key: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

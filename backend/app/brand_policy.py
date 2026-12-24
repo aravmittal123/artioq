@@ -20,6 +20,7 @@ class BrandPolicy(BaseModel):
     default_language: Language = 'en'
     languages: frozenset[Language] = frozenset(('en', 'hi', 'hinglish', 'ta'))
     actions: frozenset[Action] = frozenset(('reattempt', 'address', 'payment-mode', 'rto'))
+    allow_voice: bool = False
     tone: Literal['professional', 'concise'] = 'professional'
 
     @model_validator(mode='after')

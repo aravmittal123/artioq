@@ -41,6 +41,8 @@ def overview(tenant_id: str, user: User = Depends(current_user), db: Session = D
 @router.get('/capabilities')
 def capabilities(tenant_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_membership(tenant_id, user, db)
+    from app.voice_simulator import enabled as voice_simulator_enabled
+
     config = settings()
     observations = db.execute(text("""SELECT component,status,observed_at,
         observed_at < clock_timestamp() - interval '10 minutes' AS stale FROM console_health""")).mappings()
@@ -48,6 +50,7 @@ def capabilities(tenant_id: str, user: User = Depends(current_user), db: Session
                                                'observed_at': row['observed_at']} for row in observations},
             'ai_clarification_configured': bool(config.enable_nvidia_clarification and config.nvidia_model
                                               and config.nvidia_api_key.get_secret_value()),
+            'voice_simulator_enabled': voice_simulator_enabled(),
             'messaging_channel': 'web_chat', 'outreach_mode': 'simulator' if config.enable_outreach_simulator else 'disabled'}
 
 
