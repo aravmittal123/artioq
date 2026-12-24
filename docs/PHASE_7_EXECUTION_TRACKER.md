@@ -2,7 +2,7 @@
 
 | Area | Status | Evidence |
 | --- | --- | --- |
-| Provider decision | Blocked for live | Gnani Model APIs selected for speech and Exotel selected for trial verification. Exotel account entitlement, approved recipient, streaming rates and calling costs remain pending. |
+| Provider decision | Blocked for live | Gnani Model APIs remain the speech candidate. DotVoice is first for India-only student trial verification, with Exotel as backup. No account has verified zero-cost live eligibility. |
 | Call and event persistence | Implemented locally | Migration 0010, unique conversation attempt, event IDs, tenant-scoped API and durable jobs. |
 | Eligibility | Implemented locally | Synthetic admin authorization, brand opt-in, recorded simulated reminder and outreach, response window, no inbound reply or opt-out, AI ownership and configurable IST hours. |
 | Worker | Local simulator | Scheduler rechecks eligibility, defers outside the window, persists simulator acceptance and expires answered sessions. Provider dispatch, live credit reservation and uncertain-dispatch reconciliation remain dependent on the provider contract. |
@@ -34,11 +34,11 @@ The simulator endpoint is unavailable in production and the worker will not
 dispatch simulator jobs there. Each conversation can have one simulated attempt.
 The simulator does not generate audio, charge credits or submit courier actions.
 
-Exotel is the selected trial candidate with Gnani Model APIs for speech.
-Verify an Exotel trial account's caller, verified recipient, Voicebot applet,
-media and call rates, and a safe authenticated status path before enabling
-any live calls. No Gnani Agent Builder access is required. The owner must
-approve metered speech and live calls. See [provider evidence](VOICE_PROVIDER_DECISION.md).
+DotVoice is the primary verification candidate. The next action is owner
+signup through its optional-company, no-card public form and confirmation
+of account entitlement, wallet terms, trial caller and exact call, media
+and callback contracts. Exotel remains the backup. No live provider code
+is enabled. See [the India-only comparison](VOICE_PROVIDER_DECISION.md).
 
 The upgraded Phase 6 database and a fresh local PostgreSQL database both reached Alembic head 0010. The production frontend build passed.
 
@@ -47,3 +47,5 @@ Fresh PostgreSQL regression passed 119 tests, with zero failures or skips. Evide
 The simulator additionally verifies declining consent, busy termination, duration-limit completion and interruption invalidating the presented offer.
 
 The current PostgreSQL regression passed 122 tests, zero failures or skips. Evidence: artifacts/evaluation/phase7-provider-selection.xml.
+
+India-only reselection changed documentation only. The existing voice adapter and simulator rerun passed 7 tests with zero failures or skips. Evidence: artifacts/evaluation/phase7-india-provider-voice.xml.
