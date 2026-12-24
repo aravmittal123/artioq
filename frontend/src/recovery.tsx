@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 
 type HistoryItem = { id: string; actor: string; channel: string; text: string }
-type Proposal = { proposal_id: string | null; date: string | null; slot: string | null; state: string; confirmation_status: string; operation: string | null; action: string | null; offer: string | null; history: HistoryItem[] }
+type Proposal = { language?: string; proposal_id: string | null; date: string | null; slot: string | null; state: string; confirmation_status: string; operation: string | null; action: string | null; offer: string | null; history: HistoryItem[] }
 
 const copy = {
   en: ['Delivery recovery', 'Proposed delivery', 'Reply', 'Send reply', 'Confirm', 'Stop messages', 'Conversation history', 'You have opted out of messages for this delivery.', 'Your confirmation has been recorded.', 'Courier verified the new delivery slot.', 'The courier’s shipment record matches your requested slot.', 'We’re checking whether the courier applied the change.', 'The courier update could not be applied. Please contact the delivery team.', 'Your message could not be confirmed. Try again using your recovery link.', 'This delivery link is unavailable or has expired.'],
@@ -38,6 +38,7 @@ export function RecoveryChat() {
         const data: Proposal = await response.json()
         if (!active) return
         setProposal(data)
+        if (initial && data.language && data.language in copy) setLanguage(data.language as keyof typeof copy)
         setClosed(data.state === 'OPTED_OUT')
         if (initial || data.state === 'OPTED_OUT') setFeedback(data.state === 'OPTED_OUT'
           ? 'You have opted out of messages for this delivery.'

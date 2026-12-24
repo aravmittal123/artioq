@@ -208,7 +208,7 @@ def customer_proposal(conversation_id: str, credentials=Depends(bearer),
     ))
     if proposal is None:
         return {'proposal_id': None, 'action': None, 'offer': None, 'date': None, 'slot': None,
-                'state': conversation.state, 'confirmation_status': 'none', 'history': history, 'operation': None}
+                'state': conversation.state, 'language': conversation.language, 'confirmation_status': 'none', 'history': history, 'operation': None}
     from app.evaluator import offer_text
 
     if proposal.action == 'reattempt':
@@ -221,7 +221,8 @@ def customer_proposal(conversation_id: str, credentials=Depends(bearer),
     return {'proposal_id': proposal.id, 'action': proposal.action,
             'offer': offer_text(proposal, conversation.language) if proposal.confirmation_status == 'pending' else None,
             'date': proposal.payload.get('date'), 'slot': proposal.payload.get('slot'),
-            'state': conversation.state, 'confirmation_status': proposal.confirmation_status,
+            'state': conversation.state, 'language': conversation.language,
+            'confirmation_status': proposal.confirmation_status,
             'history': history, 'operation': status}
 
 
