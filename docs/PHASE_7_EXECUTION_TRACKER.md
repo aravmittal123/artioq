@@ -2,7 +2,7 @@
 
 | Area | Status | Evidence |
 | --- | --- | --- |
-| Provider decision | Blocked for live | Gnani speech, Indian Agent Builder test-call and signing contracts verified publicly. Screenshots show only Model API access. Account PSTN entitlement, approved destination, and PSTN billing remain pending. |
+| Provider decision | Blocked for live | Gnani Model APIs selected for speech and Exotel selected for trial verification. Exotel account entitlement, approved recipient, streaming rates and calling costs remain pending. |
 | Call and event persistence | Implemented locally | Migration 0010, unique conversation attempt, event IDs, tenant-scoped API and durable jobs. |
 | Eligibility | Implemented locally | Synthetic admin authorization, brand opt-in, recorded simulated reminder and outreach, response window, no inbound reply or opt-out, AI ownership and configurable IST hours. |
 | Worker | Local simulator | Scheduler rechecks eligibility, defers outside the window, persists simulator acceptance and expires answered sessions. Provider dispatch, live credit reservation and uncertain-dispatch reconciliation remain dependent on the provider contract. |
@@ -34,11 +34,16 @@ The simulator endpoint is unavailable in production and the worker will not
 dispatch simulator jobs there. Each conversation can have one simulated attempt.
 The simulator does not generate audio, charge credits or submit courier actions.
 
-The next live step is to verify the owner's access to Gnani Agent Builder,
-whitelisted Indian destinations, calling trunk, permitted external turn
-integration and PSTN billing. The owner must approve any metered speech or
-live test call. See [provider evidence](VOICE_PROVIDER_DECISION.md).
+Exotel is the selected trial candidate with Gnani Model APIs for speech.
+Verify an Exotel trial account's caller, verified recipient, Voicebot applet,
+media and call rates, and a safe authenticated status path before enabling
+any live calls. No Gnani Agent Builder access is required. The owner must
+approve metered speech and live calls. See [provider evidence](VOICE_PROVIDER_DECISION.md).
 
 The upgraded Phase 6 database and a fresh local PostgreSQL database both reached Alembic head 0010. The production frontend build passed.
 
 Fresh PostgreSQL regression passed 119 tests, with zero failures or skips. Evidence: artifacts/evaluation/phase7-local-regression.xml.
+
+The simulator additionally verifies declining consent, busy termination, duration-limit completion and interruption invalidating the presented offer.
+
+The current PostgreSQL regression passed 122 tests, zero failures or skips. Evidence: artifacts/evaluation/phase7-provider-selection.xml.

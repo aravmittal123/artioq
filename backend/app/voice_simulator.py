@@ -145,6 +145,7 @@ def run_scheduled_call(db, claimed):
         if call.status in {'answered', 'active'}:
             call.status = 'completed'
             call.ended_at = datetime.now(timezone.utc)
+            call.presented_proposal_id = None
             append(db, call, 'time_limit', 'time_limit')
     elif call and call.status == 'scheduled':
         ready = eligible_at(db, episode[0], episode[2]) if enabled() and episode else None
@@ -165,7 +166,7 @@ def run_scheduled_call(db, claimed):
 class Event(BaseModel):
     model_config = ConfigDict(extra='forbid')
     event_id: UUID
-    kind: Literal['ringing', 'answered', 'consent', 'completed', 'no_answer', 'busy',
+    kind: Literal['ringing', 'answered', 'consent', 'decline_consent', 'completed', 'no_answer', 'busy',
                   'failed', 'cancelled', 'partial', 'final', 'interrupted', 'silence']
     transcript: str | None = Field(default=None, max_length=2000)
 
@@ -197,9 +198,11 @@ def apply_event(tenant_id: str, call_id: UUID, data: Event,
     conversation, ndr, shipment = episode
     now = datetime.now(timezone.utc)
     reply = None
-    next_status = 'active' if data.kind == 'consent' else data.kind
+    next_status = {'consent': 'active', 'decline_consent': 'cancelled'}.get(data.kind, data.kind)
     if call.status in TERMINAL:
         raise HTTPException(409, 'Call has ended')
+    if data.kind == 'decline_consent' and call.status != 'answered':
+        raise HTTPException(409, 'Consent has not been requested')
     if (conversation.owner != 'AI' or blocked(db, tenant_id, shipment.id)
             or not shipment_policy(db, tenant_id, shipment.id).allow_voice
             or (call.answered_at and now >= call.answered_at + timedelta(seconds=settings().voice_call_limit_seconds))):
@@ -242,7 +245,9 @@ def apply_event(tenant_id: str, call_id: UUID, data: Event,
                    payload={'call_id': call.id, 'expire': True}))
     if next_status in TERMINAL:
         call.ended_at = now
-    append(db, call, str(data.event_id), 'cancelled' if next_status == 'cancelled' else data.kind)
+        call.presented_proposal_id = None
+    kind = 'cancelled' if next_status == 'cancelled' and data.kind != 'decline_consent' else data.kind
+    append(db, call, str(data.event_id), kind)
     db.commit()
     result = present(call)
     if reply:

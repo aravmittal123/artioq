@@ -10,7 +10,7 @@ from app import voice_simulator
 from app.config import settings
 from app.db import SessionLocal
 from app.main import app
-from app.models import Brand, Conversation, Membership, Message, NDREvent, Proposal, Shipment, Tenant, TimelineEvent, User
+from app.models import Brand, Conversation, Job, Membership, Message, NDREvent, Proposal, Shipment, Tenant, TimelineEvent, User
 from app.security import issue_token
 from app.worker import run_batch
 
@@ -21,7 +21,8 @@ def test_simulator_window_defers_to_next_local_opening():
 
 
 @pytest.mark.skipif(os.environ.get('ARTIOQ_POSTGRES_TESTS') != '1', reason='requires isolated PostgreSQL')
-def test_simulated_call_lifecycle_uses_shared_recovery_and_blocks_external_confirmation(monkeypatch):
+@pytest.mark.parametrize('scenario', ['shared_recovery', 'consent_declined', 'duration_limit', 'provider_busy'])
+def test_simulated_call_lifecycle_uses_shared_recovery_and_blocks_external_confirmation(monkeypatch, scenario):
     monkeypatch.setattr(settings(), 'enable_voice', True)
     monkeypatch.setattr(settings(), 'enable_voice_simulator', True)
     monkeypatch.setattr(voice_simulator, 'next_window', lambda value, *_: value)
@@ -75,17 +76,40 @@ def test_simulated_call_lifecycle_uses_shared_recovery_and_blocks_external_confi
         ringing = str(uuid4())
         assert send('ringing', key=ringing).json()['status'] == 'ringing'
         assert send('ringing', key=ringing).json()['status'] == 'ringing'
+        if scenario == 'provider_busy':
+            assert send('busy').json()['status'] == 'busy'
+            assert send('answered').status_code == 409
+            return
         assert send('answered').json()['status'] == 'answered'
         assert send('final', 'yes').status_code == 409
+        if scenario == 'consent_declined':
+            assert send('decline_consent').json()['status'] == 'cancelled'
+            assert send('final', 'yes').status_code == 409
+            return
+        if scenario == 'duration_limit':
+            with SessionLocal.begin() as db:
+                expiry = db.scalar(select(Job).where(
+                    Job.tenant_id == tenant.id, Job.idempotency_key == f'voice-expiry:{cid}',
+                ))
+                expiry.due_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+            run_batch()
+            assert client.get(root, headers=auth).json()[0]['status'] == 'completed'
+            assert send('consent').status_code == 409
+            return
         assert send('consent').json()['status'] == 'active'
         date_phrase = 'tomorrow' if datetime.now(voice_simulator.INDIA_TIME).weekday() == 6 else 'today'
         assert send('partial', f'Reschedule for {date_phrase} morning').json()['status'] == 'active'
         with SessionLocal() as db:
             assert db.scalar(select(Proposal.id).where(Proposal.conversation_id == conversation.id)) is None
         assert 'morning' in send('final', f'Reschedule for {date_phrase} morning').json()['reply']
+        assert send('interrupted').json()['status'] == 'active'
+        assert 'Confirmation recorded' not in send('final', 'yes').json()['reply']
+        assert 'evening' in send('final', f'Reschedule for {date_phrase} evening').json()['reply']
         assert 'Confirmation recorded' in send('final', 'yes').json()['reply']
         with SessionLocal() as db:
             proposal = db.scalar(select(Proposal).where(Proposal.conversation_id == conversation.id))
             assert proposal.confirmation_status == 'superseded'
+            assert not db.scalar(select(Proposal.id).where(Proposal.conversation_id == conversation.id,
+                                                         Proposal.confirmation_status == 'confirmed'))
         assert send('final', 'செய்தி அனுப்ப வேண்டாம்').json()['status'] == 'cancelled'
         assert send('final', 'yes').status_code == 409
