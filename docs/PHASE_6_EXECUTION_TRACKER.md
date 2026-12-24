@@ -14,3 +14,16 @@
 | J. Final acceptance | Partial | Fallback and hybrid-enabled full pilot replays completed. A live NVIDIA advisory passed. Human bilingual review, observed billing and remaining safety verification are open. |
 
 See the [evaluation report](PHASE_6_EVALUATION_REPORT.md) for the commands, artifacts and limitations.
+
+## Expanded tracker follow-up
+
+| Item | Latest result |
+| --- | --- |
+| Outcome scoring | Verified strict and graded scoring, including a synthetic wrong-slot case. |
+| Intent metrics and failure analysis | Verified confusion matrix, macro F1, diagnosed refusal mismatch and multilingual regressions. |
+| Component latency | Verified component distributions in the isolated simulator. |
+| Entity evaluation | 12/12 authored challenge cases and 152/152 annotated pilot payloads. Official per-turn labels are unavailable. |
+| Safety | 112 PostgreSQL tests passed. The takeover race now uses the real operator endpoint. Provider-private diagnostics remain unverified. |
+| Cost | Fallback model cost per verified fixture recovery is zero. Live billed and commercial costs remain unverified. |
+| Native Hindi, native Tamil and language evaluation | AI-assisted review and regression complete. Independent human ratings and sign-off are pending. |
+| Postal validation | Runtime CSV integration verified using fixture data. The official national CSV endpoint returned HTTP 403, so the directory is not configured. |

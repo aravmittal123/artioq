@@ -199,3 +199,51 @@ See the [safety acceptance matrix](PHASE_6_SAFETY_ACCEPTANCE.md) for observed
 results and scope. The [Hindi and Tamil worksheet](MULTILINGUAL_QUALITY.md)
 records the sample workflows and is ready for independent bilingual review.
 Human reviewer feedback is pending.
+
+## Expanded acceptance tracker follow-up
+
+The strict scorer now publishes a separate graded result. A verified correct
+action with incorrect annotated details receives 0.5, a strict match receives
+1, and other outcomes receive 0. A synthetic wrong-slot replay produced a
+strict failure and 0.5 graded credit, with a sanitized failure record.
+The 300-case pilot replay had 300 strict matches and no partial matches.
+The replay now measures the local turn service, action preparation, courier
+adapter calls and verified write workflow. Stages can overlap and should
+not be added together. These measurements are for the isolated simulator.
+
+The baseline intent matrix had 11 unknown predictions, all gold refusals.
+Code inspection found that the evaluator recognized explicit refusals using
+a stricter rule that the intent-only path did not share. The two paths now
+reuse that rule. The same pilot improved from 213/224 and 94.6% macro F1 to
+224/224 and 100% macro F1. Coverage remained 224/300. Multilingual regression
+cases verify that explicit refusal remains distinct from temporary unavailability.
+The full pilot was previously inspected and is a descriptive benchmark.
+
+The synthetic entity corpus now includes full address examples and scored
+12/12. The pilot also matched all 152 annotated final write payloads. Official
+per-turn entity labels remain unavailable.
+
+The operator takeover race now exercises the authenticated takeover endpoint
+while inference is pending. The test checks the human-control reply and zero
+proposal, ledger, or external mutation. Private provider diagnostics remain
+outside our visibility.
+
+With 209 verified simulated recoveries and no model requests, fallback model
+cost per verified recovery was USD 0. Actual billing and commercial cost for a
+live model-assisted recovery remain unverified. The previously observed
+live advisory did not itself carry out a recovery.
+
+The local postal snapshot reader is implemented and fixture-tested. The
+government CSV download returned HTTP 403, so the full directory was not
+configured. Independent human Hindi and Tamil review is also pending.
+
+Run artifacts are under `artifacts/evaluation`, including
+`phase6-intent-final.json`, `phase6-intent-unified.json`, `phase6-entity-final.json`
+and `phase6-closure-metrics`.
+
+The final instrumented run measured 35.8 ms median and 74.6 ms P95
+per simulator turn. Component median/P95 in milliseconds were 12.849/16.815
+for the local turn service, 0.427/0.790 for action preparation, 0.347/13.957
+for simulated courier calls, and 39.740/44.946 for the confirmed write and
+verification path. PostgreSQL regression after the takeover-route test change
+finished with 112 passed, zero failed and zero skipped.
