@@ -27,9 +27,9 @@ INDIA_TIME = timezone(timedelta(hours=5, minutes=30))
 
 REPLIES = {
     'en': ('Could you confirm delivery on {date} in the {slot}?', 'What day and time would work for delivery?'),
-    'hi': ('क्या {date} को {slot} डिलीवरी ठीक रहेगी?', 'डिलीवरी के लिए कौन सा दिन और समय ठीक रहेगा?'),
+    'hi': ('क्या {date} को {slot} डिलीवरी ठीक रहेगी? पुष्टि के लिए हाँ लिखें।', 'डिलीवरी के लिए कौन सा दिन और समय ठीक रहेगा?'),
     'hinglish': ('{date} ko {slot} delivery theek rahegi?', 'Delivery ke liye kaunsa din aur time theek rahega?'),
-    'ta': ('{date} அன்று {slot} டெலிவரி செய்யலாமா?', 'டெலிவரிக்கு எந்த நாள், எந்த நேரம் வசதியாக இருக்கும்?'),
+    'ta': ('{date} அன்று {slot} டெலிவரி செய்யலாமா? உறுதிப்படுத்த ஆம் என்று பதிலளியுங்கள்.', 'டெலிவரிக்கு எந்த நாள், எந்த நேரம் வசதியாக இருக்கும்?'),
 }
 SLOT_NAMES = {
     'hi': {'morning': 'सुबह', 'afternoon': 'दोपहर', 'evening': 'शाम'},

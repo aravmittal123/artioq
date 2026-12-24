@@ -177,7 +177,7 @@ def test_additional_evaluator_writes_require_confirmation(monkeypatch, message, 
             'नए पते की पुष्टि': ('पुष्टि', 'हाँ'),
             'முகவரியைக் கூரியர்': ('உறுதிப்படுத்துங்கள்', 'ஆம்'),
             'वापस जाएगा': ('पुष्टि', 'हाँ'),
-            'திருப்பி அனுப்பப்படும்': ('உறுதிப்படுத்துங்கள்', 'ஆம்'),
+            'திருப்பி அனுப்பப்படும்': ('உறுதிப்படுத்த ஆம்', 'ஆம்'),
         }.get(expected, ('confirm', 'yes'))
         assert prompt in proposal.json()['messages'][0]['text'].lower()
         assert not requests

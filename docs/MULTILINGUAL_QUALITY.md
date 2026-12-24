@@ -24,3 +24,21 @@ meaning matches the expected behavior. Reviewer sign-off is pending.
 
 Automated checks verify message selection and shipment state. Native reading
 quality and terminology require actual reviewer feedback.
+
+## AI-assisted wording review
+
+| Workflow | Review finding |
+| --- | --- |
+| Reschedule | Both languages now explicitly tell the customer which affirmative word to send. The proposed date and time remain visible. |
+| Language switch | The reply follows the language of the confirmation in the tested English-to-Hindi and English-to-Tamil cases. |
+| Address | The replies distinguish a proposed address from a verified change. Tamil address collection and Hindi landmark instructions were made more natural. |
+| Prepaid | The prompts request consent to obtain the link. The receipt wording says payment is still unverified. |
+| Refusal | Both prompts explicitly ask for confirmation before returning the parcel to the sender. |
+| STOP | Both replies acknowledge that messages for this delivery will stop. They do not indicate that the parcel was canceled. |
+| Late carrier failure | The reply states that the requested change was not sent and does not promise a delivery date. |
+
+This pass covered the seven worksheet scenarios and corrected the application
+templates. It was performed by the coding assistant. The reviewer table above
+remains open for independent human feedback.
+
+PostgreSQL regression after wording changes returned 107 passed, zero failed and zero skipped.
