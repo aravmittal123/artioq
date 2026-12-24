@@ -17,6 +17,17 @@ from app.recovery import INDIA_TIME
 from app.security import passwords
 
 
+def check_accessibility(page, name):
+    axe = os.getenv('ARTIOQ_AXE_SCRIPT')
+    if not axe:
+        return
+    page.add_script_tag(path=axe)
+    violations = page.evaluate("""async () => (await axe.run({
+      runOnly: { type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa'] }
+    })).violations.map(v => ({ id: v.id, targets: v.nodes.map(n => n.target) }))""")
+    assert not violations, (name, violations)
+
+
 def main():
     if (os.getenv('ARTIOQ_POSTGRES_TESTS') != '1' or engine.dialect.name != 'postgresql'
             or engine.url.host not in {'localhost', '127.0.0.1', '::1'}):
@@ -59,6 +70,7 @@ def main():
                 browser = pw.chromium.launch(channel=os.getenv('ARTIOQ_BROWSER_CHANNEL') or None)
                 page = browser.new_page(viewport={'width': 1440, 'height': 900})
                 page.goto(base)
+                check_accessibility(page, 'sign in')
                 page.get_by_label('Email').fill(email)
                 page.get_by_label('Password').fill('incorrect')
                 page.get_by_role('button', name='Sign in').click()
@@ -67,6 +79,7 @@ def main():
                 page.get_by_role('button', name='Sign in').click()
                 expect(page.get_by_role('heading', name='Delivery recovery')).to_be_visible()
                 expect(page.get_by_role('button', name=awb)).to_be_visible()
+                check_accessibility(page, 'overview')
                 token = page.evaluate("sessionStorage.getItem('artioq_token')")
                 cross_tenant = page.request.get(base + f'/api/v1/tenants/{other.id}/operations/queue',
                                                 headers={'Authorization': 'Bearer ' + token})
@@ -76,8 +89,10 @@ def main():
                 page.get_by_label('Search AWB').fill('missing')
                 expect(page.get_by_text('No records match this view.')).to_be_visible()
                 page.get_by_label('Search AWB').fill(awb)
-                page.get_by_role('button', name=awb).click()
+                page.get_by_role('button', name=awb).press('Enter')
                 expect(page.get_by_role('heading', name='Shipment timeline')).to_be_visible()
+                expect(page.get_by_role('heading', name=awb)).to_be_focused()
+                check_accessibility(page, 'shipment details')
                 day = datetime.now(INDIA_TIME).date()
                 if day.weekday() == 6:
                     day += timedelta(days=1)
@@ -87,6 +102,7 @@ def main():
                     page.get_by_role('link', name='Open customer recovery link').click()
                 customer = popup.value
                 expect(customer.get_by_text('The courier couldn’t locate', exact=False)).to_be_visible()
+                check_accessibility(customer, 'customer chat')
                 with SessionLocal.begin() as db:
                     conversation = db.scalar(select(Conversation).where(Conversation.tenant_id == tenant.id))
                     proposal = db.scalar(select(Proposal).where(Proposal.conversation_id == conversation.id))
@@ -126,6 +142,7 @@ def main():
                 expect(page.get_by_role('heading', name='Dellivery TMS')).to_be_visible()
                 page.set_viewport_size({'width': 390, 'height': 844})
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                check_accessibility(page, 'mobile integration health')
                 page.get_by_role('button', name='Sign out').click()
                 expect(page.get_by_role('heading', name='Operations sign in')).to_be_visible()
                 browser.close()

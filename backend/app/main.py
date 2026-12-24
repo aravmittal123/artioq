@@ -74,7 +74,7 @@ def ready(db: Session = Depends(get_db)):
 
 
 @app.get('/api/v1/system/info')
-def info(): return {'name': 'Artioq', 'phase': 1}
+def info(): return {'name': 'Artioq', 'phase': 5}
 
 
 @app.post('/api/v1/auth/login')

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 
 type Membership = { tenant_id: string; role: string }
 type Identity = { email: string; memberships: Membership[] }
@@ -42,6 +42,8 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
   const [attemptDate, setAttemptDate] = useState('')
   const [slot, setSlot] = useState('morning')
   const [link, setLink] = useState('')
+  const detailHeading = useRef<HTMLHeadingElement>(null)
+  const queueTrigger = useRef<HTMLButtonElement | null>(null)
   const base = '/api/v1/tenants/' + encodeURIComponent(tenant)
 
   async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -105,7 +107,12 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
     return () => { active = false; clearInterval(interval) }
   }, [tenant, selection, refresh, messageOffset])
 
-  function open(row?: Row) {
+  useEffect(() => {
+    if (selection) detailHeading.current?.focus()
+  }, [selection])
+
+  function open(row?: Row, trigger?: HTMLButtonElement) {
+    if (trigger) queueTrigger.current = trigger
     setMessageOffset(0)
     setSelection(row); setSelected(undefined); setTimeline([]); setDetailError(''); setNotice(''); setLink(''); setMessage('')
   }
@@ -197,7 +204,7 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
           </div></details>
           <div className="ops-table"><table><thead><tr><th>Shipment AWB</th><th>NDR reason</th><th>Recovery state</th><th>Attempted (IST)</th></tr></thead>
             <tbody>{visible.map(row => <tr key={row.event_id} className={selection?.event_id === row.event_id ? 'is-selected' : ''}>
-              <td><button className="ops-link" onClick={() => open(row)}>{row.awb}</button><small>{row.brand ?? '—'}</small></td>
+              <td><button className="ops-link" onClick={e => open(row, e.currentTarget)}>{row.awb}</button><small>{row.brand ?? '—'}</small></td>
               <td>{text(row.reason)}</td><td><Badge value={row.state} /></td><td>{date(row.occurred_at)}</td>
             </tr>)}</tbody></table></div>
           {visible.length === 0 && <p className="ops-empty" role="status">{loading ? 'Loading delivery exceptions…' : 'No records match this view.'}</p>}
@@ -209,7 +216,8 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
             <button className="ops-secondary" disabled={offset + 25 >= total || loading} onClick={() => setOffset(offset + 25)}>Next</button></div>}
         </section>
         {selection && <section className="ops-panel ops-detail" aria-label="Shipment details">
-          <div className="ops-panel-header"><div><small>Shipment</small><h2>{selection.awb}</h2></div><button className="ops-secondary" onClick={() => open()}>Close</button></div>
+          <div className="ops-panel-header"><div><small>Shipment</small><h2 ref={detailHeading} tabIndex={-1}>{selection.awb}</h2></div>
+            <button className="ops-secondary" onClick={() => {open(); queueTrigger.current?.focus()}}>Close</button></div>
           {detailError && <p className="ops-alert" role="alert">{detailError}</p>}
           {!selected && !detailError && <p className="ops-empty" role="status">Loading shipment…</p>}
           {selected && <div className="ops-detail-body">
