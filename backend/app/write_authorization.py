@@ -2,6 +2,7 @@
 import asyncio
 from sqlalchemy import select, text
 
+from app.brand_policy import shipment_policy
 from app.models import Conversation, NDREvent, OptOut, Proposal, Shipment, TimelineEvent, TMSOperation
 from app.tms import TMSError
 from app.db import SessionLocal
@@ -22,7 +23,8 @@ def lock_confirmed_proposal(db, tenant_id, proposal_id, action, awb=None):
         raise TMSError('operation_not_found')
     proposal, conversation, event, shipment = row
     db.execute(text('SELECT pg_advisory_xact_lock(hashtext(:shipment))'), {'shipment': shipment.id})
-    if (proposal.action != action or proposal.confirmation_status != 'confirmed'
+    if (action not in shipment_policy(db, tenant_id, shipment.id).actions
+            or proposal.action != action or proposal.confirmation_status != 'confirmed'
             or proposal.revision != conversation.revision
             or (awb is not None and shipment.awb != awb)
             or conversation.owner != 'AI'

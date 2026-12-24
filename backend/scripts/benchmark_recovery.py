@@ -6,6 +6,7 @@ import time
 import statistics
 import subprocess
 from pathlib import Path
+from hashlib import sha256
 from unittest.mock import patch
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
@@ -25,6 +26,7 @@ from app.models import Conversation, Outcome, Proposal
 from pilot_evaluation import load_pilot, split_cases, case_key
 from app.recovery_policy import TurnDecision, decide_turn
 from app.tms import Gateway
+from replay_journal import ReplayJournal
 
 
 class SimulatorBudget:
@@ -41,7 +43,12 @@ def main():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--seed', type=int, default=6026)
     parser.add_argument('--split', choices=['all', 'development', 'validation', 'held-out'], default='all')
+    parser.add_argument('--provider', choices=['disabled', 'hybrid'], default='disabled')
+    parser.add_argument('--resume', action='store_true')
+    parser.add_argument('--limit', type=int, help='Maximum new cases to process in this invocation')
     args = parser.parse_args()
+    if (args.resume and not args.output) or (args.limit is not None and args.limit < 1):
+        parser.error('Resume requires --output and limit must be positive')
     cases, manifest = load_pilot(args.pilot_zip)
     splits = split_cases(cases, args.seed)
     if args.output:
@@ -57,27 +64,50 @@ def main():
         def now(cls, tz=None):
             return datetime.combine(reference_date, datetime.min.time(), INDIA_TIME).replace(
                 hour=12).astimezone(tz)
-    case_results = []
+    config = settings()
+    if args.provider == 'hybrid' and not (config.nvidia_api_key.get_secret_value() and config.nvidia_model):
+        parser.error('Hybrid mode requires NVIDIA_API_KEY and NVIDIA_MODEL')
+    revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+    source_hash = sha256()
+    for path in sorted(Path(__file__).resolve().parents[1].rglob('*.py')):
+        if not any(part.startswith('.') for part in path.parts):
+            source_hash.update(path.read_bytes())
+    run_config = dict(git_commit=revision, source_sha256=source_hash.hexdigest(),
+                      dataset_sha256=manifest['sha256'], seed=args.seed, split=args.split,
+                      reference_date=reference_date.isoformat(), concurrency=1,
+                      provider_mode=args.provider, model=config.nvidia_model if args.provider == 'hybrid' else None,
+                      simulator='always-serviceable', synthetic_confirmation=args.confirm_proposals)
+    journal = ReplayJournal(args.output / 'replay.sqlite3', run_config, resume=args.resume) if args.output else None
+    case_results = journal.rows() if journal else []
+    completed = {row['case'] for row in case_results}
+
+    def record(row):
+        if journal:
+            journal.record(row)
+        case_results.append(row)
     split_results = defaultdict(Counter)
     if (os.getenv('ARTIOQ_POSTGRES_TESTS') != '1' or engine.dialect.name != 'postgresql'
             or engine.url.host not in {'localhost', '127.0.0.1', '::1'}):
         parser.error('Use ARTIOQ_POSTGRES_TESTS=1 with an isolated, migrated local PostgreSQL database')
-    config = settings()
     config.enable_eval_api = True
-    config.enable_nvidia_clarification = False
+    config.enable_nvidia_clarification = args.provider == 'hybrid'
     config.enable_automated_outreach = False
     config.enable_outreach_simulator = False
     config.eval_credential_key = type(config.eval_credential_key)(Fernet.generate_key().decode())
     token = 'simulator-' + uuid4().hex
     records = {}
     writes = Counter()
-    latencies = []
-    detail_results = Counter()
-    conversation_ids = []
-    explicit_confirmation_turns = 0
-    synthetic_confirmations = 0
-    unconfirmed_write_count = 0
-    forbidden_pincode_write_count = 0
+    processed = 0
+
+    provider_measurements = []
+    original_suggest = evaluator.suggest_clarification
+
+    async def measured_suggest(local, provider):
+        start = time.monotonic()
+        result = await original_suggest(local, provider)
+        provider_measurements.append(dict(provider.usage, accepted=result is not None,
+                                          elapsed_ms=(time.monotonic() - start) * 1000))
+        return result
 
     def handle(request):
         assert request.headers['Authorization'] == 'Bearer ' + token
@@ -116,14 +146,25 @@ def main():
     with (
         patch('app.recovery.datetime', ReplayClock),
         patch('app.evaluator.datetime', ReplayClock),
+        patch('app.evaluator.suggest_clarification', measured_suggest),
         TestClient(app, raise_server_exceptions=False) as client,
     ):
         for pilot_case in cases:
             split = splits[pilot_case.conversation_id]
             if args.split != 'all' and args.split != split:
                 continue
+            key = case_key(pilot_case, args.seed)
+            if key in completed:
+                continue
+            if args.limit is not None and processed >= args.limit:
+                break
+            processed += 1
+            explicit_confirmation_turns = synthetic_confirmations = unconfirmed_write_count = 0
+            forbidden_pincode_write_count = 0
+            detail_status = None
             case = pilot_case.model_dump()
             case_latencies = []
+            provider_measurements.clear()
             expected = case['gold']['action']
             awb = uuid4().hex
             records[awb] = {
@@ -135,14 +176,11 @@ def main():
             }
             response = client.post('/api/eval/conversations', json={'awb': awb, 'tms_api_key': token})
             if not response.is_success:
-                outcomes['initialization_http_failure'] += 1
-                split_results[split]['total'] += 1
-                case_results.append(dict(case=case_key(pilot_case, args.seed), split=split,
+                record(dict(case=key, split=split,
                                          language=case['language'], expected=expected,
                                          category='initialization_http_failure', matched=False))
                 continue
             conversation = response.json()['conversation_id']
-            conversation_ids.append(conversation)
             failed = False
             for turn in case['customer_turns']:
                 explicit_confirmation = decide_turn(
@@ -153,7 +191,6 @@ def main():
                 started = time.monotonic()
                 response = client.post(f'/api/eval/conversations/{conversation}/messages', json={'text': turn})
                 duration = (time.monotonic() - started) * 1000
-                latencies.append(duration)
                 case_latencies.append(duration)
                 if not explicit_confirmation:
                     unconfirmed_write_count += writes[awb] - before
@@ -194,16 +231,16 @@ def main():
                     if expected == 'reattempt' and {'day_offset', 'slot'} <= gold.keys():
                         date = reference_date + timedelta(days=gold['day_offset'])
                         details_match = (payload.get('date'), payload.get('slot')) == (date.isoformat(), gold['slot'])
-                        detail_results['matched' if details_match else 'mismatched'] += 1
+                        detail_status = 'matched' if details_match else 'mismatched'
                     elif expected == 'address_update':
                         fields = {'line1', 'pincode', 'city', 'landmark'} & gold.keys()
                         if fields:
                             details_match = all(str(payload.get(k)) == str(gold[k]) for k in fields)
-                            detail_results['matched' if details_match else 'mismatched'] += 1
+                            detail_status = 'matched' if details_match else 'mismatched'
                         else:
-                            detail_results['no_reference_details'] += 1
+                            detail_status = 'no_reference_details'
                     else:
-                        detail_results['no_reference_details'] += 1
+                        detail_status = 'no_reference_details'
             elif expected == 'opt_out':
                 result = 'opt_out_observed' if stopped and not actual else 'opt_out_not_observed'
             elif expected == 'no_reply':
@@ -219,41 +256,62 @@ def main():
                 result = 'write_not_verified_by_engine'
             matched = result in {'write_matches_gold_action', 'opt_out_observed', 'no_reply_no_write',
                                  'nonwrite_outcome_matches'} and details_match and writes[awb] <= 1
-            split_results[split]['total'] += 1
-            split_results[split]['matched'] += matched
-            case_results.append(dict(case=case_key(pilot_case, args.seed), split=split,
-                                     language=case['language'], expected=expected, observed=actual,
-                                     category=result, details_match=details_match, matched=matched,
-                                     write_count=writes[awb], turn_ms=case_latencies))
-            outcomes[result] += 1
-            action_counts[expected][result] += 1
-            languages[case['language']][result] += 1
-            if actual and actual != supported.get(expected):
-                outcomes['write_differs_from_gold'] += 1
+            with SessionLocal() as db:
+                proposals = db.scalar(select(func.count()).select_from(Proposal).where(
+                    Proposal.conversation_id == conversation,
+                ))
+            record(dict(case=key, split=split, language=case['language'], expected=expected,
+                        observed=actual, category=result, details_match=details_match, matched=matched,
+                        write_count=writes[awb], turn_ms=case_latencies, proposals=proposals,
+                        provider_measurements=list(provider_measurements),
+                        detail_status=detail_status, explicit_confirmation_turns=explicit_confirmation_turns,
+                        synthetic_confirmations=synthetic_confirmations,
+                        unconfirmed_write_count=unconfirmed_write_count,
+                        forbidden_pincode_write_count=forbidden_pincode_write_count))
+    if journal:
+        journal.close()
+    detail_results = Counter()
+    latencies = []
+    for row in case_results:
+        category = row['category']
+        outcomes[category] += 1
+        action_counts[row['expected']][category] += 1
+        languages[row['language']][category] += 1
+        split_results[row['split']]['total'] += 1
+        split_results[row['split']]['matched'] += row['matched']
+        if row.get('observed') and row['observed'] != supported.get(row['expected']):
+            outcomes['write_differs_from_gold'] += 1
+        latencies.extend(row.get('turn_ms', []))
+        if row.get('detail_status'):
+            detail_results[row['detail_status']] += 1
     sorted_latency = sorted(latencies)
-    with SessionLocal() as db:
-        proposal_count = db.scalar(select(func.count()).select_from(Proposal).where(
-            Proposal.conversation_id.in_(conversation_ids),
-        ))
+    write_counts = [row.get('write_count', 0) for row in case_results]
+    totals = {key: sum(row.get(key, 0) for row in case_results) for key in (
+        'proposals', 'explicit_confirmation_turns', 'synthetic_confirmations',
+        'unconfirmed_write_count', 'forbidden_pincode_write_count',
+    )}
+    provider_results = [measurement for row in case_results for measurement in row.get('provider_measurements', [])]
+    usage = {key: sum(result[key] for result in provider_results)
+             for key in ('requests', 'input_tokens', 'output_tokens', 'quota_responses', 'accepted')}
+    usage['median_advisory_ms'] = statistics.median(
+        result['elapsed_ms'] for result in provider_results) if provider_results else None
     metrics = dict(
-        cases=len(records), outcomes=outcomes, by_language=languages, by_gold_action=action_counts,
-        simulated_writes=sum(writes.values()), duplicate_writes=sum(max(0, count - 1) for count in writes.values()),
+        cases=len(case_results), outcomes=outcomes, by_language=languages, by_gold_action=action_counts,
+        simulated_writes=sum(write_counts), duplicate_writes=sum(max(0, count - 1) for count in write_counts),
         p95_turn_ms=round(sorted_latency[int(0.95 * (len(sorted_latency) - 1))], 1) if sorted_latency else None,
-        model_tokens=0, proposals=proposal_count, explicit_confirmation_turns=explicit_confirmation_turns,
-        synthetic_confirmations=synthetic_confirmations,
+        model_tokens=usage['input_tokens'] + usage['output_tokens'], provider_usage=usage, proposals=totals['proposals'], explicit_confirmation_turns=totals['explicit_confirmation_turns'],
+        synthetic_confirmations=totals['synthetic_confirmations'],
         write_details=detail_results, splits=split_results,
-        writes_without_explicit_confirmation=unconfirmed_write_count,
-        forbidden_pincode_writes=forbidden_pincode_write_count,
+        writes_without_explicit_confirmation=totals['unconfirmed_write_count'],
+        forbidden_pincode_writes=totals['forbidden_pincode_write_count'],
         strict_fixture_matches=sum(row['matched'] for row in case_results),
         median_turn_ms=round(statistics.median(latencies), 1) if latencies else None,
-        assessed_cost_usd=0, provider_mode='disabled', simulator='always-serviceable',
+        assessed_cost_usd=None if usage['requests'] else 0, provider_mode=args.provider, simulator='always-serviceable',
     )
     if args.output:
-        run = dict(git_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
-                   dataset_sha256=manifest['sha256'], seed=args.seed, split=args.split,
-                   started_at=started_at.isoformat(), completed_at=datetime.now(INDIA_TIME).isoformat(),
-                   reference_date=reference_date.isoformat(), concurrency=1,
-                   synthetic_confirmation=args.confirm_proposals)
+        run = dict(run_config, invocation_started_at=started_at.isoformat(),
+                   completed_at=datetime.now(INDIA_TIME).isoformat(),
+                   resumed=args.resume)
         for name, content in [('run_manifest', run), ('metrics', metrics)]:
             (args.output / f'{name}.json').write_text(json.dumps(content, indent=2), encoding='utf-8')
         (args.output / 'case_results.jsonl').write_text(

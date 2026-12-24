@@ -182,7 +182,7 @@ async def prepare(gateway, awb, action, message, *, collecting_address=False, pr
             or not re.fullmatch(r'[1-9][0-9]{5}', desired['pincode'])):
         return None, 'Please supply a street address, city, and six-digit delivery pincode.'
     if not await gateway.serviceable(desired['pincode']):
-        return None, 'That pincode is not serviceable. Please check the delivery pincode.'
+        return None, outcome('pincode_unserviceable', language)
     return {'before': current, 'desired': desired}, 'Please confirm this delivery address: ' + ', '.join(
         desired[field] for field in FIELDS if desired[field]) + '. Reply yes to confirm.'
 
@@ -247,6 +247,15 @@ async def execute(gateway, shipment, proposal, *, language='en'):
                 finish(proposal.id, shipment, 'rejected')
                 return 'The shipment changed before I could apply this request. Please contact the delivery team.', False
             body = payload['desired'] if action == 'address' else payload
+            if action == 'address':
+                try:
+                    eligible = await gateway.serviceable(body['pincode'])
+                except TMSError:
+                    finish(proposal.id, shipment, 'rejected')
+                    return outcome('courier_unavailable', language), False
+                if not eligible:
+                    finish(proposal.id, shipment, 'rejected')
+                    return outcome('pincode_unserviceable', language), False
             try:
                 receipt = await gateway.update_shipment(
                     shipment.awb, action, body, proposal.id,

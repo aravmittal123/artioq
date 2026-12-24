@@ -16,6 +16,21 @@ REMINDERS = {
 }
 
 OUTCOMES = {
+    'courier_unavailable': {
+        'en': 'The courier is unavailable. No change was sent.',
+        'hi': 'कूरियर सेवा अभी उपलब्ध नहीं है। बदलाव का अनुरोध नहीं भेजा गया।',
+        'ta': 'கூரியர் சேவை தற்போது கிடைக்கவில்லை. மாற்றக் கோரிக்கை அனுப்பப்படவில்லை.',
+    },
+    'pincode_unserviceable': {
+        'en': 'The courier cannot deliver to that PIN code. No address change was sent.',
+        'hi': 'कूरियर इस पिन कोड पर डिलीवरी नहीं कर सकता। पता बदलने का अनुरोध नहीं भेजा गया।',
+        'ta': 'இந்த அஞ்சல் குறியீட்டிற்கு கூரியர் மூலம் டெலிவரி செய்ய முடியாது. முகவரி மாற்றக் கோரிக்கை அனுப்பப்படவில்லை.',
+    },
+    'ask_slot': {
+        'en': 'Tell me the day and time for another delivery, for example “reschedule for tomorrow morning”.',
+        'hi': 'दोबारा डिलीवरी के लिए दिन और समय बताइए, जैसे “कल सुबह”।',
+        'ta': 'மீண்டும் டெலிவரி செய்ய வேண்டிய நாளையும் நேரத்தையும் சொல்லுங்கள். உதாரணம்: “நாளை காலை”.',
+    },
     'confirm_return': {
         'en': 'Please confirm that you permanently refuse this parcel and want it returned to the sender.',
         'hi': 'क्या आप यह पार्सल लेने से इनकार करते हैं और इसे भेजने वाले को वापस भेजना चाहते हैं? कृपया पुष्टि करें।',
@@ -80,5 +95,27 @@ def outcome(kind: str, language: str) -> str:
     return variants.get(language, variants['en'])
 
 
-def opening(reason: str) -> str:
-    return OPENINGS.get(reason, OPENINGS['CUSTOMER_NOT_REACHABLE'])
+LOCAL_OPENINGS = {
+    'hi': {
+        'CUSTOMER_NOT_REACHABLE': 'डिलीवरी के समय आपसे संपर्क नहीं हो सका। दोबारा किस दिन और समय पर आएँ?',
+        'ADDRESS_ISSUE': 'कूरियर को आपका पता नहीं मिला। क्या आप पता ठीक करना चाहते हैं या नया समय चुनना चाहते हैं?',
+        'FUTURE_DELIVERY_REQUESTED': 'आपने बाद में डिलीवरी माँगी थी। कौन-सा दिन और समय ठीक रहेगा?',
+        'CUSTOMER_REFUSED': 'कूरियर ने दर्ज किया कि आपने पार्सल लेने से मना किया। क्या आपको डिलीवरी टीम की मदद चाहिए?',
+        'COD_NOT_READY': 'कूरियर भुगतान नहीं ले सका। क्या आपको नया समय चाहिए या भुगतान में मदद?',
+    },
+    'ta': {
+        'CUSTOMER_NOT_REACHABLE': 'டெலிவரி செய்ய வந்தபோது உங்களைத் தொடர்புகொள்ள முடியவில்லை. மீண்டும் எந்த நாளில், எந்த நேரத்தில் வரலாம்?',
+        'ADDRESS_ISSUE': 'கூரியரால் முகவரியைக் கண்டுபிடிக்க முடியவில்லை. முகவரியை மாற்ற வேண்டுமா அல்லது வேறு நேரம் வேண்டுமா?',
+        'FUTURE_DELIVERY_REQUESTED': 'டெலிவரியைப் பிறகு செய்யச் சொன்னீர்கள். எந்த நாளும் நேரமும் உங்களுக்கு வசதியாக இருக்கும்?',
+        'CUSTOMER_REFUSED': 'பார்சலைப் பெற மறுத்ததாகக் கூரியர் பதிவு செய்துள்ளது. டெலிவரி குழுவின் உதவி வேண்டுமா?',
+        'COD_NOT_READY': 'டெலிவரியின்போது பணம் பெற முடியவில்லை. வேறு நேரம் வேண்டுமா அல்லது பணம் செலுத்த உதவி வேண்டுமா?',
+    },
+}
+
+
+def opening(reason: str, language: str = 'en', tone: str = 'professional') -> str:
+    if tone == 'concise':
+        return outcome('ask_slot' if reason in {'CUSTOMER_NOT_REACHABLE', 'FUTURE_DELIVERY_REQUESTED'}
+                       else 'redirect', language)
+    variants = LOCAL_OPENINGS.get(language, OPENINGS)
+    return variants.get(reason, variants['CUSTOMER_NOT_REACHABLE'])

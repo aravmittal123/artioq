@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, get_db
 from app.config import settings
+from app.brand_policy import shipment_policy
 from app.models import Conversation, Job, Message, NDREvent, OptOut, Outcome, Proposal, Shipment, TimelineEvent, User
 from app.recovery_copy import outcome
 from app.recovery_intent import Intent, interpret
@@ -128,6 +129,9 @@ def propose_reattempt(tenant_id: str, event_id: str, attempt: Attempt,
         raise HTTPException(404, 'NDR event not found')
     if blocked(db, tenant_id, event.shipment_id):
         raise HTTPException(409, 'Contact opted out')
+    policy = shipment_policy(db, tenant_id, event.shipment_id)
+    if 'reattempt' not in policy.actions:
+        raise HTTPException(409, 'This brand does not offer delivery rescheduling')
     today = datetime.now(INDIA_TIME).date()
     if not today <= attempt.date <= today + timedelta(days=3) or attempt.date.weekday() == 6:
         raise HTTPException(422, 'Delivery date is outside the allowed window')
@@ -135,7 +139,7 @@ def propose_reattempt(tenant_id: str, event_id: str, attempt: Attempt,
         Conversation.ndr_event_id == event_id, Conversation.tenant_id == tenant_id,
     ).with_for_update())
     if conversation is None:
-        conversation = Conversation(tenant_id=tenant_id, ndr_event_id=event_id, state='CONTACTED')
+        conversation = Conversation(tenant_id=tenant_id, ndr_event_id=event_id, state='CONTACTED', language=policy.default_language)
         db.add(conversation)
         db.flush()
     if conversation.state not in {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}:
@@ -162,7 +166,7 @@ def propose_reattempt(tenant_id: str, event_id: str, attempt: Attempt,
     ).limit(1)):
         from app.recovery_copy import opening
         db.add(Message(tenant_id=tenant_id, conversation_id=conversation.id, actor='agent',
-                       channel='chat', protected_text=opening(event.reason)))
+                       channel='chat', protected_text=opening(event.reason, conversation.language, policy.tone)))
     if not db.scalar(select(Job.id).where(
         Job.tenant_id == tenant_id, Job.idempotency_key == f'reminder:{conversation.id}',
     )):
@@ -272,10 +276,11 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
         db.commit()
         return {'decision': 'CONTINUE', 'interpretation': interpretation.model_dump(mode='json'),
                 'reply': 'The delivery team is handling this conversation.', 'proposal': None}
+    policy = shipment_policy(db, conversation.tenant_id, event.shipment_id)
     local_policy = nonwrite_outcome(data.text) if decision == TurnDecision.CONTINUE else None
     if local_policy:
         interpretation = interpret(data.text)
-        conversation.language = interpretation.language
+        conversation.language = policy.language(interpretation.language)
         if conversation.state in {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}:
             current = db.scalar(select(Proposal).where(
                 Proposal.tenant_id == conversation.tenant_id, Proposal.conversation_id == conversation.id,
@@ -314,10 +319,11 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
         WHERE conversation_id=:id"""), {'id': conversation.id}).one_or_none()
     interpretation = interpret(data.text, collecting_slot=(
         conversation.state == 'COLLECTING' and draft is not None))
-    conversation.language = interpretation.language
+    conversation.language = policy.language(interpretation.language)
     next_proposal = None
     reply = None
-    if decision == TurnDecision.CONTINUE and interpretation.primary == Intent.REATTEMPT:
+    if (decision == TurnDecision.CONTINUE and interpretation.primary == Intent.REATTEMPT
+            and 'reattempt' in policy.actions):
         confirm, reply = REPLIES[interpretation.language]
         active = db.scalar(select(Proposal).where(
             Proposal.tenant_id == conversation.tenant_id, Proposal.conversation_id == conversation.id,

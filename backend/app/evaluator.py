@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.evaluator_actions import PIN_CORRECTION, address_edits, execute, normalize_message, prepare, requested_action
-from app.models import Conversation, Message, NDREvent, Proposal, Shipment, Tenant
+from app.brand_policy import shipment_policy
+from app.models import Brand, Conversation, Message, NDREvent, Proposal, Shipment, Tenant
 from app.nvidia import NvidiaProvider, suggest_clarification
 from app.console_health import observe
 from app.recovery import INDIA_TIME, Turn, blocked, process_turn
@@ -105,7 +106,10 @@ async def create_evaluation(data: CreateEvaluation, store: Fernet = Depends(cred
     tenant = Tenant(name='Evaluator session')
     db.add(tenant)
     db.flush()
-    local_shipment = Shipment(tenant_id=tenant.id, awb=data.awb, status=shipment.status,
+    brand = Brand(tenant_id=tenant.id, name=event.brand)
+    db.add(brand)
+    db.flush()
+    local_shipment = Shipment(tenant_id=tenant.id, brand_id=brand.id, awb=data.awb, status=shipment.status,
                               payment_mode=event.payment_mode)
     db.add(local_shipment)
     db.flush()
@@ -185,13 +189,15 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
         data.text, result['interpretation'], collecting_address=collecting_address
     )):
         revision = conversation.revision
+        if action not in shipment_policy(db, conversation.tenant_id, shipment.id).actions:
+            return Replies(messages=[Reply(text=outcome('clarify', conversation.language))])
         try:
             async with gateway_for(key) as gateway:
                 payload, reply = await prepare(gateway, shipment.awb, action, data.text,
                                                collecting_address=collecting_address, prior_address=prior_address,
                                                language=conversation.language)
         except TMSError:
-            payload, reply = None, 'The courier is unavailable. No change has been requested.'
+            payload, reply = None, outcome('courier_unavailable', conversation.language)
         db.refresh(conversation, with_for_update=True)
         if (conversation.revision != revision
                 or conversation.state not in {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}
@@ -224,7 +230,7 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
     elif result['interpretation']['primary'] in {Intent.ADDRESS, Intent.PREPAID, Intent.REFUSAL}:
         reply = outcome('clarify', conversation.language)
     else:
-        reply = 'Tell me the day and time for another delivery, for example “reschedule for tomorrow morning”.'
+        reply = outcome('ask_slot', conversation.language)
     config = settings()
     if (config.enable_nvidia_clarification and decision == TurnDecision.CONTINUE
             and not result.get('reply') and result['interpretation']['needs_clarification']
