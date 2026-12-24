@@ -1,0 +1,274 @@
+"""Closed-vocabulary recognition of agreement, refusal, opt-out and delivery times.
+
+Agreement is accepted only when every word of the reply is known to be harmless, so a reply
+that adds a condition, a change or an unknown word never confirms a proposal.
+"""
+import re
+import unicodedata
+from calendar import monthrange
+from datetime import date, timedelta
+
+MAX_WORDS = 14
+
+
+def simplify(text: str) -> str:
+    value = unicodedata.normalize('NFKC', text).casefold().replace('’', "'")
+    value = ''.join(str(unicodedata.decimal(char)) if char.isdecimal() else char for char in value)
+    return re.sub(r'\s+', ' ', value).strip()
+
+
+def words_of(text: str) -> str:
+    """Drop punctuation while keeping Indic vowel signs, which Python does not treat as word characters."""
+    return ' '.join(re.sub(r"[.,!;:।…\"“”()\-]+", ' ', simplify(text)).split())
+
+
+def _vocabulary(*groups):
+    terms = sorted({term for group in groups for term in group}, key=len, reverse=True)
+    return re.compile('(?:(?:' + '|'.join(map(re.escape, terms)) + r')(?: |$))+')
+
+
+# A reply made only of these words still needs one STRONG word to count as agreement.
+FILLER = (
+    'please', 'pls', 'plz', 'thanks', 'thank you', 'thank you so much', 'thankyou', 'that', 'it', 'is', 'this', 'the',
+    'slot', 'time', 'for me', 'to me', 'very', 'all', 'now', 'then', 'i', 'am', 'so', 'much', 'sir', 'madam', 'with',
+    'ok', 'okay', 'okey', 'k', 'fine', 'good', 'great', 'cool', 'hmm', 'the slot', 'the time', 'the date', 'delivery',
+    'ji', 'bhai', 'bhaiya', 'aap', 'hai', 'hain', 'to', 'toh', 'shukriya', 'dhanyavaad', 'dhanyawad', 'mujhe', 'main',
+    'जी', 'भाई', 'भैया', 'है', 'हैं', 'तो', 'धन्यवाद', 'शुक्रिया', 'कृपया', 'यह', 'ये', 'मुझे', 'मैं', 'ओके',
+    'நன்றி', 'இது', 'அது', 'எனக்கு', 'தயவுசெய்து', 'ஓகே', 'nandri',
+)
+STRONG = (
+    'yes', 'yeah', 'yep', 'yup', 'yess', 'ya', 'confirm', 'confirmed', 'i confirm', 'confirming', 'correct', 'right',
+    "that's right", "that's correct", "that's fine", "that's perfect", "it's correct", "it's fine", 'absolutely',
+    'definitely', 'sure', 'of course', 'perfect', 'agreed', 'i agree', 'go ahead', 'please do', 'do it', 'book it',
+    'schedule it', 'works', 'that works', 'works for me', 'sounds good', 'looks good', 'looks correct', 'looks right',
+    'approved', 'proceed', 'done',
+    'haan', 'haa', 'han', 'haanji', 'haan ji', 'ji haan', 'sahi', 'sahi hai', 'theek hai', 'thik hai', 'theek h',
+    'thik h', 'bilkul', 'pakka', 'confirm karo', 'confirm kar do', 'confirm kar dijiye', 'confirm karta hoon',
+    'confirm karti hoon', 'confirm hai', 'kar do', 'kar dijiye', 'kar dein', 'chalega', 'manzoor hai',
+    'हाँ', 'हां', 'जी हाँ', 'जी हां', 'हाँ जी', 'हां जी', 'सही', 'सही है', 'ठीक है', 'बिल्कुल', 'बिलकुल', 'पक्का',
+    'कन्फर्म', 'कन्फर्म है', 'कन्फर्म करो', 'कन्फर्म कर दो', 'कर दो', 'कर दीजिए', 'कर दीजिये', 'पुष्टि करता हूँ',
+    'पुष्टि करती हूँ', 'पुष्टि करता हूं', 'पुष्टि करती हूं', 'पुष्टि है', 'मंज़ूर है', 'मंजूर है',
+    'ஆம்', 'ஆமா', 'ஆமாம்', 'சரி', 'சரிதான்', 'சரியாக உள்ளது', 'சரியாக இருக்கிறது', 'உறுதி', 'உறுதி செய்கிறேன்',
+    'உறுதிப்படுத்துகிறேன்', 'உறுதி செய்யுங்கள்', 'கன்ஃபார்ம்', 'நிச்சயமாக', 'aam', 'aama', 'aamam', 'aamaa', 'seri',
+)
+# Returning a parcel is final, so a casual "theek hai" is not enough.
+CASUAL = frozenset((
+    'theek hai', 'thik hai', 'theek h', 'thik h', 'chalega', 'ठीक है', 'சரி', 'seri', 'done', 'right', 'works',
+    'sure', 'perfect', 'sahi', 'सही', 'ya',
+))
+EXTRA = {
+    'reattempt': ('send it', 'deliver it', 'please deliver', 'bhej do', 'bhej dijiye', 'bhej dena', 'aa jao', 'aa jaiye',
+                  'theek rahega', 'theek rahegi', 'भेज दो', 'भेज दीजिए', 'भेज दीजिये', 'आ जाइए', 'ठीक रहेगा', 'ठीक रहेगी',
+                  'அனுப்புங்கள்', 'வாருங்கள்', 'வரலாம்', 'செய்யலாம்'),
+    'address': ('address', 'the address', 'my address', 'update it', 'update the address', 'change it',
+                'change the address', 'pata', 'पता', 'முகவரி', 'yahi', 'यही', 'address update kar do',
+                'pata badal do', 'पता बदल दो', 'பதிவு செய்யுங்கள்', 'மாற்றுங்கள்'),
+    'payment-mode': ('send', 'send it', 'send me', 'the link', 'link', 'payment link', 'the payment link', 'upi link',
+                     'i will pay', "i'll pay", 'bhej do', 'bhejo', 'bhej dijiye', 'link bhej do', 'link bhejo',
+                     'लिंक', 'भेज दो', 'भेज दीजिए', 'भेजिए', 'லிங்க்', 'இணைப்பு', 'அனுப்புங்கள்'),
+    'rto': ('return', 'return it', 'send it back', 'cancel it', 'cancel', 'i refuse', 'i refuse it',
+            'i refuse this parcel', 'permanently', "i don't want it", 'i do not want it', 'wapas bhej do',
+            'wapas le jao', 'wapas kar do', 'cancel kar do', 'cancel karo', 'nahi chahiye', 'वापस भेज दो',
+            'वापस भेज दीजिए', 'वापस ले जाइए', 'रद्द कर दो', 'रद्द कीजिए', 'नहीं चाहिए', 'வேண்டாம்',
+            'திருப்பி அனுப்புங்கள்', 'ரத்து செய்யுங்கள்'),
+}
+_ACCEPT = {action: _vocabulary(FILLER, STRONG, EXTRA.get(action, ())) for action in (None, *EXTRA)}
+
+
+def _contains_term(value, terms):
+    return any(f' {term} ' in f' {value} ' for term in terms)
+
+
+def is_agreement(text: str, action: str | None = None) -> bool:
+    if '?' in text:
+        return False
+    value = words_of(text)
+    if not value or len(value.split()) > MAX_WORDS or not _ACCEPT[action].fullmatch(value):
+        return False
+    return _contains_term(value, [term for term in STRONG if action != 'rto' or term not in CASUAL])
+
+
+REJECT = (
+    'no', 'nope', 'nah', 'not', 'no no', "don't confirm", 'do not confirm', 'wrong', 'incorrect', 'not correct',
+    'not right', 'not this', 'not that', "that's wrong", "that's not right", "it's wrong", 'not ok', 'not okay',
+    'cannot', "can't", "that doesn't work", "doesn't work", 'not possible', 'not convenient',
+    'nahi', 'nahin', 'nai', 'galat', 'galat hai', 'mat karo', 'mat karna', 'nahi chalega', 'nahi karna',
+    'नहीं', 'ना', 'गलत', 'ग़लत', 'मत करो', 'मत कीजिए', 'இல்லை', 'வேண்டாம்', 'தவறு', 'illa', 'illai', 'vendam',
+)
+_REJECTION = _vocabulary(FILLER, REJECT, ('address', 'पता', 'முகவரி', 'day', 'date'))
+
+
+def is_rejection(text: str) -> bool:
+    """A bare no to the current offer. Anything carrying new details is handled as a correction."""
+    value = words_of(text.replace('?', ' '))
+    return bool(value and len(value.split()) <= MAX_WORDS and _REJECTION.fullmatch(value)
+                and _contains_term(value, REJECT))
+
+
+# Contact opt-out
+
+_STOP_CLAUSE = _vocabulary(('stop', 'unsubscribe', 'opt out', 'optout', 'स्टॉप', 'ஸ்டாப்', 'நிறுத்து', 'நிறுத்துங்கள்'),
+                           ('please', 'pls', 'just', 'now', 'it', 'me', 'ji', 'i', 'said', 'ok', 'okay', 'thanks',
+                            'कृपया', 'தயவுசெய்து'))
+_STOP_WORD = re.compile(r'(?<![\w])(?:stop|unsubscribe|opt ?out|स्टॉप|ஸ்டாப்|நிறுத்து)')
+_MESSAGE_STOP = re.compile(
+    r"\b(?:stop|quit)\b (?:(?!and\b)\w+ ){0,2}?(?:messag|messg|text|contact|spam|sms|send(?:ing)? (?:me )?(?:(?:these|this|any|so many|such|more) )?(?:\w+ )?(?:message|text|sms))"
+    r"|(?:^|[,.;!]\s*|\bplease |\band )(?:don't|do not|dont) (?:ever |send )?(?:message|text|contact|sms|messages|texts)\b"
+    r"|\bnever (?:message|text|contact) me\b|\bno more (?:messages|texts|sms|calls)\b"
+    r"|\b(?:remove|delete) (?:me|my (?:phone )?number) from\b|\bopt(?:ing)? (?:me )?out\b|\bunsubscribe\b"
+    r"|\b(?:message|messages|msg|msgs|sms)\s+(?:\w+\s+){0,2}?(?:mat|band)\s*(?:kar|bhej|do)\w*"
+    r"|\b(?:contact|sampark) (?:mat|na) kar\w*|\b(?:messages?|sms) nahi chahiye"
+    r"|(?:मैसेज|मेसेज|मेसेज|संदेश|सन्देश|एसएमएस)\S*\s+(?:\S+\s+){0,2}?(?:(?:मत|बंद|न)\s*(?:कर|भेज)|नहीं चाहिए)"
+    r"|संपर्क (?:मत|न) कर"
+    r"|(?:மெசேஜ்|மெசேஜ்கள்|செய்தி|செய்திகள்|எஸ்எம்எஸ்)\S*\s+(?:\S+\s+){0,2}?(?:வேண்டாம்|அனுப்பாதீர்கள்|அனுப்பாதே|நிறுத்து)"
+    r"|தொடர்பு ?கொள்ள(?: ?வேண்டாம்|ாதீர்கள்)")
+_CALL_STOP = re.compile(
+    r"\b(?:stop|quit)\b (?:\w+ ){0,1}?(?:calling|bothering|disturbing)"
+    r"|(?:^|[,.;!]\s*|\bplease )(?:don't|do not|dont) (?:ever )?(?:call|disturb|bother) me\b"
+    r"|\b(?:call|phone) (?:mat|na) (?:kar|kijiye)\w*|(?:कॉल|फ़ोन|फोन) (?:मत|न) (?:कर|कीजिए)"
+    r"|(?:கால்|போன்) (?:செய்ய|பண்ண) ?(?:வேண்டாம்|ாதீர்கள்)")
+
+
+def is_contact_stop(text: str) -> bool:
+    """Recognise a request to stop contact. Asking to stop a delivery is not one."""
+    value = simplify(text)
+    if any(_STOP_CLAUSE.fullmatch(clause) and _STOP_WORD.search(clause) for clause in
+           (words_of(part) for part in re.split(r'[.,!?;।\n]+', value)) if clause and len(clause.split()) <= 6):
+        return True
+    if re.search(r'(?<!\w)STOP(?!\w)(?!\s+(?:THE|THIS|MY|DELIVERY|PARCEL|ORDER|SHIPMENT)\b)', text):
+        return True
+    # "Don't call me before five, deliver tomorrow" is a delivery instruction, not an opt-out.
+    return bool(_MESSAGE_STOP.search(value)
+                or (_CALL_STOP.search(value) and len(value.split()) <= 10 and not has_time_reference(value)))
+
+
+# Delivery times
+
+SLOTS = {
+    'morning': ('morning', 'mornings', 'subah', 'subha', 'savere', 'forenoon', 'सुबह', 'सवेरे', 'காலை', 'kaalai'),
+    'afternoon': ('afternoon', 'after noon', 'noon', 'lunch time', 'dopahar', 'dophar', 'dopeher', 'दोपहर', 'மதிய',
+                  'பிற்பகல்', 'madhiyam'),
+    'evening': ('evening', 'evenings', 'night', 'tonight', 'shaam', 'sham', 'raat', 'शाम', 'रात', 'மாலை', 'இரவு', 'maalai'),
+}
+_SEVERAL = {1: r'(?:1|one|a|ek|एक|ஒரு)', 2: r'(?:2|two|do|दो|இரண்டு)', 3: r'(?:3|three|teen|तीन|மூன்று)'}
+DAYS = {
+    0: ('today', 'tonight', 'aaj', 'आज', 'இன்று', 'இன்றைக்கு', 'innaiku'),
+    1: ('tomorrow', 'tommorow', 'tomorow', 'tmrw', 'tmr', 'நாளை', 'நாளைக்கு', 'naalai', 'naalaikku'),
+    2: ('day after tomorrow', 'day after', 'overmorrow', 'parso', 'parson', 'परसों', 'மறுநாள்', 'நாளை மறுநாள்'),
+    3: ('tarso', 'narso', 'तरसों'),
+}
+WEEKDAYS = (
+    ('monday', 'somvar', 'somwar', 'सोमवार', 'திங்கள்', 'திங்கட்கிழமை'),
+    ('tuesday', 'mangalvar', 'mangalwar', 'मंगलवार', 'செவ்வாய்'),
+    ('wednesday', 'budhvar', 'budhwar', 'बुधवार', 'புதன்'),
+    ('thursday', 'guruvar', 'guruwar', 'गुरुवार', 'வியாழன்', 'வியாழக்கிழமை'),
+    ('friday', 'shukravar', 'shukrawar', 'शुक्रवार', 'வெள்ளி'),
+    ('saturday', 'shanivar', 'shaniwar', 'शनिवार', 'சனி'),
+    ('sunday', 'ravivar', 'raviwar', 'itwar', 'रविवार', 'इतवार', 'ஞாயிறு', 'ஞாயிற்றுக்கிழமை'),
+)
+MONTHS = ('jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec')
+_MONTH = (r'(?P<month>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:uary|ruary|ch|il|e|y|ust|t|tember|ober|ember)?')
+_DATES = (
+    re.compile(r'(?<![\w/])(?P<day>\d{1,2})(?:st|nd|rd|th)?(?: of)? ' + _MONTH + r'\b'),
+    re.compile(r'\b' + _MONTH + r' (?P<day>\d{1,2})(?:st|nd|rd|th)?\b'),
+    re.compile(r'\b(?P<year>20\d\d)-(?P<number>\d{1,2})-(?P<day>\d{1,2})\b'),
+    re.compile(r'(?<![\d/])(?P<day>\d{1,2})[/](?P<number>\d{1,2})(?:/20\d\d)?(?![\d/])'),
+    re.compile(r'\b(?:on |the )(?P<day>\d{1,2})(?:st|nd|rd|th)\b(?! (?:floor|cross|main|street|block|lane|road|phase|stage))'),
+    re.compile(r'(?<!\d)(?P<day>\d{1,2}) (?:tarikh|tareekh|तारीख|ஆம் தேதி|தேதி)'),
+)
+_CLOCK = re.compile(
+    r'(?:(?P<edge>after|before|by|around|at|till|until|from|post)\s+)?(?<!\d)(?P<hour>1[0-2]|0?[1-9])(?::[0-5]\d)?\s*'
+    r"(?:(?P<half>am|pm|a\.m\.?|p\.m\.?)(?!\w)|(?P<unit>o'?clock|baje|bje|बजे|மணி))")
+_EDGE_CLOCK = re.compile(r'\b(?P<edge>after|before|by|around)\s+(?P<hour>1[0-2]|0?[1-9])(?::[0-5]\d)?(?![\d\w/])'
+                         r'(?! (?:days?|weeks?|hours?|din|january|jan|dec))')
+
+
+def has_term(text: str, term: str) -> bool:
+    # Tamil adds case endings to the word itself, so only its start is anchored.
+    ending = '' if '\u0b80' <= term[-1] <= '\u0bff' else r'(?!\w)'
+    return bool(re.search(r'(?<!\w)' + re.escape(term) + ending, text))
+
+
+def find_slots(text: str) -> list[str]:
+    named = [slot for slot, terms in SLOTS.items() if any(
+        has_term(re.sub(r'afternoon|after noon', '~', text) if term == 'noon' else text, term) for term in terms)]
+    if named:
+        return named
+    found = set()
+    for match in [*_CLOCK.finditer(text), *_EDGE_CLOCK.finditer(text)]:
+        parts, hour = match.groupdict(), int(match['hour'])
+        half = parts.get('half')
+        late = half.startswith('p') if half else hour == 12 or hour < 8
+        hour = hour % 12 + (12 if late else 0)
+        if parts['edge'] in {'before', 'by', 'till', 'until'}:
+            hour -= 1
+        found.add('morning' if hour < 12 else 'afternoon' if hour < 17 else 'evening')
+    return [slot for slot in SLOTS if slot in found]
+
+
+def find_days(text: str) -> list[int]:
+    remaining, found = text, []
+    for offset in (3, 2, 1, 0):
+        counted = (rf'(?:in |after )?(?<!\w){_SEVERAL[offset]} (?:days?(?: later| from now)?|din(?: baad)?|दिन(?: बाद| में)?|'
+                   r'நாட்கள்? ?(?:கழித்து|பிறகு)?|நாள் கழித்து)(?!\w)') if offset else None
+        hits = [term for term in sorted(DAYS[offset], key=len, reverse=True) if has_term(remaining, term)]
+        relative = counted and re.search(counted, remaining) and re.search(
+            r'\bin |\bafter |later|from now|baad|बाद|में|கழித்து|பிறகு', remaining)
+        if hits or relative:
+            found.append(offset)
+        for term in hits:
+            remaining = remaining.replace(term, ' ')
+    return sorted(found)
+
+
+def find_weekdays(text: str) -> list[int]:
+    return [number for number, terms in enumerate(WEEKDAYS) if any(has_term(text, term) for term in terms)]
+
+
+def find_date(text: str) -> tuple[int, int | None] | None:
+    """Return (day, month). The month is None when only a day number was given."""
+    found = set()
+    for pattern in _DATES:
+        for match in pattern.finditer(text):
+            parts = match.groupdict()
+            month = MONTHS.index(parts['month']) + 1 if parts.get('month') else (
+                int(parts['number']) if parts.get('number') else None)
+            day = int(parts['day'])
+            if 1 <= day <= 31 and (month is None or 1 <= month <= 12):
+                found.add((day, month))
+    if len(found) > 1:
+        found = {item for item in found if item[1] is not None}
+    return found.pop() if len(found) == 1 else None
+
+
+def has_time_reference(text: str) -> bool:
+    return bool(find_slots(text) or find_days(text) or find_weekdays(text) or find_date(text)
+                or has_term(text, 'kal') or has_term(text, 'कल'))
+
+
+def resolve_day(today: date, *, weekday: int | None = None, day_month: tuple[int, int | None] | None = None):
+    """Turn a named day into the next matching date. The caller still applies the courier's window."""
+    if day_month:
+        day, month = day_month
+        for step in range(0, 13):
+            index = today.month - 1 + step
+            year, number = today.year + index // 12, index % 12 + 1
+            if month not in {None, number} or day > monthrange(year, number)[1]:
+                continue
+            if (candidate := date(year, number, day)) >= today:
+                return candidate
+        return None
+    if weekday is not None:
+        return today + timedelta(days=(weekday - today.weekday()) % 7)
+    return None
+
+
+NEUTRAL = _vocabulary(('yes', 'no', 'ok', 'okay', 'stop', 'done', 'confirm', 'confirmed', 'cancel', 'please', 'pin',
+                       'upi', 'link'))
+
+
+def is_neutral(text: str) -> bool:
+    """Short words used in every language say nothing about which one the customer prefers."""
+    value = re.sub(r'\d+', ' ', words_of(text.replace('?', ' ')))
+    value = ' '.join(value.split())
+    return not value or (len(value.split()) <= 3 and bool(NEUTRAL.fullmatch(value)))

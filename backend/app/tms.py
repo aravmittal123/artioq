@@ -9,7 +9,9 @@ from typing import Literal
 from urllib.parse import quote
 
 import httpx
-from pydantic import AwareDatetime, BaseModel, Field, ValidationError
+from pydantic import AwareDatetime, BaseModel, Field, ValidationError, model_validator
+
+from app.config import settings
 
 BASE = 'https://d2fx6o52qv8n2b.cloudfront.net'
 logging.getLogger('httpx').setLevel(logging.WARNING)
@@ -35,6 +37,18 @@ class Event(BaseModel):
     attempt_no: int = Field(strict=True, ge=1)
     attempted_at: AwareDatetime
     payment_mode: str | None = Field(default=None, max_length=20)
+    preferred_language: str | None = None
+
+    @model_validator(mode='before')
+    @classmethod
+    def keep_language_only(cls, value):
+        """Take the preferred language and drop the customer's name and phone number."""
+        if not isinstance(value, dict):
+            return value
+        customer = value.get('customer')
+        language = customer.get('preferred_language') if isinstance(customer, dict) else None
+        return {**{key: item for key, item in value.items() if key != 'customer'},
+                'preferred_language': language if language in ('en', 'hi', 'hinglish', 'ta') else None}
 
 
 class Page(BaseModel):
@@ -100,10 +114,11 @@ class Gateway:
 
     async def _request(self, method, path, schema, *, bulk=False, before_dispatch=None, **kwargs):
         writing = method == 'POST'
-        dispatched = False
+        dispatched = uncertain = False
+        attempts = 4 if not writing or settings().tms_retry_writes else 1
         try:
             async with asyncio.timeout(self.deadline):
-                for number in range(1 if writing else 4):
+                for number in range(attempts):
                     await self.budget.acquire(bulk=bulk)
                     if before_dispatch is not None:
                         await before_dispatch()
@@ -135,15 +150,17 @@ class Gateway:
                     finally:
                         if self.observe:
                             self.observe(status, round((time.monotonic() - started) * 1000), number > 0)
-                    if writing or number == 3:
+                    # Retries reuse the same Idempotency-Key. One unclear attempt keeps the result unclear.
+                    uncertain = uncertain or error.category != 'rate_limited'
+                    if number == attempts - 1:
                         raise error
                     await asyncio.sleep(self.jitter(0, min(8, 2**number)))
         except (TimeoutError, ValidationError, TMSError) as exc:
             error = exc if isinstance(exc, TMSError) else TMSError(
                 'deadline' if isinstance(exc, TimeoutError) else 'invalid_schema')
-            if writing and dispatched and error.category not in {
+            if writing and dispatched and (uncertain or error.category not in {
                 'authentication', 'authorization', 'not_found', 'validation', 'rate_limited',
-            }:
+            }):
                 raise UncertainWrite(error.category, error.status) from None
             raise error from None
 
@@ -202,4 +219,12 @@ class Gateway:
             'POST', '/v1/shipments/' + quote(awb, safe='') + '/' + action, ShipmentState,
             json=payload, headers={'Idempotency-Key': operation_key},
             before_dispatch=before_dispatch,
+        )
+
+    async def opt_out(self, awb: str, operation_key: str, *, before_dispatch=None) -> ShipmentState:
+        if not awb or awb in {'.', '..'} or not operation_key:
+            raise TMSError('validation')
+        return await self._request(
+            'POST', '/v1/shipments/' + quote(awb, safe='') + '/opt-out', ShipmentState,
+            json={}, headers={'Idempotency-Key': operation_key}, before_dispatch=before_dispatch,
         )

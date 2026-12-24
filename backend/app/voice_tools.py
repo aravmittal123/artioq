@@ -15,10 +15,10 @@ from sqlalchemy.orm import Session
 from app.brand_policy import shipment_policy
 from app.config import settings
 from app.db import get_db
-from app.evaluator import VERIFIED, record_reply, recover_turn
-from app.evaluator_actions import FIELDS
+from app.evaluator import VERIFIED, offer_text, record_reply, recover_turn, tell_courier
 from app.models import Proposal, TMSOperation, VoiceCall, VoiceCallEvent, VoiceControl
-from app.recovery import REPLIES, SLOT_NAMES, Turn, blocked, process_turn
+from app.recovery import Turn, blocked, process_turn
+from app.reconciliation_jobs import courier_linked
 from app.recovery_copy import OUTCOMES, opening, outcome
 from app.recovery_policy import TurnDecision, decide_turn
 from app.sarvam import CALL_REFERENCE
@@ -229,18 +229,6 @@ class ToolCall:
         self.call.outcome = result
 
 
-def offer_text(proposal, language):
-    if proposal.action == 'reattempt':
-        slot = proposal.payload['slot']
-        return REPLIES[language][0].format(date=proposal.payload['date'],
-                                           slot=SLOT_NAMES.get(language, {}).get(slot, slot))
-    if proposal.action == 'address':
-        desired = proposal.payload['desired']
-        return (outcome('address_prompt', language) + ', '.join(desired[key] for key in FIELDS if desired[key])
-                + outcome('address_confirm_instruction', language))
-    return outcome('confirm_prepaid' if proposal.action == 'payment-mode' else 'confirm_return', language)
-
-
 @router.post('/begin', response_model=ToolReply, dependencies=[Depends(authenticate)])
 def begin(data: Begin, db: Session = Depends(get_db)):
     """Record who answered. No delivery detail is returned until the recipient agrees to talk."""
@@ -286,7 +274,8 @@ async def customer_turn(data: CustomerTurn, db: Session = Depends(get_db)):
     offered = current if current and current.id == call.presented_proposal_id else None
 
     def decision(value):
-        return decide_turn(value, state='AWAITING_CONFIRMATION', current_revision=0, presented_revision=0)
+        return decide_turn(value, state='AWAITING_CONFIRMATION', current_revision=0, presented_revision=0,
+                           action=current.action if current else None)
 
     if decision(reported) == TurnDecision.STOP_CONTACT:
         message = reported
@@ -333,7 +322,7 @@ async def customer_turn(data: CustomerTurn, db: Session = Depends(get_db)):
 
 
 @router.post('/signal', response_model=ToolReply, dependencies=[Depends(authenticate)])
-def signal(data: Signal, db: Session = Depends(get_db)):
+async def signal(data: Signal, db: Session = Depends(get_db)):
     """Accept the agent's report that the customer wants contact to stop or wants a person."""
     tool = ToolCall(db, data, 'signal')
     if tool.replay:
@@ -341,7 +330,10 @@ def signal(data: Signal, db: Session = Depends(get_db)):
     if data.kind == 'opt_out':
         process_turn(db, tool.conversation, tool.event, Turn(text='stop'), channel='voice', commit=False)
         tool.call.outcome = 'opted_out'
-        return tool.answer(outcome('stop', tool.language), end=True)
+        answer = tool.answer(outcome('stop', tool.language), end=True)
+        if courier_linked(tool.call.tenant_id):
+            await tell_courier(settings().tms_api_key.get_secret_value(), tool.shipment)
+        return answer
     if not tool.closed():
         tool.hand_off('handed_off')
     return tool.answer(outcome('support', tool.language), end=True)

@@ -16,7 +16,7 @@ from app.config import settings
 from app.db import get_db
 from app.models import Conversation, Membership, NDREvent, Shipment, User
 from app.security import current_user, issue_token, passwords, require_membership
-from app.worker import run_batch
+from app.worker import run_batch, run_scheduled_sync
 from app.tms import TMSError
 from app.tms_health import integration_state
 from app.tms_writes import recover_confirmed_reattempt
@@ -75,6 +75,7 @@ def scheduled_jobs(authorization: str = Header(default='')):
     if not compare_digest(authorization.encode(), f'Bearer {token}'.encode()):
         raise HTTPException(401, 'Invalid scheduler credentials')
     result = run_batch()
+    result['sync'] = run_scheduled_sync()
     if result['failed']:
         raise HTTPException(503, detail=result)
     return result

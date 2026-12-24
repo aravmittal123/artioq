@@ -128,6 +128,7 @@ class World:
                               'address': lambda: {'address': body},
                               'payment-mode': lambda: {'payment_mode': 'PREPAID_PENDING',
                                                        'payment_link': 'https://pay.example/link-canary'},
+                              'opt-out': lambda: {'opted_out': True},
                               'rto': lambda: {'status': 'RTO_CONFIRMED'}}[parts[4]]())
             if response is not None:
                 return response

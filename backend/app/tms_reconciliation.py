@@ -2,11 +2,12 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import InvalidToken
 from sqlalchemy import select, text
 
 from app.config import settings
 from app.db import SessionLocal
+from app.eval_credentials import credential_cipher
 from app.evaluator_actions import finish, match, validated_payload
 from app.models import Conversation, NDREvent, Proposal, Shipment, TMSOperation
 from app.tms import Gateway, TMSError
@@ -60,7 +61,7 @@ def credential_for(target):
     config = settings()
     if target.sealed_key is not None:
         try:
-            clear = Fernet(config.eval_credential_key.get_secret_value().encode()).decrypt(
+            clear = credential_cipher().decrypt(
                 target.sealed_key.encode()).decode()
             binding, key = clear.split('\n', 1)
             if binding == target.conversation_id and key:

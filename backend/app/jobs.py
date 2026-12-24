@@ -14,7 +14,7 @@ def claim_due(db: Session, limit: int = 10, *, simulate_outreach: bool = False,
     else:
         eligible = eligible & (Job.kind != 'ndr_recovery')
     if not reconcile:
-        eligible = eligible & (Job.kind != 'tms_reconcile')
+        eligible = eligible & (Job.kind.not_in(('tms_reconcile', 'tms_opt_out')))
     if not voice_simulator:
         eligible = eligible & (Job.kind != 'voice_simulator')
     if not voice_live:

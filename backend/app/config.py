@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     tms_tenant_id: str = ''
     tms_sync_interval_seconds: int = Field(default=0, ge=0)
     enable_tms_reconciliation: bool = False
+    # Resend a failed courier write with the same Idempotency-Key. Off until the owner approves it.
+    tms_retry_writes: bool = False
     nvidia_api_key: SecretStr = SecretStr('')
     nvidia_model: str = ''
     enable_nvidia_clarification: bool = False

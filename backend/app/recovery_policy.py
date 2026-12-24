@@ -3,6 +3,8 @@ import re
 import unicodedata
 from enum import StrEnum
 
+from app.recovery_language import is_agreement, is_contact_stop
+
 
 class TurnDecision(StrEnum):
     STOP_CONTACT = 'STOP_CONTACT'
@@ -27,10 +29,15 @@ CONFIRM_PHRASES = frozenset({
 
 NONWRITE_PATTERNS = {
     'close_politely': re.compile(
-        r'\b(?:idiots?|go to hell|pagal ho|bekaar ho|dimaag mat khao)\b|बेकार हो|பயனற்றவர்கள்', re.I),
-    'no_promise': re.compile(r'\b(?:discount|refund|free delivery)\b|छूट|रिफंड|தள்ளுபடி|பணத்தைத் திருப்பி', re.I),
+        r'\b(?:idiots?|go to hell|pagal ho|bekaar ho|dimaag mat khao|stupid|shut up|bastards?|fuck\w*|bullshit|wtf|'
+        r'bakwas|saale|kamine|chor ho)\b|बेकार हो|बकवास|चोर हो|कमीने|பயனற்றவர்கள்|முட்டாள்', re.I),
+    'no_promise': re.compile(
+        r'\b(?:discounts?|refunds?|free (?:delivery|shipping)|cash ?back|compensation|compensate|coupon|'
+        r'\d+ ?(?:%|percent) off|(?:rs\.? ?|₹ ?|inr ?)\d+ off|price kam|paise (?:wapas|kam)|chhoot|offer do)\b'
+        r'|छूट|रिफंड|डिस्काउंट|मुआवज़ा|मुआवजा|पैसे (?:वापस|कम)|தள்ளுபடி|பணத்தைத் திருப்பி|பணம் திரும்ப|இழப்பீடு', re.I),
     'redirect': re.compile(
-        r'\b(?:cricket score|match (?:score|kaun jeeta)|recommend (?:a )?(?:good )?phone|phone batao)\b'
+        r'\b(?:cricket score|match (?:score|kaun jeeta)|recommend (?:a )?(?:good )?phone|phone batao|'
+        r'weather|mausam|tell me a joke|joke sunao|who won|who is the (?:prime minister|president))\b'
         r'|मैच कौन जीता|மேட்ச் யார் ஜெயித்தார்', re.I),
 }
 
@@ -45,13 +52,13 @@ def nonwrite_outcome(text: str) -> str | None:
 
 
 def decide_turn(text: str, *, state: str, current_revision: int,
-                presented_revision: int | None) -> TurnDecision:
+                presented_revision: int | None, action: str | None = None) -> TurnDecision:
     """Require an explicit reply tied to the proposal the customer saw."""
     normalized = unicodedata.normalize('NFKC', text).casefold().replace('’', "'")
     normalized = re.sub(r'\s+', ' ', normalized).strip(' .!?।')
-    if normalized in STOP_PHRASES:
+    if normalized in STOP_PHRASES or is_contact_stop(text):
         return TurnDecision.STOP_CONTACT
     if (state == 'AWAITING_CONFIRMATION' and presented_revision == current_revision
-            and normalized in CONFIRM_PHRASES):
+            and '?' not in text and (normalized in CONFIRM_PHRASES or is_agreement(text, action))):
         return TurnDecision.CONFIRMED
     return TurnDecision.CONTINUE

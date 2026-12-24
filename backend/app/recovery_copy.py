@@ -89,6 +89,18 @@ OUTCOMES = {
         'hinglish': 'Main yahan refund ya discount nahi de sakta. Dobara delivery ya parcel wapas bhejne mein help kar sakta hoon.',
         'ta': 'இங்கே பணத்தைத் திருப்பவோ தள்ளுபடி வழங்கவோ முடியாது. மறுபடியும் டெலிவரி செய்ய அல்லது அனுப்புநரிடம் திருப்ப உதவ முடியும்.',
     },
+    'declined': {
+        'en': 'No problem, nothing has been changed. Would you like a different day or time, a corrected address, or something else?',
+        'hi': 'कोई बात नहीं, कुछ भी बदला नहीं गया है। क्या आपको दूसरा दिन या समय चाहिए, पता ठीक करना है, या कुछ और?',
+        'hinglish': 'Koi baat nahi, kuch bhi change nahi hua. Doosra din ya time chahiye, address theek karna hai, ya kuch aur?',
+        'ta': 'பரவாயில்லை, எதுவும் மாற்றப்படவில்லை. வேறு நாள் அல்லது நேரம் வேண்டுமா, முகவரியைத் திருத்த வேண்டுமா, வேறு ஏதாவது வேண்டுமா?',
+    },
+    'outside_window': {
+        'en': 'We can deliver from today up to three days ahead, except Sunday. Which day and time suits you: morning, afternoon or evening?',
+        'hi': 'डिलीवरी आज से अगले तीन दिन तक हो सकती है, रविवार को नहीं। कौन-सा दिन और समय ठीक रहेगा: सुबह, दोपहर या शाम?',
+        'hinglish': 'Delivery aaj se agle teen din tak ho sakti hai, Sunday ko nahi. Kaunsa din aur time theek rahega: subah, dopahar ya shaam?',
+        'ta': 'இன்று முதல் அடுத்த மூன்று நாட்கள் வரை டெலிவரி செய்யலாம், ஞாயிற்றுக்கிழமை தவிர. எந்த நாள், எந்த நேரம் வசதி: காலை, மதியம் அல்லது மாலை?',
+    },
     'stop': {
         'en': 'You have opted out of messages for this delivery.',
         'hi': 'इस डिलीवरी के लिए अब आपको संदेश नहीं भेजे जाएँगे।',

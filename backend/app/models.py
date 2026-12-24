@@ -50,6 +50,7 @@ class Shipment(Base):
     awb: Mapped[str] = mapped_column(String(100))
     status: Mapped[str] = mapped_column(String(40), default='unknown')
     payment_mode: Mapped[str | None] = mapped_column(String(20))
+    preferred_language: Mapped[str | None] = mapped_column(String(20))
 
 
 class NDREvent(Base):

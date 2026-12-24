@@ -3,7 +3,8 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 
-from app.models import Conversation, Job, Message, NDREvent, TimelineEvent
+from app.brand_policy import shipment_policy
+from app.models import Conversation, Job, Message, NDREvent, Shipment, TimelineEvent
 from app.recovery import blocked
 from app.recovery_copy import REMINDERS, opening
 
@@ -22,11 +23,15 @@ def simulate_first_contact(db, claimed: Job):
             Conversation.ndr_event_id == event.id, Conversation.tenant_id == job.tenant_id,
         ))
         if conversation is None:
-            conversation = Conversation(tenant_id=job.tenant_id, ndr_event_id=event.id, state='CONTACTED')
+            policy = shipment_policy(db, job.tenant_id, event.shipment_id)
+            language = policy.language(db.scalar(select(Shipment.preferred_language).where(
+                Shipment.id == event.shipment_id)))
+            conversation = Conversation(tenant_id=job.tenant_id, ndr_event_id=event.id, state='CONTACTED',
+                                        language=language)
             db.add(conversation)
             db.flush()
             db.add(Message(tenant_id=job.tenant_id, conversation_id=conversation.id,
-                           actor='agent', channel='simulator', protected_text=opening(event.reason)))
+                           actor='agent', channel='simulator', protected_text=opening(event.reason, language, policy.tone)))
     job.status, job.lease_until = 'completed', None
     db.commit()
 

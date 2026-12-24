@@ -14,10 +14,12 @@ from sqlalchemy.orm import Session
 from app.db import SessionLocal, get_db
 from app.config import settings
 from app.brand_policy import shipment_policy
-from app.models import Conversation, Job, Message, NDREvent, OptOut, Outcome, Proposal, Shipment, TimelineEvent, User
+from app.models import Conversation, Job, Message, NDREvent, OptOut, Outcome, Proposal, Shipment, TimelineEvent, TMSOperation, User
 from app.recovery_copy import outcome
 from app.recovery_intent import Intent, interpret
+from app.recovery_language import is_neutral, is_rejection, resolve_day
 from app.recovery_policy import TurnDecision, decide_turn, nonwrite_outcome
+from app.reconciliation_jobs import courier_linked, queue_opt_out
 from app.security import bearer, current_user, require_membership
 from app.state import transition
 from app.tms import Attempt
@@ -139,7 +141,9 @@ def propose_reattempt(tenant_id: str, event_id: str, attempt: Attempt,
         Conversation.ndr_event_id == event_id, Conversation.tenant_id == tenant_id,
     ).with_for_update())
     if conversation is None:
-        conversation = Conversation(tenant_id=tenant_id, ndr_event_id=event_id, state='CONTACTED', language=policy.default_language)
+        conversation = Conversation(tenant_id=tenant_id, ndr_event_id=event_id, state='CONTACTED',
+                                    language=policy.language(db.scalar(select(Shipment.preferred_language).where(
+                                        Shipment.id == event.shipment_id))))
         db.add(conversation)
         db.flush()
     if conversation.state not in {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}:
@@ -200,27 +204,58 @@ def customer_proposal(conversation_id: str, credentials=Depends(bearer),
                 }.get(row.protected_text, 'Reply received')} for row in reversed(rows)]
     proposal = db.scalar(select(Proposal).where(
         Proposal.conversation_id == conversation.id, Proposal.tenant_id == conversation.tenant_id,
-        Proposal.revision == conversation.revision, Proposal.action == 'reattempt',
+        Proposal.revision == conversation.revision, Proposal.confirmation_status.in_(('pending', 'confirmed')),
     ))
     if proposal is None:
-        return {'proposal_id': None, 'date': None, 'slot': None,
+        return {'proposal_id': None, 'action': None, 'offer': None, 'date': None, 'slot': None,
                 'state': conversation.state, 'confirmation_status': 'none', 'history': history, 'operation': None}
-    status = db.scalar(text("""SELECT status FROM tms_reattempts
-        WHERE tenant_id=:tenant AND operation_id=CAST(:id AS uuid)"""),
-        {'tenant': conversation.tenant_id, 'id': proposal.id})
-    return {'proposal_id': proposal.id, 'date': proposal.payload['date'], 'slot': proposal.payload['slot'],
+    from app.evaluator import offer_text
+
+    if proposal.action == 'reattempt':
+        status = db.scalar(text("""SELECT status FROM tms_reattempts
+            WHERE tenant_id=:tenant AND operation_id=CAST(:id AS uuid)"""),
+            {'tenant': conversation.tenant_id, 'id': proposal.id})
+    else:
+        status = db.scalar(select(TMSOperation.status).where(
+            TMSOperation.tenant_id == conversation.tenant_id, TMSOperation.proposal_id == proposal.id))
+    return {'proposal_id': proposal.id, 'action': proposal.action,
+            'offer': offer_text(proposal, conversation.language) if proposal.confirmation_status == 'pending' else None,
+            'date': proposal.payload.get('date'), 'slot': proposal.payload.get('slot'),
             'state': conversation.state, 'confirmation_status': proposal.confirmation_status,
             'history': history, 'operation': status}
 
 
 @router.post('/api/v1/customer/recovery/{conversation_id}/messages')
-def customer_turn(conversation_id: str, data: Turn,
-                  credentials=Depends(bearer),
-                  db: Session = Depends(get_db)):
-    return authenticated_turn(db, conversation_id, credentials.credentials, data)
+async def customer_turn(conversation_id: str, data: Turn,
+                        credentials=Depends(bearer),
+                        db: Session = Depends(get_db)):
+    # Never await while the conversation lock is held: another request waiting for it would stop the event loop.
+    conversation, event = customer_episode(db, conversation_id, credentials.credentials)
+    if not courier_linked(conversation.tenant_id):
+        return process_turn(db, conversation, event, data)
+    from app.evaluator import record_reply, recover_turn
+
+    def pending():
+        return db.scalar(select(Proposal).where(
+            Proposal.conversation_id == conversation.id, Proposal.tenant_id == conversation.tenant_id,
+            Proposal.revision == conversation.revision, Proposal.confirmation_status == 'pending'))
+
+    shipment = db.scalar(select(Shipment).where(
+        Shipment.id == event.shipment_id, Shipment.tenant_id == conversation.tenant_id))
+    current = pending()
+    result = await recover_turn(db, conversation, event, shipment, settings().tms_api_key.get_secret_value(), data.text,
+                                channel='chat', confirmable=bool(current and current.id == str(data.proposal_id)))
+    if not result.recorded:
+        record_reply(db, conversation, result.reply, 'chat')
+    db.commit()
+    offer = pending()
+    return {'decision': result.decision, 'interpretation': {'language': conversation.language}, 'reply': result.reply,
+            'verified': result.verified,
+            'proposal': {'proposal_id': offer.id, 'action': offer.action,
+                         **(offer.payload if offer.action == 'reattempt' else {})} if offer else None}
 
 
-def authenticated_turn(db, conversation_id, token, data, *, channel='chat'):
+def customer_episode(db, conversation_id, token):
     digest = sha256(token.encode()).hexdigest()
     conversation = db.scalar(select(Conversation).where(
         Conversation.id == conversation_id, Conversation.customer_token_hash == digest,
@@ -233,6 +268,11 @@ def authenticated_turn(db, conversation_id, token, data, *, channel='chat'):
     ))
     if event is None:
         raise HTTPException(404, 'Conversation not found')
+    return conversation, event
+
+
+def authenticated_turn(db, conversation_id, token, data, *, channel='chat'):
+    conversation, event = customer_episode(db, conversation_id, token)
     return process_turn(db, conversation, event, data, channel=channel)
 
 
@@ -255,8 +295,12 @@ def process_voice_turn(conversation_id: str, token: str, proposal_id: UUID | Non
     return result['reply'] or REPLIES[language][1]
 
 
+def preferred_language(policy, conversation, text, interpretation):
+    return policy.language(conversation.language if is_neutral(text) else interpretation.language)
+
+
 def process_turn(db: Session, conversation: Conversation, event: NDREvent, data: Turn,
-                 *, channel: str = 'chat', commit: bool = True):
+                 *, channel: str = 'chat', commit: bool = True, notify_courier: bool = True):
     """Apply the shared customer rules with the conversation row locked by the caller."""
     if blocked(db, conversation.tenant_id, event.shipment_id):
         return {'decision': 'STOP_CONTACT', 'interpretation': {'language': conversation.language}}
@@ -266,7 +310,8 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
         Proposal.tenant_id == conversation.tenant_id, Proposal.confirmation_status == 'pending',
     )) if data.proposal_id else None
     decision = decide_turn(data.text, state=conversation.state, current_revision=conversation.revision,
-                           presented_revision=proposal.revision if proposal else None)
+                           presented_revision=proposal.revision if proposal else None,
+                           action=proposal.action if proposal else None)
     db.add(TimelineEvent(tenant_id=conversation.tenant_id, shipment_id=event.shipment_id,
                          event_type='customer_turn',
                          metadata_json={'conversation_id': conversation.id, 'status': decision.value}))
@@ -277,9 +322,13 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
                 'reply': outcome('human_owned', conversation.language), 'proposal': None}
     policy = shipment_policy(db, conversation.tenant_id, event.shipment_id)
     local_policy = nonwrite_outcome(data.text) if decision == TurnDecision.CONTINUE else None
+    if decision == TurnDecision.CONTINUE and is_rejection(data.text) and db.scalar(select(Proposal.id).where(
+            Proposal.tenant_id == conversation.tenant_id, Proposal.conversation_id == conversation.id,
+            Proposal.revision == conversation.revision, Proposal.confirmation_status == 'pending')):
+        local_policy = 'declined'
     if local_policy:
         interpretation = interpret(data.text)
-        conversation.language = policy.language(interpretation.language)
+        conversation.language = preferred_language(policy, conversation, data.text, interpretation)
         if conversation.state in {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}:
             current = db.scalar(select(Proposal).where(
                 Proposal.tenant_id == conversation.tenant_id, Proposal.conversation_id == conversation.id,
@@ -295,8 +344,9 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
                 conversation.state = transition(conversation.state, 'COLLECTING')
         db.execute(text('DELETE FROM recovery_slots WHERE conversation_id=:id'), {'id': conversation.id})
         reply = outcome(local_policy, conversation.language)
-        db.add(Outcome(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
-                       resolution=local_policy, verification='local_policy'))
+        if local_policy != 'declined':
+            db.add(Outcome(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
+                           resolution=local_policy, verification='local_policy'))
         db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                        actor='customer', channel=channel, protected_text=local_policy))
         if channel != 'evaluator':
@@ -310,6 +360,8 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
         db.execute(insert(OptOut).values(
             tenant_id=conversation.tenant_id, customer_ref=event.shipment_id, scope='shipment',
         ).on_conflict_do_nothing(index_elements=['tenant_id', 'customer_ref', 'scope']))
+        if notify_courier:
+            queue_opt_out(db, conversation, event.shipment_id)
         conversation.state = 'OPTED_OUT'
         db.add(TimelineEvent(tenant_id=conversation.tenant_id, shipment_id=event.shipment_id,
                              event_type='opt_out', metadata_json={'conversation_id': conversation.id}))
@@ -319,7 +371,7 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
         WHERE conversation_id=:id"""), {'id': conversation.id}).one_or_none()
     interpretation = interpret(data.text, collecting_slot=(
         conversation.state == 'COLLECTING' and draft is not None))
-    conversation.language = policy.language(interpretation.language)
+    conversation.language = preferred_language(policy, conversation, data.text, interpretation)
     next_proposal = None
     reply = None
     if (decision == TurnDecision.CONTINUE and interpretation.primary == Intent.REATTEMPT
@@ -330,6 +382,7 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
             Proposal.revision == conversation.revision,
         ))
         today = datetime.now(INDIA_TIME).date()
+        corrected = active.payload if active and active.action == 'reattempt' else None
         if (conversation.state in {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}
                 and active and active.confirmation_status == 'pending'
                 and not interpretation.secondary):
@@ -342,11 +395,16 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
             active = None
             reply = None
         if reply and conversation.state in {'CONTACTED', 'COLLECTING'} and not interpretation.needs_clarification:
-            requested = (today + timedelta(days=interpretation.day_offset)
-                         if interpretation.day_offset is not None else draft.delivery_date if draft else None)
+            named = resolve_day(today, weekday=interpretation.weekday, day_month=interpretation.day_month)
+            requested = (today + timedelta(days=interpretation.day_offset) if interpretation.day_offset is not None
+                         else named or (draft.delivery_date if draft else None))
             slot = interpretation.slot or (draft.slot if draft else None)
+            if corrected and (requested or slot) and not draft:
+                # "Yes, but in the evening" keeps the offered day and asks for confirmation again.
+                requested = requested or datetime.strptime(corrected['date'], '%Y-%m-%d').date()
+                slot = slot or corrected['slot']
             if requested and (requested.weekday() == 6 or not today <= requested <= today + timedelta(days=3)):
-                requested = None
+                requested, reply = None, outcome('outside_window', conversation.language)
             if requested and slot:
                 attempt = Attempt(date=requested, slot=slot)
                 db.execute(text('DELETE FROM recovery_slots WHERE conversation_id=:id'), {'id': conversation.id})

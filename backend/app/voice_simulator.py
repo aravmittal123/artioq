@@ -235,7 +235,7 @@ def apply_event(tenant_id: str, call_id: UUID, data: Event,
             transcript = normalize_transcript(data.transcript)
             result = process_turn(db, conversation, ndr, Turn(
                 text=transcript, proposal_id=call.presented_proposal_id,
-            ), channel='voice', commit=False)
+            ), channel='voice', commit=False, notify_courier=False)
             if result['decision'] == TurnDecision.STOP_CONTACT:
                 reply = outcome('stop', conversation.language)
                 next_status = 'cancelled'

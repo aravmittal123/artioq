@@ -11,15 +11,18 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.courier_opt_out import notify_courier
 from app.db import get_db
-from app.evaluator_actions import PIN_CORRECTION, address_edits, execute, normalize_message, prepare, requested_action
+from app.eval_credentials import credential_cipher
+from app.evaluator_actions import FIELDS, address_edits, execute, normalize_message, prepare, requested_action
 from app.brand_policy import shipment_policy
 from app.models import Brand, Conversation, Message, NDREvent, Proposal, Shipment, Tenant
 from app.nvidia import NvidiaProvider, suggest_clarification
 from app.console_health import observe
-from app.recovery import INDIA_TIME, Turn, blocked, process_turn
+from app.recovery import INDIA_TIME, REPLIES, SLOT_NAMES, Turn, blocked, process_turn
+from app.recovery_address import corrected_pin
 from app.recovery_intent import Intent, Interpretation
-from app.recovery_copy import OUTCOMES, outcome
+from app.recovery_copy import OUTCOMES, opening as local_opening, outcome
 from app.recovery_policy import TurnDecision, decide_turn
 from app.state import transition
 from app.tms import Attempt, Gateway, TMSError
@@ -70,7 +73,7 @@ def credential_store() -> Fernet:
     if not config.enable_eval_api:
         raise HTTPException(404, 'Evaluator disabled')
     try:
-        return Fernet(config.eval_credential_key.get_secret_value().encode())
+        return credential_cipher()
     except ValueError:
         raise HTTPException(503, 'Evaluator credential storage unavailable') from None
 
@@ -111,7 +114,7 @@ async def create_evaluation(data: CreateEvaluation, store: Fernet = Depends(cred
     db.add(brand)
     db.flush()
     local_shipment = Shipment(tenant_id=tenant.id, brand_id=brand.id, awb=data.awb, status=shipment.status,
-                              payment_mode=event.payment_mode)
+                              payment_mode=event.payment_mode, preferred_language=event.preferred_language)
     db.add(local_shipment)
     db.flush()
     ndr = NDREvent(tenant_id=tenant.id, shipment_id=local_shipment.id,
@@ -119,10 +122,12 @@ async def create_evaluation(data: CreateEvaluation, store: Fernet = Depends(cred
                    attempt=event.attempt_no, occurred_at=event.attempted_at)
     db.add(ndr)
     db.flush()
-    conversation = Conversation(tenant_id=tenant.id, ndr_event_id=ndr.id, state='CONTACTED')
+    conversation = Conversation(tenant_id=tenant.id, ndr_event_id=ndr.id, state='CONTACTED',
+                                language=event.preferred_language or 'en')
     db.add(conversation)
     db.flush()
-    opening = OPENINGS.get(event.reason_code, OPENINGS['CUSTOMER_NOT_REACHABLE'])
+    opening = (OPENINGS.get(event.reason_code, OPENINGS['CUSTOMER_NOT_REACHABLE']) if conversation.language == 'en'
+               else local_opening(event.reason_code, conversation.language))
     sealed = store.encrypt(f'{conversation.id}\n{key}'.encode()).decode()
     db.execute(text("""INSERT INTO eval_sessions(conversation_id, credential_scope, external_event_id, sealed_key, opening)
         VALUES (:id,:scope,:event,:sealed,:opening)"""),
@@ -168,6 +173,23 @@ class Recovered:
     recorded: bool = False
 
 
+async def tell_courier(key, shipment):
+    """Pass an opt-out to the courier account that owns the shipment."""
+    if key:
+        await notify_courier(gateway_for(key), shipment.tenant_id, shipment.id, shipment.awb)
+
+
+def offer_text(proposal, language):
+    if proposal.action == 'reattempt':
+        slot = proposal.payload['slot']
+        return REPLIES[language][0].format(date=proposal.payload['date'], slot=SLOT_NAMES.get(language, {}).get(slot, slot))
+    if proposal.action == 'address':
+        desired = proposal.payload['desired']
+        return (outcome('address_prompt', language) + ', '.join(desired[key] for key in FIELDS if desired[key])
+                + outcome('address_confirm_instruction', language))
+    return outcome('confirm_prepaid' if proposal.action == 'payment-mode' else 'confirm_return', language)
+
+
 def record_reply(db, conversation, reply, channel):
     db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                    actor='agent', channel=channel,
@@ -185,7 +207,7 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
         Proposal.revision == conversation.revision))
     confirmation_requested = confirmable and proposal is not None and decide_turn(
         message, state='AWAITING_CONFIRMATION', current_revision=conversation.revision,
-        presented_revision=proposal.revision,
+        presented_revision=proposal.revision, action=proposal.action,
     ) == TurnDecision.CONFIRMED
     result = process_turn(db, conversation, event, Turn(
         text=message, proposal_id=proposal.id if proposal and confirmable else None), channel=channel)
@@ -194,10 +216,12 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
                               and proposal.confirmation_status == 'collecting')
     prior_address = (proposal.payload.get('desired') if proposal and proposal.action == 'address'
                      and proposal.confirmation_status in {'pending', 'collecting'} else None)
-    pin_correction = bool(prior_address and PIN_CORRECTION.fullmatch(normalize_message(message)))
+    pin_correction = bool(prior_address and corrected_pin(normalize_message(message)))
     verified = False
     if decision == TurnDecision.STOP_CONTACT:
         reply = outcome('stop', conversation.language)
+        db.commit()  # A repeated STOP still holds the conversation lock here.
+        await tell_courier(key, shipment)
     elif confirmation_requested and proposal.confirmation_status == 'confirmed':
         if proposal.action == 'reattempt':
             attempt = Attempt.model_validate(proposal.payload)
@@ -253,11 +277,15 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
                     db.add(Proposal(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                                     revision=conversation.revision, action='address',
                                     confirmation_status='collecting', payload={'desired': (
-                                        prior_address or address_edits(normalize_message(message),
-                                                                       contextual=collecting_address)
+                                        (prior_address or {}) | address_edits(normalize_message(message),
+                                                                              contextual=collecting_address)
                                     )}))
     elif result['interpretation']['primary'] in {Intent.ADDRESS, Intent.PREPAID, Intent.REFUSAL}:
         reply = outcome('clarify', conversation.language)
+    elif (proposal and proposal.confirmation_status == 'pending' and conversation.state == 'AWAITING_CONFIRMATION'
+            and proposal.revision == conversation.revision):
+        # An unclear answer neither confirms nor cancels the offer, so ask about the same offer again.
+        reply = offer_text(proposal, conversation.language)
     else:
         reply = outcome('ask_slot', conversation.language)
     config = settings()

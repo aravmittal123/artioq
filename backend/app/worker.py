@@ -4,9 +4,11 @@ import logging
 import signal
 from threading import Event
 import time
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from app.config import settings
 from app.console_health import observe
+from app.courier_opt_out import record_exhausted_opt_out, run_opt_out_job
 from app.db import SessionLocal
 from app.jobs import claim_due, finish
 from app.recovery_outreach import simulate_first_contact, simulate_reminder
@@ -46,13 +48,15 @@ def run_batch():
                 handler = dispatch_call if job.kind == 'voice_dispatch' else reconcile_call
                 asyncio.run(handler(db, job))
                 completed += 1
-            elif job.kind == 'tms_reconcile':
+            elif job.kind in {'tms_reconcile', 'tms_opt_out'}:
+                handler, exhausted = ((reconcile_operation, record_exhausted_reconciliation)
+                                      if job.kind == 'tms_reconcile' else (run_opt_out_job, record_exhausted_opt_out))
                 try:
-                    success = asyncio.run(reconcile_operation(job.tenant_id, job.payload))
+                    success = asyncio.run(handler(job.tenant_id, job.payload))
                 except TMSError as error:
-                    logging.warning('TMS reconciliation deferred: %s', error.category)
+                    logging.warning('Courier job deferred: %s', error.category)
                     success = False
-                finish(db, job, success, on_exhaustion=record_exhausted_reconciliation)
+                finish(db, job, success, on_exhaustion=exhausted)
                 completed += int(success)
                 failed += int(not success)
             else:
@@ -81,19 +85,39 @@ def run():
         stopping.wait(2)
 
 
-def run_tms_batch():
+def sync_due(tenant_id, interval):
+    with SessionLocal() as db:
+        return db.scalar(text("""SELECT NOT EXISTS (SELECT 1 FROM tms_checkpoints WHERE tenant_id=:tenant
+            AND next_page=1 AND last_success > clock_timestamp() - make_interval(secs => :interval))"""),
+            {'tenant': tenant_id, 'interval': interval})
+
+
+def run_scheduled_sync():
+    """Ingest a few pages per scheduler visit, because the free web service has no resident worker."""
+    config = settings()
+    if not config.tms_sync_interval_seconds or not config.tms_tenant_id:
+        return 'disabled'
+    if not sync_due(config.tms_tenant_id, config.tms_sync_interval_seconds):
+        return 'current'
+    return run_tms_batch(max_pages=5, seconds=20)
+
+
+def run_tms_batch(max_pages=10, seconds=None):
     logger = logging.getLogger(__name__)
     fields = {'event': 'tms_sync_batch'}
     started = time.monotonic()
     try:
-        fields.update(asyncio.run(sync_configured_tenant()), status='success')
+        fields.update(asyncio.run(asyncio.wait_for(sync_configured_tenant(max_pages), seconds)), status='success')
     except TMSError as error:
         fields.update(status='failed', category=error.category)
+    except TimeoutError:
+        fields.update(status='failed', category='deadline')
     except SQLAlchemyError:
         fields.update(status='failed', category='database')
     fields['duration_ms'] = round((time.monotonic() - started) * 1000)
     logger.log(logging.INFO if fields['status'] == 'success' else logging.WARNING,
                '%s', json.dumps(fields))
+    return fields['status']
 
 
 if __name__ == '__main__':

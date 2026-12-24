@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.config import settings
 from app.db import SessionLocal
 from app.pin_verification import verify_pin
+from app.recovery_address import corrected_pin, sentence_edits
 from app.recovery_intent import is_explicit_refusal
 from app.models import TMSOperation
 from app.tms import TMSError, UncertainWrite
@@ -83,14 +84,6 @@ PIN_END = re.compile(r'[,;]\s*(?:(?:pin(?:\s*code)?|पिन\s*कोड|பி
                      r'(?P<pin>[0-9]{5,6})\s*[.!।]?$', re.I)
 LANDMARK = re.compile(r'[,;]\s*(?:landmark\s*:?\s*|near\s+)(?P<first>[^,;]+)$|'
                       r'[,;]\s*(?P<last>[^,;]+?)\s+(?:ke paas|के पास|அருகில்)$', re.I)
-PIN_CORRECTION = re.compile(
-    r'^(?:(?:sorry|correction|माफ़ कीजिए|माफ कीजिए|மன்னிக்கவும்)\s*[,.:।]?\s*)?'
-    r'(?:it is\s+)?'
-    r'(?:(?:the )?(?:correct )?(?:pincode|pin code|pin|पिनकोड|பின்கோடு)\s*(?:is|:)?\s*)?'
-    r'([1-9][0-9]{5})(?:\s+(?:है|hai|தான்))?[.!।]?$', re.I,
-)
-
-
 def normalize_message(message):
     value = unicodedata.normalize('NFKC', message).strip()
     return ''.join(str(unicodedata.decimal(char)) if char.isdecimal() else char for char in value)
@@ -115,13 +108,16 @@ def address_edits(message, *, contextual=False):
     body = notice['body'].strip() if notice else message if contextual else ''
     pin = PIN_END.search(body)
     if not pin:
-        return {}
+        return sentence_edits(message)
     line = body[:pin.start()].strip()
     landmark = LANDMARK.search(line)
     result = {'line1': line[:landmark.start()].strip() if landmark else line, 'pincode': pin['pin']}
     if landmark:
         result['landmark'] = (landmark['first'] or landmark['last']).strip()
-    return result if result['line1'] and any(char.isdecimal() for char in result['line1']) else {}
+    if not notice or not result['line1'] or not any(char.isdecimal() for char in result['line1']):
+        # A five-digit PIN is kept as written so the reply can ask for the missing digit.
+        return sentence_edits(message) or (result if any(char.isdecimal() for char in result['line1']) else {})
+    return result
 
 
 def requested_action(message, interpretation, *, collecting_address=False):
@@ -136,6 +132,9 @@ def requested_action(message, interpretation, *, collecting_address=False):
             and not interpretation['secondary'] and not interpretation['negated']
             and address_edits(message, contextual=True)):
         return 'address'
+    if (interpretation['primary'] == 'unknown' and not interpretation['negated']
+            and {'line1', 'pincode'} <= sentence_edits(message).keys()):
+        return 'address'  # A street and PIN together are an address even without the word.
     if interpretation['needs_clarification'] or interpretation['negated']:
         return None
     if interpretation['primary'] == 'address_update':
@@ -164,9 +163,9 @@ async def prepare(gateway, awb, action, message, *, collecting_address=False, pr
             return None, outcome('cod_only', language)
         return {'mode': 'prepaid'}, outcome('confirm_prepaid', language)
     normalized = normalize_message(message)
-    correction = PIN_CORRECTION.fullmatch(normalized) if prior_address else None
-    edits = (prior_address | {'pincode': correction[1]}) if correction else address_edits(
-        normalized, contextual=collecting_address)
+    correction = corrected_pin(normalized) if prior_address else None
+    edits = ((prior_address or {}) | {'pincode': correction}) if correction else (
+        (prior_address or {}) | edits if (edits := address_edits(normalized, contextual=collecting_address)) else {})
     if not edits:
         return None, outcome('address_fields', language)
     current = {field: (state.address or {}).get(field) or '' for field in FIELDS}

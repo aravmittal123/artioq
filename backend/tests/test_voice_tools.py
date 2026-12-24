@@ -188,7 +188,9 @@ def test_stop_ends_business_actions_in_every_language(monkeypatch, client, words
     assert done['end_call'] and state(world).state == 'OPTED_OUT'
     with SessionLocal() as db:
         assert db.scalar(select(OptOut.id).where(OptOut.customer_ref == world.episode.shipment))
-    assert phone.say('yes')['end_call'] and not world.writes
+    assert phone.say('yes')['end_call']
+    # The courier hears about the opt-out exactly once and receives no delivery change.
+    assert [write[:3] for write in world.writes] == [('opt-out', world.episode.awb, {})]
     assert world.call(phone.call_id).outcome == 'opted_out'
 
 

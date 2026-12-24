@@ -14,7 +14,7 @@ from app.tms import Gateway, TMSError
 from app.tms_health import RequestMetrics, record_health
 
 
-async def sync_configured_tenant() -> dict:
+async def sync_configured_tenant(max_pages: int = 10) -> dict:
     config = settings()
     if not config.tms_tenant_id:
         raise TMSError('missing_local_tenant')
@@ -24,7 +24,7 @@ async def sync_configured_tenant() -> dict:
     success = False
     try:
         async with Gateway(key, PostgresBudget(key, config.app_secret_key), observe=metrics.observe) as gateway:
-            result = await sync(gateway, config.tms_tenant_id)
+            result = await sync(gateway, config.tms_tenant_id, max_pages)
         success = True
         return result
     finally:
@@ -92,6 +92,7 @@ def persist_page(tenant_id, page, expected_page):
                 db.flush()
             shipment = db.scalar(insert(Shipment).values(
                 tenant_id=tenant_id, awb=event.awb, brand_id=brand.id, payment_mode=event.payment_mode,
+                preferred_language=event.preferred_language,
             ).on_conflict_do_nothing(index_elements=['tenant_id', 'awb']).returning(Shipment.id))
             if shipment is None:
                 shipment = db.scalar(select(Shipment.id).where(
