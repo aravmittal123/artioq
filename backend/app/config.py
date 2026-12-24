@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     recovery_reminder_minutes: int = Field(default=20, ge=1, le=1440)
     cron_job_token: str = ''
     postal_directory_csv: str = ''
+    postal_directory_max_age_days: int = Field(default=90, ge=1)
     tms_api_key: SecretStr = SecretStr('')
     tms_tenant_id: str = ''
     tms_sync_interval_seconds: int = Field(default=0, ge=0)

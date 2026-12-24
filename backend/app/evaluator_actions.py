@@ -11,7 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.config import settings
 from app.db import SessionLocal
-from app.postal_directory import postal_exists
+from app.pin_verification import verify_pin
 from app.recovery_intent import is_explicit_refusal
 from app.models import TMSOperation
 from app.tms import TMSError, UncertainWrite
@@ -145,12 +145,12 @@ def requested_action(message, interpretation, *, collecting_address=False):
     return None
 
 
-def postal_issue(pincode: str) -> str | None:
-    try:
-        exists = postal_exists(pincode, settings().postal_directory_csv)
-    except (OSError, ValueError):
-        return 'postal_unavailable'
-    return 'pincode_unknown' if exists is False else None
+async def address_pin_issue(pincode, gateway):
+    config = settings()
+    directory = config.postal_directory_csv
+    result = await verify_pin(pincode, gateway, directory=directory,
+                              max_age_days=config.postal_directory_max_age_days)
+    return result.address_issue(postal_required=bool(directory))
 
 
 async def prepare(gateway, awb, action, message, *, collecting_address=False, prior_address=None, language='en'):
@@ -172,13 +172,10 @@ async def prepare(gateway, awb, action, message, *, collecting_address=False, pr
     current = {field: (state.address or {}).get(field) or '' for field in FIELDS}
     desired = current | edits
     if (any(not desired[field] for field in ('line1', 'city', 'pincode'))
-            or any(len(value) > 200 for value in desired.values())
-            or not re.fullmatch(r'[1-9][0-9]{5}', desired['pincode'])):
+            or any(len(value) > 200 for value in desired.values())):
         return None, outcome('address_missing', language)
-    if issue := postal_issue(desired['pincode']):
+    if issue := await address_pin_issue(desired['pincode'], gateway):
         return None, outcome(issue, language)
-    if not await gateway.serviceable(desired['pincode']):
-        return None, outcome('pincode_unserviceable', language)
     return {'before': current, 'desired': desired}, (
         outcome('address_prompt', language) + ', '.join(desired[field] for field in FIELDS if desired[field])
         + outcome('address_confirm_instruction', language)
@@ -246,17 +243,9 @@ async def execute(gateway, shipment, proposal, *, language='en'):
                 return outcome('shipment_changed', language), False
             body = payload['desired'] if action == 'address' else payload
             if action == 'address':
-                if issue := postal_issue(body['pincode']):
+                if issue := await address_pin_issue(body['pincode'], gateway):
                     finish(proposal.id, shipment, 'rejected')
                     return outcome(issue, language), False
-                try:
-                    eligible = await gateway.serviceable(body['pincode'])
-                except TMSError:
-                    finish(proposal.id, shipment, 'rejected')
-                    return outcome('courier_unavailable', language), False
-                if not eligible:
-                    finish(proposal.id, shipment, 'rejected')
-                    return outcome('pincode_unserviceable', language), False
             try:
                 receipt = await gateway.update_shipment(
                     shipment.awb, action, body, proposal.id,

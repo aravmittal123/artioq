@@ -27,3 +27,5 @@ See the [evaluation report](PHASE_6_EVALUATION_REPORT.md) for the commands, arti
 | Cost | Fallback model cost per verified fixture recovery is zero. Sourced commercial estimate is USD 0.00003065 per successful sampled advisory. Live billed cost and measured assisted-recovery cost remain unverified. |
 | Native Hindi, native Tamil and language evaluation | AI-assisted review and regression complete. Independent human ratings and sign-off are pending. |
 | Postal validation | Runtime CSV integration verified using fixture data. The official national CSV endpoint returned HTTP 403, so the directory is not configured. |
+
+The dedicated PIN follow-up reverified live carrier results and separate tri-state status, offline fixture lookup, and stale/unavailable behavior. The official national directory remains externally blocked. See [PIN verification evidence](PINCODE_SERVICEABILITY.md).

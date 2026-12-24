@@ -3,6 +3,7 @@ import csv
 from functools import lru_cache
 from pathlib import Path
 import re
+import time
 
 PIN_PATTERN = re.compile(r'[1-9][0-9]{5}')
 
@@ -26,11 +27,13 @@ def directory_codes(path: Path, modified_ns: int, size: int) -> frozenset[str]:
         return frozenset(codes)
 
 
-def postal_exists(pincode: str, configured_path: str) -> bool | None:
+def postal_exists(pincode: str, configured_path: str, *, max_age_days: int = 90) -> bool | None:
     if not PIN_PATTERN.fullmatch(pincode):
         return False
     if not configured_path:
         return None
     path = Path(configured_path)
     stat = path.stat()
+    if time.time() - stat.st_mtime > max_age_days * 86400:
+        raise ValueError('Postal snapshot exceeds configured file age')
     return pincode in directory_codes(path, stat.st_mtime_ns, stat.st_size)
