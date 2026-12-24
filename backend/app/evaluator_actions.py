@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.config import settings
 from app.db import SessionLocal
 from app.postal_directory import postal_exists
+from app.recovery_intent import is_explicit_refusal
 from app.models import TMSOperation
 from app.tms import TMSError, UncertainWrite
 from app.write_authorization import append_operation_event, dispatch_guard, lock_confirmed_proposal
@@ -65,12 +66,6 @@ FIELD_LABELS = {
 LABEL_TO_FIELD = {label: field for field, labels in FIELD_LABELS.items() for label in labels}
 ADDRESS_FIELDS = re.compile(r'(?:^|[;\n])\s*(' + '|'.join(map(re.escape, LABEL_TO_FIELD))
                             + r')\s*:\s*([^;\n]+)', re.I)
-REFUSAL = re.compile(r'(?:i (?:permanently refuse|refuse) (?:this|the) (?:parcel|delivery)|'
-                     r'return (?:this|the) parcel to origin|mujhe (?:ye|yeh) parcel nahi chahiye|'
-                     r'मुझे (?:यह|ये) (?:पार्सल|ऑर्डर) नहीं चाहिए|'
-                     r'(?:इस|यह) (?:पार्सल|ऑर्डर) वापस भेज (?:दो|दीजिए)|'
-                     r'இந்த (?:பார்சல்|ஆர்டர்) (?:எனக்கு )?வேண்டாம்|'
-                     r'இந்த பார்சலை திருப்பி அனுப்புங்கள்)[.!। ]*', re.I)
 FREE_ADDRESS = re.compile(
     r'^\s*(?:(?:change|update|correct)\s+(?:(?:my|the)\s+)?address\s+to|'
     r'(?:mera |naya )?(?:address|pata)(?: change karo| badal do)?|'
@@ -88,17 +83,6 @@ PIN_END = re.compile(r'[,;]\s*(?:(?:pin(?:\s*code)?|पिन\s*कोड|பி
                      r'(?P<pin>[0-9]{5,6})\s*[.!।]?$', re.I)
 LANDMARK = re.compile(r'[,;]\s*(?:landmark\s*:?\s*|near\s+)(?P<first>[^,;]+)$|'
                       r'[,;]\s*(?P<last>[^,;]+?)\s+(?:ke paas|के पास|அருகில்)$', re.I)
-RETURN_REQUEST = re.compile(
-    r'(?:(?:i (?:never ordered this|do not want (?:this|the) (?:order|parcel)))[.!]\s*(?:cancel it|send it back)|'
-    r'maine (?:yeh? )?order (?:hi )?nahi kiya[.!]\s*cancel karo|'
-    r'अब नहीं चाहिए\s*[,।]\s*वापस ले जाइए|'
-    r'मैंने यह ऑर्डर नहीं किया[।.]\s*रद्द कीजिए|'
-    r'நான் இதை ஆர்டர் செய்யவில்லை[.!]\s*ரத்து செய்யுங்கள்|'
-    r'(?:please\s+)?send (?:the|this) parcel back|'
-    r'i (?:don[’\x27]t|do not) want (?:it|this parcel) anymore,\s*(?:please )?(?:return it|send it back)|'
-    r'nahi chahiye ab,\s*wapas le jao|'
-    r'இனி வேண்டாம்,\s*திருப்பி அனுப்புங்கள்)[.!। ]*', re.I,
-)
 PIN_CORRECTION = re.compile(
     r'^(?:(?:sorry|correction|माफ़ कीजिए|माफ कीजिए|மன்னிக்கவும்)\s*[,.:।]?\s*)?'
     r'(?:it is\s+)?'
@@ -142,7 +126,7 @@ def address_edits(message, *, contextual=False):
 
 def requested_action(message, interpretation, *, collecting_address=False):
     message = normalize_message(message)
-    if REFUSAL.fullmatch(message) or RETURN_REQUEST.fullmatch(message):
+    if is_explicit_refusal(message):
         return 'rto'
     if FREE_ADDRESS.fullmatch(message) and not interpretation['secondary'] and not interpretation['negated']:
         return 'address'

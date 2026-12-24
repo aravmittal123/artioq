@@ -54,6 +54,32 @@ def _contains(text: str, term: str) -> bool:
     return bool(re.search(r'(?<!\w)' + re.escape(term) + r'(?!\w)', text))
 
 
+REFUSAL = re.compile(r'(?:i (?:permanently refuse|refuse) (?:this|the) (?:parcel|delivery)|'
+                     r'return (?:this|the) parcel to origin|mujhe (?:ye|yeh) parcel nahi chahiye|'
+                     r'मुझे (?:यह|ये) (?:पार्सल|ऑर्डर) नहीं चाहिए|'
+                     r'(?:इस|यह) (?:पार्सल|ऑर्डर) वापस भेज (?:दो|दीजिए)|'
+                     r'இந்த (?:பார்சல்|ஆர்டர்) (?:எனக்கு )?வேண்டாம்|'
+                     r'இந்த பார்சலை திருப்பி அனுப்புங்கள்)[.!। ]*', re.I)
+
+RETURN_REQUEST = re.compile(
+    r'(?:(?:i (?:never ordered this|do not want (?:this|the) (?:order|parcel)))[.!]\s*(?:cancel it|send it back)|'
+    r'maine (?:yeh? )?order (?:hi )?nahi kiya[.!]\s*cancel karo|'
+    r'अब नहीं चाहिए\s*[,।]\s*वापस ले जाइए|'
+    r'मैंने यह ऑर्डर नहीं किया[।.]\s*रद्द कीजिए|'
+    r'நான் இதை ஆர்டர் செய்யவில்லை[.!]\s*ரத்து செய்யுங்கள்|'
+    r'(?:please\s+)?send (?:the|this) parcel back|'
+    r'i (?:don[’\x27]t|do not) want (?:it|this parcel) anymore,\s*(?:please )?(?:return it|send it back)|'
+    r'nahi chahiye ab,\s*wapas le jao|'
+    r'இனி வேண்டாம்,\s*திருப்பி அனுப்புங்கள்)[.!। ]*', re.I,
+)
+
+
+def is_explicit_refusal(text: str) -> bool:
+    normalized = unicodedata.normalize('NFKC', text).casefold().replace('’', "'")
+    normalized = re.sub(r'\s+', ' ', normalized).strip()
+    return bool(REFUSAL.fullmatch(normalized) or RETURN_REQUEST.fullmatch(normalized))
+
+
 def interpret(text: str, *, collecting_slot: bool = False) -> Interpretation:
     normalized = unicodedata.normalize('NFKC', text).casefold().replace('’', "'")
     normalized = re.sub(r'\s+', ' ', normalized).strip(' .!?।')
@@ -66,6 +92,9 @@ def interpret(text: str, *, collecting_slot: bool = False) -> Interpretation:
         language = 'hinglish'
     if normalized in STOP_PHRASES:
         return Interpretation(primary=Intent.OPT_OUT, secondary=[], negated=[],
+                              language=language, needs_clarification=False)
+    if is_explicit_refusal(normalized):
+        return Interpretation(primary=Intent.REFUSAL, secondary=[], negated=[],
                               language=language, needs_clarification=False)
     positive, negated = [], []
     clauses = re.split(r'[,;।.!?](?:\s+|$)|\bbut\b', normalized)

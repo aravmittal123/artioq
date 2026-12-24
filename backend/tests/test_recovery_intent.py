@@ -46,3 +46,17 @@ def test_request_to_send_upi_link_is_not_a_reschedule():
     assert result.primary == Intent.PREPAID
     assert not result.secondary
     assert not result.needs_clarification
+
+
+@pytest.mark.parametrize('explicit,temporary', [
+    ('Please send this parcel back', 'I cannot take this parcel today'),
+    ('mujhe yeh parcel nahi chahiye', 'Mujhe aaj parcel nahi chahiye'),
+    ('इस पार्सल वापस भेज दीजिए', 'मुझे यह पार्सल आज नहीं चाहिए'),
+    ('இந்த ஆர்டர் எனக்கு வேண்டாம்', 'இந்த ஆர்டர் இன்று எனக்கு வேண்டாம்'),
+])
+def test_explicit_refusal_distinguished_from_temporary_unavailability(explicit, temporary):
+    from app.recovery_intent import is_explicit_refusal
+
+    assert is_explicit_refusal(explicit)
+    assert interpret(explicit).primary == Intent.REFUSAL
+    assert not is_explicit_refusal(temporary)
