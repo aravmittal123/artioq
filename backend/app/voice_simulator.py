@@ -57,25 +57,40 @@ def lock_episode(db, tenant_id, conversation_id):
     ).one_or_none()
 
 
-def eligible_at(db, conversation, shipment):
+def episode_blockers(db, conversation, shipment):
+    """Return every episode-level reason not to call, and when the response window ends."""
     tenant_id = conversation.tenant_id
     messages = select(Message.id).where(Message.tenant_id == tenant_id,
                                         Message.conversation_id == conversation.id)
-    if (conversation.owner != 'AI' or conversation.state not in {'CONTACTED', 'AWAITING_CONFIRMATION'}
-            or shipment.status.lower() in {'delivered', 'resolved', 'rto_confirmed', 'closed'}
-            or blocked(db, tenant_id, shipment.id)
-            or not shipment_policy(db, tenant_id, shipment.id).allow_voice
-            or db.scalar(messages.where(Message.actor == 'customer').limit(1))
-            or not db.scalar(messages.where(Message.actor == 'agent', Message.channel.in_(('simulator', 'chat'))).limit(1))):
-        return None
+    reasons = []
+    if conversation.owner != 'AI':
+        reasons.append('human_takeover')
+    if conversation.state not in {'CONTACTED', 'AWAITING_CONFIRMATION'}:
+        reasons.append('conversation_state')
+    if shipment.status.lower() in {'delivered', 'resolved', 'rto_confirmed', 'closed'}:
+        reasons.append('ndr_not_active')
+    if blocked(db, tenant_id, shipment.id):
+        reasons.append('opted_out')
+    if not shipment_policy(db, tenant_id, shipment.id).allow_voice:
+        reasons.append('brand_disallows_voice')
+    if db.scalar(messages.where(Message.actor == 'customer').limit(1)):
+        reasons.append('customer_replied')
+    if not db.scalar(messages.where(Message.actor == 'agent', Message.channel.in_(('simulator', 'chat'))).limit(1)):
+        reasons.append('outreach_missing')
     reminders = db.scalars(select(TimelineEvent).where(
         TimelineEvent.tenant_id == tenant_id, TimelineEvent.shipment_id == shipment.id,
         TimelineEvent.event_type == 'simulated_reminder',
     ).order_by(TimelineEvent.created_at.desc()))
-    for reminder in reminders:
-        if reminder.metadata_json.get('conversation_id') == conversation.id:
-            return reminder.created_at + timedelta(minutes=settings().voice_response_minutes)
-    return None
+    ready = next((item.created_at + timedelta(minutes=settings().voice_response_minutes) for item in reminders
+                  if item.metadata_json.get('conversation_id') == conversation.id), None)
+    if ready is None:
+        reasons.append('reminder_missing')
+    return reasons, ready
+
+
+def eligible_at(db, conversation, shipment):
+    reasons, ready = episode_blockers(db, conversation, shipment)
+    return None if reasons else ready
 
 
 def append(db, call, key, kind):
@@ -100,7 +115,7 @@ def calls(tenant_id: str, user: User = Depends(current_user), db: Session = Depe
         raise HTTPException(404, 'Voice simulator disabled')
     require_membership(tenant_id, user, db)
     return [present(call) for call in db.scalars(select(VoiceCall).where(
-        VoiceCall.tenant_id == tenant_id).order_by(VoiceCall.created_at.desc()).limit(100))]
+        VoiceCall.tenant_id == tenant_id, VoiceCall.mode == 'simulator').order_by(VoiceCall.created_at.desc()).limit(100))]
 
 
 @router.post('/calls')
@@ -113,7 +128,8 @@ def schedule(tenant_id: str, data: Schedule, user: User = Depends(current_user),
         raise HTTPException(404, 'Conversation not found')
     conversation, _, shipment = episode
     previous = db.scalar(select(VoiceCall).where(VoiceCall.conversation_id == conversation.id,
-                                                VoiceCall.tenant_id == tenant_id))
+                                                VoiceCall.tenant_id == tenant_id,
+                                                VoiceCall.mode == 'simulator'))
     if previous:
         return present(previous)
     ready = eligible_at(db, conversation, shipment)
@@ -133,7 +149,8 @@ def schedule(tenant_id: str, data: Schedule, user: User = Depends(current_user),
 
 def run_scheduled_call(db, claimed):
     call_ref = db.scalar(select(VoiceCall).where(VoiceCall.id == claimed.payload.get('call_id'),
-                                               VoiceCall.tenant_id == claimed.tenant_id))
+                                               VoiceCall.tenant_id == claimed.tenant_id,
+                                                 VoiceCall.mode == 'simulator'))
     episode = lock_episode(db, claimed.tenant_id, call_ref.conversation_id) if call_ref else None
     job = db.scalar(select(Job).where(Job.id == claimed.id, Job.status == 'running',
                     Job.attempts == claimed.attempts).with_for_update().execution_options(populate_existing=True))
@@ -185,7 +202,8 @@ def apply_event(tenant_id: str, call_id: UUID, data: Event,
     if not enabled():
         raise HTTPException(404, 'Voice simulator disabled')
     require_membership(tenant_id, user, db, roles=('admin',))
-    scope = select(VoiceCall).where(VoiceCall.id == str(call_id), VoiceCall.tenant_id == tenant_id)
+    scope = select(VoiceCall).where(VoiceCall.id == str(call_id), VoiceCall.tenant_id == tenant_id,
+                                    VoiceCall.mode == 'simulator')
     call_ref = db.scalar(scope)
     episode = lock_episode(db, tenant_id, call_ref.conversation_id) if call_ref else None
     if episode is None:

@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -18,6 +19,31 @@ class Settings(BaseSettings):
     voice_window_end_hour: int = Field(default=18, ge=1, le=24)
     voice_response_minutes: int = Field(default=20, ge=1, le=1440)
     voice_call_limit_seconds: int = Field(default=180, ge=30, le=900)
+    # Genuine calling. Every gate below defaults to the state that cannot place a call.
+    voice_provider: Literal['disabled', 'sarvam'] = 'disabled'
+    voice_entitlement_verified: bool = False
+    voice_test_mode: bool = True
+    voice_test_allowlist: SecretStr = SecretStr('')
+    voice_tenant_id: str = ''
+    voice_confirmation_evidence: Literal['review', 'transcript'] = 'review'
+    voice_max_call_seconds: int = Field(default=60, ge=60, le=300, multiple_of=60)
+    voice_max_attempts_per_episode: int = Field(default=1, ge=1, le=3)
+    voice_max_concurrent_calls: int = Field(default=1, ge=1, le=4)
+    voice_daily_budget_paise: int = Field(default=0, ge=0)
+    voice_total_budget_paise: int = Field(default=0, ge=0)
+    voice_renewal_reserve_paise: int = Field(default=15900, ge=0)
+    voice_agent_paise_per_minute: int = Field(default=350, ge=1)
+    voice_telephony_paise_per_30s: int = Field(default=20, ge=0)
+    voice_balance_max_age_hours: int = Field(default=24, ge=1, le=168)
+    public_base_url: str = ''
+    sarvam_api_key: SecretStr = SecretStr('')
+    sarvam_org_id: str = ''
+    sarvam_workspace_id: str = ''
+    sarvam_app_id: str = ''
+    sarvam_app_version: int = Field(default=0, ge=0)
+    sarvam_connection_id: str = ''
+    sarvam_agent_phone_number: SecretStr = SecretStr('')
+    sarvam_tool_auth_secret: SecretStr = SecretStr('')
     enable_automated_outreach: bool = False
     enable_outreach_simulator: bool = False
     recovery_reminder_minutes: int = Field(default=20, ge=1, le=1440)

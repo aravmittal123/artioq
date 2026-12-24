@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { VoiceEligibility, VoicePage } from './voice'
 
 type Membership = { tenant_id: string; role: string }
 type Identity = { email: string; memberships: Membership[] }
@@ -9,10 +10,10 @@ type Event = { type: string; at: string; data: { status?: string; owner?: string
 type Health = { status: string; next_page: number | null; last_completed_scan_at: string | null; uncertain_writes: number; reconciled_operations: number; metrics: { requests: number; rate_limited: number; retries: number } | null }
 type VoiceCall = { id: string; conversation_id: string; status: string; scheduled_at: string; answered_at: string | null; ended_at: string | null }
 type Capabilities = { voice_simulator_enabled?: boolean; ai_clarification_configured: boolean; messaging_channel: string; outreach_mode: string; observations: Record<string, { status: string; observed_at: string }> }
-const pages = ['Overview', 'NDR queue', 'Conversations', 'Integration health'] as const
+const pages = ['Overview', 'NDR queue', 'Conversations', 'Voice calls', 'Integration health'] as const
 type Page = typeof pages[number]
-const text = (value: string) => value.toLowerCase().replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
-const date = (value: string) => new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(value))
+export const text = (value: string) => value.toLowerCase().replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
+export const date = (value: string) => new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(value))
 
 export function Operations({ token, signOut }: { token: string; signOut: () => void }) {
   const [page, setPage] = useState<Page>('Overview')
@@ -71,7 +72,9 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
     let active = true
     async function load() {
       try {
-        if (page === 'Integration health') {
+        if (page === 'Voice calls') {
+          // The voice page loads its own records.
+        } else if (page === 'Integration health') {
           const [value, config] = await Promise.all([api<Health>(base + '/integrations/tms'),
             api<Capabilities>(base + '/operations/capabilities')])
           const calls = config.voice_simulator_enabled ? await api<VoiceCall[]>(base + '/voice-simulator/calls') : []
@@ -139,7 +142,7 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
       <nav aria-label="Operations">{pages.map((label, index) => <button key={label}
         aria-current={page === label ? 'page' : undefined} className={page === label ? 'active' : ''}
         onClick={() => { setPage(label); setOffset(0); setState(''); setReason(''); setSearch(''); open() }}>
-        <span aria-hidden>{['◫', '▤', '◉', '◇'][index]}</span>{label}</button>)}</nav>
+        <span aria-hidden>{['◫', '▤', '◉', '◍', '◇'][index]}</span>{label}</button>)}</nav>
       <div className="ops-foot">Operations workspace</div>
     </aside>
     <main id="workspace" className="ops-content">
@@ -150,13 +153,14 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
         <span className="ops-email">{identity?.email}</span><button className="ops-secondary" onClick={signOut}>Sign out</button>
       </div></div>
       <section className="ops-heading"><div><h1>{page === 'Overview' ? 'Delivery recovery' : page}</h1>
-        <p>{page === 'Overview' ? 'Monitor delivery exceptions and recovery progress.' : page === 'Integration health'
+        <p>{page === 'Overview' ? 'Monitor delivery exceptions and recovery progress.' : page === 'Voice calls'
+          ? 'Genuine provider calls, credit limits and safety controls.' : page === 'Integration health'
           ? 'Dellivery synchronization and write verification.' : 'Inspect failed deliveries and manage recovery.'}</p></div>
         <button className="ops-secondary" onClick={() => setRefresh(value => value + 1)} disabled={!tenant}>Refresh</button>
       </section>
       {error && <p role="alert" className="ops-alert">{error}</p>}
       {!loading && identity && !tenant && <p className="ops-panel">Your account has no assigned workspace.</p>}
-      {loading && !summary && !health && <p role="status" className="ops-panel">Loading workspace…</p>}
+      {loading && !summary && !health && page !== 'Voice calls' && <p role="status" className="ops-panel">Loading workspace…</p>}
       {page === 'Overview' && summary && <section className="ops-stats" aria-label="Recovery metrics">
         {[['NDR events', summary.events], ['Conversations', summary.conversations], ['Resolved', summary.resolved], ['Needs attention', summary.needs_attention]].map(([label, number]) =>
           <article key={label}><span>{label}</span><strong>{Number(number).toLocaleString('en-IN')}</strong></article>)}
@@ -192,7 +196,9 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
           {call.ended_at && ` · Ended ${date(call.ended_at)}`}
         </li>)}</ul> : <p>No simulated calls recorded.</p>}
       </section>}
-      {page !== 'Integration health' && tenant && <div className={'ops-grid' + (selection ? ' with-detail' : '')}>
+      {page === 'Voice calls' && tenant && <VoicePage key={tenant} api={api} base={base} refresh={refresh}
+        admin={identity?.memberships.find(m => m.tenant_id === tenant)?.role === 'admin'} />}
+      {page !== 'Integration health' && page !== 'Voice calls' && tenant && <div className={'ops-grid' + (selection ? ' with-detail' : '')}>
         <section className="ops-panel ops-queue"><div className="ops-panel-header"><h2>{page === 'Overview' ? 'Recent exceptions' : page}</h2>
           <span>{total.toLocaleString('en-IN')} events</span></div>
           <div className="ops-filters"><label><span>Search AWB</span><input value={search} placeholder="Enter an AWB" onChange={e => {setSearch(e.target.value);setOffset(0)}} /></label>
@@ -252,6 +258,8 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
                 <button className="ops-primary" disabled={busy}>Create proposal</button>
               </form>}
             {link && !selected.opted_out && <p><a href={link} target="_blank" rel="noreferrer">Open customer recovery link ↗</a></p>}
+            {selected.conversation_id && <VoiceEligibility key={selected.conversation_id} api={api} base={base} refresh={refresh}
+              conversation={selected.conversation_id} admin={identity?.memberships.find(m => m.tenant_id === tenant)?.role === 'admin'} />}
             <h3>Conversation</h3>
             {selected.conversation_id && !selected.opted_out && ['NEW','CONTACTED','COLLECTING','AWAITING_CONFIRMATION','NEEDS_REVIEW','HUMAN_OWNED'].includes(selected.state) &&
               <button className="ops-secondary" disabled={busy} onClick={() => perform(
@@ -279,6 +287,6 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
   </div>
 }
 
-function Badge({ value }: { value: string }) {
+export function Badge({ value }: { value: string }) {
   return <span className="ops-badge" data-state={value}>{text(value)}</span>
 }

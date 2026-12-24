@@ -5,7 +5,8 @@ from app.models import Job
 
 
 def claim_due(db: Session, limit: int = 10, *, simulate_outreach: bool = False,
-              reconcile: bool = False, voice_simulator: bool = False) -> list[Job]:
+              reconcile: bool = False, voice_simulator: bool = False,
+              voice_live: bool = False) -> list[Job]:
     now = datetime.now(timezone.utc)
     eligible = or_(Job.status == 'pending', (Job.status == 'running') & (Job.lease_until < now))
     if simulate_outreach:
@@ -16,6 +17,8 @@ def claim_due(db: Session, limit: int = 10, *, simulate_outreach: bool = False,
         eligible = eligible & (Job.kind != 'tms_reconcile')
     if not voice_simulator:
         eligible = eligible & (Job.kind != 'voice_simulator')
+    if not voice_live:
+        eligible = eligible & Job.kind.not_in(('voice_dispatch', 'voice_reconcile'))
     jobs = list(db.scalars(select(Job).where(Job.due_at <= now, eligible).order_by(Job.due_at)
                            .limit(limit).with_for_update(skip_locked=True)))
     for job in jobs:

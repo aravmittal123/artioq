@@ -1,3 +1,4 @@
+import os
 import uuid
 from pathlib import Path
 from secrets import compare_digest
@@ -23,6 +24,8 @@ from app.recovery import router as recovery_router
 from app.operations import router as operations_router
 from app.evaluator import router as evaluator_router
 from app.voice_simulator import router as voice_simulator_router
+from app.voice_live import router as voice_live_router
+from app.voice_tools import router as voice_tools_router
 
 from app.brand_policy import router as brand_router
 
@@ -31,6 +34,8 @@ app.include_router(recovery_router)
 app.include_router(operations_router)
 app.include_router(evaluator_router)
 app.include_router(voice_simulator_router)
+app.include_router(voice_live_router)
+app.include_router(voice_tools_router)
 app.include_router(brand_router)
 
 
@@ -38,6 +43,9 @@ app.include_router(brand_router)
 async def validation_error(request: Request, error: RequestValidationError):
     if request.url.path.startswith('/api/eval/'):
         return JSONResponse(status_code=422, content={'detail': 'Invalid evaluator request'})
+    if request.url.path.startswith('/api/v1/voice/'):
+        # The default response echoes the body, which carries a session token and customer words.
+        return JSONResponse(status_code=422, content={'detail': 'Invalid voice request'})
     return await request_validation_exception_handler(request, error)
 app.add_middleware(CORSMiddleware, allow_origins=settings().allowed_origins.split(','), allow_methods=['GET', 'POST'], allow_headers=['Authorization', 'Content-Type'])
 
@@ -79,7 +87,8 @@ def ready(db: Session = Depends(get_db)):
 
 
 @app.get('/api/v1/system/info')
-def info(): return {'name': 'Artioq', 'phase': 5}
+def info(): return {'name': 'Artioq', 'phase': 7,
+                     'revision': os.environ.get('RENDER_GIT_COMMIT', 'local')[:7]}
 
 
 @app.post('/api/v1/auth/login')

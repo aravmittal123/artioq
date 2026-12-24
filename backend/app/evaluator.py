@@ -1,4 +1,5 @@
 """Competition evaluator contract backed by the shared recovery state machine."""
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated
 from uuid import UUID
@@ -152,21 +153,49 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
             raise ValueError
     except (InvalidToken, ValueError):
         raise HTTPException(503, 'Evaluator credentials unavailable') from None
+    result = await recover_turn(db, conversation, event, shipment, key, data.text, channel='evaluator')
+    if not result.recorded:
+        record_reply(db, conversation, result.reply, 'evaluator')
+        db.commit()
+    return Replies(messages=[Reply(text=result.reply)])
+
+
+@dataclass(frozen=True)
+class Recovered:
+    reply: str
+    decision: str
+    verified: bool = False
+    recorded: bool = False
+
+
+def record_reply(db, conversation, reply, channel):
+    db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
+                   actor='agent', channel=channel,
+                   protected_text='Address proposal presented' if reply.startswith(tuple(OUTCOMES['address_prompt'].values()))
+                   else 'Prepaid request verified; payment link returned' if any(label in reply for label in OUTCOMES['payment_link'].values()) else reply))
+
+
+async def recover_turn(db, conversation, event, shipment, key, message, *, channel, confirmable=True) -> Recovered:
+    """Run one customer turn through the shared rules. The caller holds the conversation lock.
+
+    Callers without trustworthy evidence that the customer answered the current offer pass confirmable=False.
+    """
     proposal = db.scalar(select(Proposal).where(
-        Proposal.conversation_id == str(id), Proposal.tenant_id == conversation.tenant_id,
+        Proposal.conversation_id == conversation.id, Proposal.tenant_id == conversation.tenant_id,
         Proposal.revision == conversation.revision))
-    confirmation_requested = proposal is not None and decide_turn(
-        data.text, state='AWAITING_CONFIRMATION', current_revision=conversation.revision,
+    confirmation_requested = confirmable and proposal is not None and decide_turn(
+        message, state='AWAITING_CONFIRMATION', current_revision=conversation.revision,
         presented_revision=proposal.revision,
     ) == TurnDecision.CONFIRMED
-    result = process_turn(db, conversation, event, Turn(text=data.text, proposal_id=proposal.id if proposal else None),
-                          channel='evaluator')
+    result = process_turn(db, conversation, event, Turn(
+        text=message, proposal_id=proposal.id if proposal and confirmable else None), channel=channel)
     decision = result['decision']
     collecting_address = bool(proposal and proposal.action == 'address'
                               and proposal.confirmation_status == 'collecting')
     prior_address = (proposal.payload.get('desired') if proposal and proposal.action == 'address'
                      and proposal.confirmation_status in {'pending', 'collecting'} else None)
-    pin_correction = bool(prior_address and PIN_CORRECTION.fullmatch(normalize_message(data.text)))
+    pin_correction = bool(prior_address and PIN_CORRECTION.fullmatch(normalize_message(message)))
+    verified = False
     if decision == TurnDecision.STOP_CONTACT:
         reply = outcome('stop', conversation.language)
     elif confirmation_requested and proposal.confirmation_status == 'confirmed':
@@ -186,14 +215,14 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
     elif result.get('reply'):
         reply = result['reply']
     elif action := ('address' if pin_correction else requested_action(
-        data.text, result['interpretation'], collecting_address=collecting_address
+        message, result['interpretation'], collecting_address=collecting_address
     )):
         revision = conversation.revision
         if action not in shipment_policy(db, conversation.tenant_id, shipment.id).actions:
-            return Replies(messages=[Reply(text=outcome('clarify', conversation.language))])
+            return Recovered(outcome('clarify', conversation.language), decision, recorded=True)
         try:
             async with gateway_for(key) as gateway:
-                payload, reply = await prepare(gateway, shipment.awb, action, data.text,
+                payload, reply = await prepare(gateway, shipment.awb, action, message,
                                                collecting_address=collecting_address, prior_address=prior_address,
                                                language=conversation.language)
         except TMSError:
@@ -205,7 +234,7 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
             reply = outcome('conversation_changed', conversation.language)
         else:
             current = db.scalar(select(Proposal).where(
-                Proposal.conversation_id == str(id), Proposal.tenant_id == conversation.tenant_id,
+                Proposal.conversation_id == conversation.id, Proposal.tenant_id == conversation.tenant_id,
                 Proposal.revision == conversation.revision))
             if current and current.confirmation_status == 'confirmed':
                 reply = outcome('already_confirmed', conversation.language)
@@ -216,15 +245,15 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
                 if payload:
                     if conversation.state != 'AWAITING_CONFIRMATION':
                         conversation.state = transition(conversation.state, 'AWAITING_CONFIRMATION')
-                    db.add(Proposal(tenant_id=conversation.tenant_id, conversation_id=str(id),
+                    db.add(Proposal(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                                     revision=conversation.revision, action=action, payload=payload))
                 elif conversation.state in {'CONTACTED', 'AWAITING_CONFIRMATION'}:
                     conversation.state = transition(conversation.state, 'COLLECTING')
                 if not payload and action == 'address':
-                    db.add(Proposal(tenant_id=conversation.tenant_id, conversation_id=str(id),
+                    db.add(Proposal(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                                     revision=conversation.revision, action='address',
                                     confirmation_status='collecting', payload={'desired': (
-                                        prior_address or address_edits(normalize_message(data.text),
+                                        prior_address or address_edits(normalize_message(message),
                                                                        contextual=collecting_address)
                                     )}))
     elif result['interpretation']['primary'] in {Intent.ADDRESS, Intent.PREPAID, Intent.REFUSAL}:
@@ -250,12 +279,8 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
         elif hint:
             reply = (outcome(f'advisory_{hint.value}', conversation.language)
                      + outcome('advisory_instructions', conversation.language))
-    db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
-                   actor='agent', channel='evaluator',
-                   protected_text='Address proposal presented' if reply.startswith(tuple(OUTCOMES['address_prompt'].values()))
-                   else 'Prepaid request verified; payment link returned' if any(label in reply for label in OUTCOMES['payment_link'].values()) else reply))
-    db.commit()
-    return Replies(messages=[Reply(text=reply)])
+    # process_turn already stores its own agent reply for customer-facing channels.
+    return Recovered(reply, decision, verified, recorded=channel != 'evaluator' and bool(result.get('reply')))
 
 
 async def execute_reattempt(key, shipment, proposal, attempt, language):

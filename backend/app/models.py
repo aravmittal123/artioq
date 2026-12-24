@@ -162,9 +162,10 @@ class ProviderUsage(Base):
 
 class VoiceCall(Base):
     __tablename__ = 'voice_calls'
+    __table_args__ = (UniqueConstraint('conversation_id', 'mode', 'attempt_number'),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
-    conversation_id: Mapped[str] = mapped_column(ForeignKey('conversations.id'), unique=True)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey('conversations.id'), index=True)
     authorized_by: Mapped[str] = mapped_column(ForeignKey('users.id'))
     status: Mapped[str] = mapped_column(String(24), default='scheduled')
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -172,6 +173,29 @@ class VoiceCall(Base):
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     presented_proposal_id: Mapped[str | None] = mapped_column(ForeignKey('proposals.id'))
+    mode: Mapped[str] = mapped_column(String(12), default='simulator')
+    attempt_number: Mapped[int] = mapped_column(Integer, default=1)
+    provider: Mapped[str | None] = mapped_column(String(24))
+    provider_call_id: Mapped[str | None] = mapped_column(String(120))
+    interaction_id: Mapped[str | None] = mapped_column(String(160))
+    recipient_label: Mapped[str | None] = mapped_column(String(40))
+    recipient_masked: Mapped[str | None] = mapped_column(String(20))
+    session_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    callback_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    session_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    presented_turns: Mapped[int | None] = mapped_column(Integer)
+    dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    blockers: Mapped[list] = mapped_column(JSON, default=list)
+    outcome: Mapped[str | None] = mapped_column(String(40))
+    failure: Mapped[str | None] = mapped_column(String(60))
+    language: Mapped[str | None] = mapped_column(String(20))
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    reserved_paise: Mapped[int] = mapped_column(Integer, default=0)
+    settled_paise: Mapped[int | None] = mapped_column(Integer)
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reconcile_count: Mapped[int] = mapped_column(Integer, default=0)
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class VoiceCallEvent(Base):
@@ -181,4 +205,17 @@ class VoiceCallEvent(Base):
     call_id: Mapped[str] = mapped_column(ForeignKey('voice_calls.id', ondelete='CASCADE'), index=True)
     event_key: Mapped[str] = mapped_column(String(64))
     kind: Mapped[str] = mapped_column(String(32))
+    response: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class VoiceControl(Base):
+    __tablename__ = 'voice_control'
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), primary_key=True)
+    paused: Mapped[bool] = mapped_column(Boolean, default=True)
+    pause_reason: Mapped[str] = mapped_column(String(60), default='not_enabled')
+    balance_paise: Mapped[int | None] = mapped_column(Integer)
+    balance_observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    renewal_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[str | None] = mapped_column(ForeignKey('users.id'))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

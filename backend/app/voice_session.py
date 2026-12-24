@@ -1,5 +1,6 @@
 """Transport boundary for a consented voice turn."""
 import asyncio
+from calendar import month_name
 import re
 import unicodedata
 from typing import Protocol
@@ -12,6 +13,9 @@ TAMIL_DIGITS = ('பூஜ்ஜியம்', 'ஒன்று', 'இரண்�
 TAMIL_MONTHS = ('ஜனவரி', 'பிப்ரவரி', 'மார்ச்', 'ஏப்ரல்', 'மே', 'ஜூன்',
                 'ஜூலை', 'ஆகஸ்ட்', 'செப்டம்பர்', 'அக்டோபர்', 'நவம்பர்', 'டிசம்பர்')
 
+HINDI_MONTHS = ('जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर',
+                'नवंबर', 'दिसंबर')
+
 
 def normalize_transcript(value: str) -> str:
     return ''.join(str(unicodedata.decimal(char)) if char.isdecimal() else char
@@ -20,7 +24,10 @@ def normalize_transcript(value: str) -> str:
 
 def speech_render(value: str, language: str) -> str:
     if language != 'ta':
-        return value
+        months = HINDI_MONTHS if language == 'hi' else month_name[1:]
+        value = re.sub(r'\b(\d{4})-(0[1-9]|1[0-2])-(\d{2})\b',
+                       lambda m: f'{int(m[3])} {months[int(m[2]) - 1]}', value)
+        return re.sub(r'(?<!\d)[1-9][0-9]{5}(?!\d)', lambda m: ' '.join(m[0]), value)
 
     def render_date(match):
         year, month, day = (int(part) for part in match.groups())

@@ -11,6 +11,7 @@ from app.db import SessionLocal
 from app.jobs import claim_due, finish
 from app.recovery_outreach import simulate_first_contact, simulate_reminder
 from app.tms import TMSError
+from app.voice_live import dispatch_call, provider_configured, reconcile_call
 from app.voice_simulator import enabled as voice_simulator_enabled, run_scheduled_call
 from app.tms_sync import sync_configured_tenant
 from app.tms_reconciliation import reconcile_operation, record_exhausted_reconciliation
@@ -23,10 +24,12 @@ def run_batch():
     failed = 0
     with SessionLocal() as db:
         config = settings()
-        # Keep a courier batch shorter than the persistent two-minute claim lease.
-        for job in claim_due(db, limit=1 if config.enable_tms_reconciliation else 10,
+        voice_live = provider_configured()
+        # Keep a courier or voice batch shorter than the persistent two-minute claim lease.
+        for job in claim_due(db, limit=1 if config.enable_tms_reconciliation or voice_live else 10,
                              simulate_outreach=config.enable_outreach_simulator,
-                             reconcile=config.enable_tms_reconciliation, voice_simulator=voice_simulator_enabled()):
+                             reconcile=config.enable_tms_reconciliation, voice_simulator=voice_simulator_enabled(),
+                             voice_live=voice_live):
             if job.kind == 'heartbeat':
                 finish(db, job, True)
                 completed += 1
@@ -38,6 +41,10 @@ def run_batch():
                 completed += 1
             elif job.kind == 'voice_simulator':
                 run_scheduled_call(db, job)
+                completed += 1
+            elif job.kind in {'voice_dispatch', 'voice_reconcile'}:
+                handler = dispatch_call if job.kind == 'voice_dispatch' else reconcile_call
+                asyncio.run(handler(db, job))
                 completed += 1
             elif job.kind == 'tms_reconcile':
                 try:

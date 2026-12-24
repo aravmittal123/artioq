@@ -104,3 +104,12 @@
 .ops-bars div { display: grid; gap: 4px; justify-items: center; font-size: 12px; }
 .ops-bars i { display: block; width: min(72%, 26px); background: var(--teal); border-radius: 4px 4px 0 0; }
 @media(max-width:740px) { .ops-insights { grid-template-columns: 1fr; } }
+.ops-blockers { margin: 8px 0 16px; padding-left: 20px; line-height: 1.6; }
+.ops-danger { border: 1px solid #9f1239; border-radius: 8px; background: #9f1239; padding: 8px 12px; color: white; min-height: 40px; }
+.ops-danger:hover { background: #881337; }
+.ops-voice-controls { display: grid; gap: 16px; margin-top: 18px; justify-items: start; }
+.ops-voice-controls form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.ops-voice-controls label { display: grid; gap: 6px; font-size: 13px; }
+.ops-badge[data-state="completed"], .ops-badge[data-state="ready"] { background: #dcfce7; color: #166534; }
+.ops-badge[data-state="dispatch_uncertain"], .ops-badge[data-state="reconciliation_required"] { background: #fef3c7; color: #854d0e; }
+.ops-badge[data-state="blocked"], .ops-badge[data-state="failed"], .ops-badge[data-state="unavailable"] { background: #fee2e2; color: #991b1b; }
