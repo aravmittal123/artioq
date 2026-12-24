@@ -247,3 +247,39 @@ for the local turn service, 0.427/0.790 for action preparation, 0.347/13.957
 for simulated courier calls, and 39.740/44.946 for the confirmed write and
 verification path. PostgreSQL regression after the takeover-route test change
 finished with 112 passed, zero failed and zero skipped.
+
+## Entity annotations, provider evidence, and commercial pricing check
+
+Reinspection of the official ZIP found five members. The conversation JSONL
+contains 300 ordered lists of plain-text customer turns. Gold includes 97
+case-level date/slot pairs and 55 case-level address groups with street,
+landmark and PIN fields. There is no per-turn entity label attachment or
+turn-level entity field. The 152 annotated final write checks and 12 synthetic
+entity cases remain the measured evidence.
+
+The synthetic assisted-recovery replay verified one simulated reschedule
+after two NVIDIA requests fell back without reported token usage. Its model
+cost per recovery is unknown. See
+`artifacts/evaluation/phase6-assisted-cost/metrics.json`.
+
+NVIDIA's deployment page lists DeepInfra rates for the same model of USD
+0.15 per million input tokens and USD 0.50 per million output tokens. Applying
+those rates to the previous successful advisory's 111 input and 28 output
+tokens gives USD 0.00003065 per advisory. A scenario with exactly one such
+advisory per verified recovery would have the same estimated model cost per
+recovery. It is a modeled figure that excludes retries, infrastructure and
+other services. No live invoice or successful model-assisted recovery with
+reported token usage was observed. The executed request used the NVIDIA
+developer endpoint. No paid provider was called.
+
+- [NVIDIA deployment pricing](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b?section=deploy)
+- [NVIDIA developer endpoint](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b)
+
+The provider-side diagnostic check remains open. The published API trial
+terms describe potential security and abuse-monitoring logs. The tests
+verify the boundary under Artioq's control, where only enumerated labels
+and presence flags are sent. Private records require authorized provider
+evidence. Independent reviewer records are still pending for both languages.
+
+- [NVIDIA API Trial Terms](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf#page=2)
+- [Bilingual review record](MULTILINGUAL_QUALITY.md)

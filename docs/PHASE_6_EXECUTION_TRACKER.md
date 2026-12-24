@@ -24,6 +24,6 @@ See the [evaluation report](PHASE_6_EVALUATION_REPORT.md) for the commands, arti
 | Component latency | Verified component distributions in the isolated simulator. |
 | Entity evaluation | 12/12 authored challenge cases and 152/152 annotated pilot payloads. Official per-turn labels are unavailable. |
 | Safety | 112 PostgreSQL tests passed. The takeover race now uses the real operator endpoint. Provider-private diagnostics remain unverified. |
-| Cost | Fallback model cost per verified fixture recovery is zero. Live billed and commercial costs remain unverified. |
+| Cost | Fallback model cost per verified fixture recovery is zero. Sourced commercial estimate is USD 0.00003065 per successful sampled advisory. Live billed cost and measured assisted-recovery cost remain unverified. |
 | Native Hindi, native Tamil and language evaluation | AI-assisted review and regression complete. Independent human ratings and sign-off are pending. |
 | Postal validation | Runtime CSV integration verified using fixture data. The official national CSV endpoint returned HTTP 403, so the directory is not configured. |
