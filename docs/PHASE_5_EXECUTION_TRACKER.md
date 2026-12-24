@@ -21,3 +21,10 @@ Build with `npm --prefix frontend run build`. For the browser smoke, install Pla
 - Migration `0009_console_health` stores observed job runner and AI clarification status. The UI reports stale and unobserved samples independently of configuration. This run did not generate a new live NVIDIA observation.
 - The local Edge smoke passed takeover, release, keyboard takeover, older history, Tamil selection, and verified courier status rendering. The latter was a persisted test fixture, not a new live courier write. Build and PostgreSQL regression passed with 86 tests.
 - Hosted deployment acceptance and a broader formal accessibility audit remain unverified.
+
+## Hosted deployment and accessibility follow-up
+
+- Render manually deployed `95287a1`. The public release reported Phase 5 and readiness returned HTTP 200. The deployed database reported migration `0009_console_health`.
+- A temporary synthetic operator signed in against the public service and received HTTP 200 from overview, queue, capabilities, and TMS health. The fixture account and tenant were removed. The saved local administrator login was not accepted on the hosted service.
+- An authenticated hosted scheduler call returned HTTP 200, and Neon recorded a fresh healthy job runner observation. Hosted NVIDIA clarification is disabled, so it has no live observation. Earlier local NVIDIA access evidence does not verify this deployment.
+- The local Edge workflow passed keyboard focus on shipment opening, takeover and release, and 390-pixel layout. Axe found no WCAG A/AA violations in the tested login, overview, shipment details, customer chat, and mobile health states. This was not a manual screen-reader session.
