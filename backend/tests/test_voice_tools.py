@@ -18,7 +18,7 @@ from app.db import SessionLocal
 from app.main import app
 from app.models import Conversation, Message, OptOut, Proposal, TMSOperation, VoiceCall
 from app.recovery import INDIA_TIME
-from app.voice_tools import latest_customer_words, offer_was_spoken, parse_transcript, spoken
+from app.voice_tools import latest_customer_words, offer_was_spoken, parse_transcript, spoken, transcript_shape
 from app.worker import run_batch
 from voice_fixtures import PHONE, TOOL_AUTH, Handset, World, day_word
 
@@ -501,6 +501,14 @@ def test_nvidia_outage_falls_back_to_the_local_rules(monkeypatch, client):
                                    [{'role': 'user', 'content': 'x'}] * 401])
 def test_unrecognised_transcripts_are_not_evidence(value):
     assert parse_transcript(value) is None
+
+
+def test_transcript_shape_is_reported_without_content():
+    rows = [{'role': 'user', 'content': 'private words', 'private key': 1}]
+    assert transcript_shape(rows) == 'list[content,role] accepted'
+    assert transcript_shape(json.dumps(rows)) == 'json-text list[content,role] accepted'
+    assert transcript_shape([{'role': 'user', 'en_text': 'x'}]) == 'list[en_text,role] not accepted'
+    assert [transcript_shape(value) for value in ('User: private', None, '{}')] == ['text', 'NoneType', 'json-text dict']
 
 
 def test_transcript_block_and_offer_order():

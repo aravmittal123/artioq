@@ -1,5 +1,11 @@
 # Phase 7 voice provider decision
 
+## Current decision, 24 December 2026
+
+The owner selected **Sarvam Voice Agents (Samvaad)** with numbers rented through Sarvam's own Vobiz telephony. It needs no separate carrier, offers Individual KYC, and documents outbound calling, mid-call HTTPS tools and authenticated status reads. See [the verified contract](SARVAM_INTEGRATION.md). No account entitlement, number or live call is verified yet.
+
+Everything below is historical and superseded. DotVoice, Exotel, Plivo and the other candidates are no longer being pursued.
+
 ## Prior investigation
 
 The prior Exotel selection is historical. The current India-only selection is below.

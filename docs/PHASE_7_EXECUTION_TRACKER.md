@@ -1,5 +1,36 @@
 # Phase 7 outbound voice execution tracker
 
+Updated 24 December 2026. Provider: Sarvam Voice Agents. Work is on local branch `claude/project-thread-2bt2ae`, not pushed or deployed.
+
+| Milestone | Status | Evidence and remaining work |
+| --- | --- | --- |
+| A. Repository and regression audit | COMPLETE AND VERIFIED | Inherited `ed8650a` on `main`, 22 commits ahead of GitHub, one untracked handoff note left as found. Baseline 122 passed. |
+| B. Sarvam contract | COMPLETE AND VERIFIED against documentation | [Contract and gaps](SARVAM_INTEGRATION.md). Account entitlement is separate, see M. |
+| C. Adapter and configuration | COMPLETE AND VERIFIED locally | `sarvam.py`, `config.py`, 36 contract tests. |
+| D. Persistent live call lifecycle | COMPLETE AND VERIFIED locally | Migration `0011_voice_live`, `voice_live.py`. Ringing is not recorded because Sarvam documents no such event. |
+| E. Eligibility and dispatch | COMPLETE AND VERIFIED locally | Checked at scheduling and again before dispatch. Uncertain calls are never redialled. |
+| F. Mid-call recovery tools | IMPLEMENTED BUT UNVERIFIED live | `voice_tools.py`. Courier updates from speech are off by default until the real transcript format is seen. |
+| G. Webhook processing | COMPLETE AND VERIFIED locally | Unsigned by the provider, so notifications only trigger an authenticated read. |
+| H. Multilingual behaviour | PARTIAL | Text turns pass in four languages. Real speech and native review are open. |
+| I. Credit management | COMPLETE AND VERIFIED locally | Integer paise, locked reservation, renewal reserve. Actual billing unverified. |
+| J. Operations console | COMPLETE AND VERIFIED locally | `voice.tsx`, checked in Chromium at two widths. |
+| K. Security and concurrency | COMPLETE AND VERIFIED locally | [Security](VOICE_SECURITY.md), [test report](PHASE_7_TEST_REPORT.md). |
+| L. Hosted integration readiness | PARTIAL | See below. |
+| M. Authorised live verification | EXTERNALLY BLOCKED | Needs KYC, a number, credentials, credit and explicit approval. [Plan](VOICE_LIVE_VERIFICATION.md). |
+| N. Evidence and report | COMPLETE AND VERIFIED | [Test report](PHASE_7_TEST_REPORT.md). |
+
+## Hosted state, read-only checks
+
+`https://artioq.onrender.com` is healthy over HTTPS, redirects HTTP, refuses unauthenticated operations and scheduler requests, and has no voice routes. It therefore runs an older revision than this work. `/openapi.json` is public in production, although `/docs` is off. The evaluator is disabled there.
+
+Before hosted voice: rotate `CRON_JOB_TOKEN`, deploy with approval, set the environment values in Render, and run jobs every minute during a test. `/api/v1/system/info` will then report the deployed revision.
+
+## Exact next action
+
+The owner completes the [account setup checklist](SARVAM_INTEGRATION.md#account-setup-checklist). Then deploy with calling disabled, verify the tool URLs, and request approval for one call. Do not start Phase 8.
+
+## Historical record before the Sarvam decision
+
 | Area | Status | Evidence |
 | --- | --- | --- |
 | Provider decision | Blocked for live | Gnani Model APIs remain the speech candidate. Signed-in DotVoice KYC excludes personal accounts. Exotel is the next trial-verification candidate. No account has verified zero-cost live eligibility. |
@@ -11,7 +42,7 @@
 | Console | Partial | Tenant-scoped simulator status and timestamps appear in Integration health when enabled. Live outcomes and credit metrics are pending. |
 | Live outbound bonus | Blocked | No authorized provider call, live voice turn, actual billing or voice-driven courier verification was recorded. |
 
-## Local reproduction
+### Simulator reproduction
 
 Migrate an isolated database to Alembic head. In a non-production environment
 set both `ENABLE_VOICE=true` and `ENABLE_VOICE_SIMULATOR=true`. An administrator

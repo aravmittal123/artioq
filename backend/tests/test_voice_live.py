@@ -266,6 +266,23 @@ def test_worker_crash_never_causes_a_redial(monkeypatch, client, stage):
     assert jobs(world, 'voice_reconcile')
 
 
+def test_database_interruption_during_the_request_keeps_the_provider_result(monkeypatch, client):
+    world = World(monkeypatch)
+
+    def drop_connections(request):
+        with SessionLocal() as db:
+            db.execute(text("""SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+                WHERE datname=current_database() AND pid<>pg_backend_pid()"""))
+        return httpx.Response(200, json={'attempt_id': 'kept-' + world.tenant})
+
+    world.on_create = drop_connections
+    call_id = dispatched(world, client)
+    call = world.call(call_id)
+    assert call.status == 'accepted' and call.provider_call_id == 'kept-' + world.tenant
+    run_batch()
+    assert len(world.created) == 1
+
+
 def test_late_success_from_a_replaced_worker_is_kept(monkeypatch, client):
     world = World(monkeypatch)
     call_id = schedule(world, client).json()['id']

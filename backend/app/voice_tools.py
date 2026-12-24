@@ -107,6 +107,22 @@ def parse_transcript(value):
     return turns
 
 
+def transcript_shape(value):
+    """Describe the undocumented platform value for operators without recording what anyone said."""
+    prefix = ''
+    if isinstance(value, str):
+        prefix = 'text'
+        try:
+            value, prefix = json.loads(value), 'json-text '
+        except ValueError:
+            return prefix
+    if not isinstance(value, list):
+        return prefix + type(value).__name__
+    keys = {key for item in value if isinstance(item, dict) for key in item
+            if key in {'role', 'content', 'text', 'en_text', 'turn_id', 'language_name'}}
+    return f"{prefix}list[{','.join(sorted(keys))}] {'accepted' if parse_transcript(value) else 'not accepted'}"
+
+
 def latest_customer_words(turns):
     """Return the last customer block and its position."""
     end = len(turns)
@@ -136,6 +152,7 @@ class ToolCall:
 
     def __init__(self, db, data, action):
         self.db, self.started = db, time.monotonic()
+        logger.info('%s', json.dumps({'event': 'voice_transcript_shape', 'shape': transcript_shape(data.transcript)}))
         scope = select(VoiceCall).where(VoiceCall.session_hash == digest(data.session), VoiceCall.mode == 'live')
         found = db.scalar(scope)
         episode = lock_episode(db, found.tenant_id, found.conversation_id) if found else None

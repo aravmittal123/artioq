@@ -1,6 +1,6 @@
 # Artioq
 
-Artioq Smart Logistics is the foundation for a multilingual failed-delivery recovery system. Phase 1 contains the application shell, tenant-scoped API, persistence, and durable jobs. External TMS, AI, messaging, and voice actions are disabled.
+Artioq Smart Logistics recovers failed deliveries in India through multilingual conversations, explicit confirmation and verified courier updates. Genuine outbound calling through Sarvam Voice Agents is implemented but off by default, and no live call has been placed.
 
 ## Local development
 
@@ -12,10 +12,14 @@ Artioq Smart Logistics is the foundation for a multilingual failed-delivery reco
 
 The development bootstrap creates no default users or credentials. Set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` only for a local demo, then run `PYTHONPATH=backend python backend/scripts/bootstrap.py` (PowerShell: `$env:PYTHONPATH='backend'; python backend/scripts/bootstrap.py`). Do not use demo credentials on a public deployment.
 
+## Outbound voice
+
+Read [the Sarvam integration guide](docs/SARVAM_INTEGRATION.md) before enabling calls. The current state is in [the Phase 7 tracker](docs/PHASE_7_EXECUTION_TRACKER.md) and [test report](docs/PHASE_7_TEST_REPORT.md). The local simulator remains separate and cannot run in production.
+
 ## Status
 
 See [free hosting setup](docs/free-hosting.md) for the Render, Neon, and cron-job.org deployment.
 
 See [Phase 2 status](docs/DEVELOPMENT_STATUS.md) for the PostgreSQL regression checks and the Dellivery contract blocker. Run the PostgreSQL smoke against a fresh, isolated Compose project with only the API and database running.
 
-Phase 1 code is present. Production hosting, monitoring, external accounts, and Phase 0 TMS contract verification still require real infrastructure. See [ARCHITECTURE.md](ARCHITECTURE.md).
+See [ARCHITECTURE.md](ARCHITECTURE.md).

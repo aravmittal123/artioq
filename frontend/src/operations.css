@@ -104,6 +104,7 @@
 .ops-bars div { display: grid; gap: 4px; justify-items: center; font-size: 12px; }
 .ops-bars i { display: block; width: min(72%, 26px); background: var(--teal); border-radius: 4px 4px 0 0; }
 @media(max-width:740px) { .ops-insights { grid-template-columns: 1fr; } }
+.ops-health + .ops-health { margin-top: 18px; }
 .ops-blockers { margin: 8px 0 16px; padding-left: 20px; line-height: 1.6; }
 .ops-danger { border: 1px solid #9f1239; border-radius: 8px; background: #9f1239; padding: 8px 12px; color: white; min-height: 40px; }
 .ops-danger:hover { background: #881337; }

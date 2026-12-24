@@ -1,4 +1,8 @@
-# Phase 2 engineering status
+# Development status
+
+Phase 7 local engineering is complete, and live calling is blocked on the owner's Sarvam account. See [the Phase 7 tracker](PHASE_7_EXECUTION_TRACKER.md). Phase 8 has not started. The Phase 2 record below is historical.
+
+## Phase 2 engineering status
 
 **Verdict: PARTIAL.** Local transport, request budget, checkpointed ingestion, and a disposable sandbox reschedule have verification evidence. See [the Phase 2 report](PHASE_2_TEST_REPORT.md) for remaining acceptance work.
 
@@ -15,7 +19,7 @@
 
 The prior concurrent smoke assertion accepted one claimed job and raced the background worker. The revised smoke runs on a dedicated database without a background worker, explicitly executes a heartbeat through the batch and synchronizes two independent database sessions before claiming. CI runs the same PostgreSQL check. This verifies Phase 1 worker behavior and lays the groundwork for future ingestion tests.
 
-## Commands and results
+### Commands and results
 
 - `PYTHONPATH=backend python -m pytest backend/tests -q` → 3 passed, 0 failed, 0 skipped. One dependency deprecation warning.
 - `npm --prefix frontend run build` → passed.
