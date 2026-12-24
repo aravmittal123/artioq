@@ -26,6 +26,26 @@ OUTCOMES = {
         'hi': 'कूरियर इस पिन कोड पर डिलीवरी नहीं कर सकता। पता बदलने का अनुरोध नहीं भेजा गया।',
         'ta': 'இந்த அஞ்சல் குறியீட்டிற்கு கூரியர் மூலம் டெலிவரி செய்ய முடியாது. முகவரி மாற்றக் கோரிக்கை அனுப்பப்படவில்லை.',
     },
+    'address_prompt': {
+        'en': 'Please confirm this delivery address: ',
+        'hi': 'कृपया डिलीवरी के इस पते की पुष्टि करें: ',
+        'ta': 'இந்த டெலிவரி முகவரியை உறுதிப்படுத்துங்கள்: ',
+    },
+    'address_confirm_instruction': {
+        'en': '. Reply yes to confirm.',
+        'hi': '। पुष्टि के लिए हाँ लिखें।',
+        'ta': '. உறுதிப்படுத்த ஆம் என்று பதிலளியுங்கள்.',
+    },
+    'address_missing': {
+        'en': 'Please supply a street address, city, and six-digit delivery pincode.',
+        'hi': 'कृपया गली या मकान का पता, शहर और छह अंकों का पिन कोड दें।',
+        'ta': 'தெரு முகவரி, நகரம், ஆறு இலக்க அஞ்சல் குறியீடு ஆகியவற்றைக் கொடுங்கள்.',
+    },
+    'address_fields': {
+        'en': 'Which fields should I change? Use line1: …; landmark: …; city: …; pincode: …',
+        'hi': 'पते में क्या बदलना है? मकान या गली, पहचान की जगह, शहर या पिन कोड बताइए।',
+        'ta': 'முகவரியில் எதை மாற்ற வேண்டும்? வீடு அல்லது தெரு, அடையாள இடம், நகரம் அல்லது அஞ்சல் குறியீட்டைச் சொல்லுங்கள்.',
+    },
     'ask_slot': {
         'en': 'Tell me the day and time for another delivery, for example “reschedule for tomorrow morning”.',
         'hi': 'दोबारा डिलीवरी के लिए दिन और समय बताइए, जैसे “कल सुबह”।',

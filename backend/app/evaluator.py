@@ -18,7 +18,7 @@ from app.nvidia import NvidiaProvider, suggest_clarification
 from app.console_health import observe
 from app.recovery import INDIA_TIME, Turn, blocked, process_turn
 from app.recovery_intent import Intent, Interpretation
-from app.recovery_copy import outcome
+from app.recovery_copy import OUTCOMES, outcome
 from app.recovery_policy import TurnDecision, decide_turn
 from app.state import transition
 from app.tms import Attempt, Gateway, TMSError
@@ -245,7 +245,7 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
             reply = f'Which request should I handle first? If you want to {labels[hint]}, please say so explicitly.'
     db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                    actor='agent', channel='evaluator',
-                   protected_text='Address proposal presented' if reply.startswith('Please confirm this delivery address:')
+                   protected_text='Address proposal presented' if reply.startswith(tuple(OUTCOMES['address_prompt'].values()))
                    else 'Prepaid request verified; payment link returned' if ' Payment link: ' in reply else reply))
     db.commit()
     return Replies(messages=[Reply(text=reply)])

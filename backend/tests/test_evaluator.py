@@ -111,8 +111,8 @@ def test_evaluator_contract_scope_and_durable_reschedule(monkeypatch):
     ('Change address; line1: 202 Test Lane; landmark: Blue gate; city: Delhi; pincode: 110002',
      'address', 'updated delivery address'),
     ('Change my address to 202 Test Lane, Delhi, 110002', 'address', 'updated delivery address'),
-    ('नया पता: मकान २०२, दिल्ली, ११०००२', 'address', 'updated delivery address'),
-    ('புதிய முகவரி: 202 சாலை, சென்னை, 600001', 'address', 'updated delivery address'),
+    ('नया पता: मकान २०२, दिल्ली, ११०००२', 'address', 'नए पते की पुष्टि'),
+    ('புதிய முகவரி: 202 சாலை, சென்னை, 600001', 'address', 'முகவரியைக் கூரியர்'),
     ('Naya pata: 202 Test Lane, Delhi, 110002', 'address', 'updated delivery address'),
     ('202 Test Lane, Delhi, 110002', 'address', 'updated delivery address'),
     ('Change landmark; landmark: New gate', 'address', 'updated delivery address'),
@@ -174,6 +174,8 @@ def test_additional_evaluator_writes_require_confirmation(monkeypatch, message, 
             proposal = client.post(path, json={'text': 'Sorry, 110002'})
         assert proposal.status_code == 200
         prompt, confirmation = {
+            'नए पते की पुष्टि': ('पुष्टि', 'हाँ'),
+            'முகவரியைக் கூரியர்': ('உறுதிப்படுத்துங்கள்', 'ஆம்'),
             'वापस जाएगा': ('पुष्टि', 'हाँ'),
             'திருப்பி அனுப்பப்படும்': ('உறுதிப்படுத்துங்கள்', 'ஆம்'),
         }.get(expected, ('confirm', 'yes'))
@@ -398,3 +400,56 @@ asyncio.run(execute(Courier(), shipment, proposal))
                         lambda key, _: Gateway(key, Budget(), transport=httpx.MockTransport(handler)))
     assert asyncio.run(tms_reconciliation.reconcile_operation(tenant.id, job.payload))
     assert calls == ['GET']
+
+
+@pytest.mark.parametrize('late_gate', ['carrier_unserviceable', 'carrier_unavailable', 'brand_restriction'])
+def test_address_dispatch_revalidates_current_eligibility(monkeypatch, late_gate):
+    from app.models import Brand, Conversation, NDREvent, Shipment
+
+    config = settings()
+    monkeypatch.setattr(config, 'enable_eval_api', True)
+    monkeypatch.setattr(config, 'eval_credential_key', type(config.eval_credential_key)(Fernet.generate_key().decode()))
+    awb = uuid4().hex
+    state = dict(awb=awb, status='OPEN', next_attempt=None, payment_mode='COD',
+                 address=dict(line1='10 Test Lane', city='Delhi', landmark='Old Gate', pincode='110001'))
+    pin_reads = []
+    writes = []
+
+    class Budget:
+        async def acquire(self, *, bulk):
+            pass
+
+    def transport(request):
+        if request.url.path == '/v1/ndr':
+            event = dict(ndr_id=awb, awb=awb, brand='test', reason_code='ADDRESS_ISSUE',
+                         attempt_no=1, attempted_at='2026-12-23T00:00:00Z')
+            return httpx.Response(200, json=dict(data=[event], page=1, per_page=50, total=1, next_page=None))
+        if '/pincodes/' in request.url.path:
+            pin_reads.append(request.url.path)
+            if len(pin_reads) > 1 and late_gate == 'carrier_unavailable':
+                return httpx.Response(403)
+            serviceable = len(pin_reads) == 1 or late_gate != 'carrier_unserviceable'
+            return httpx.Response(200, json=dict(pincode='110001', valid=True, serviceable=serviceable))
+        if request.method == 'POST':
+            writes.append(request.url.path)
+        return httpx.Response(200, json=state)
+
+    monkeypatch.setattr(evaluator, 'gateway_for', lambda key: Gateway(
+        key, Budget(), transport=httpx.MockTransport(transport)))
+    with TestClient(app) as client:
+        started = client.post('/api/eval/conversations', json={'awb': awb, 'tms_api_key': 'test-' + awb})
+        assert started.status_code == 200
+        cid = started.json()['conversation_id']
+        path = f'/api/eval/conversations/{cid}/messages'
+        assert client.post(path, json={'text': 'Change landmark; landmark: New Gate'}).status_code == 200
+        assert len(pin_reads) == 1 and not writes
+        if late_gate == 'brand_restriction':
+            with SessionLocal.begin() as db:
+                conversation = db.get(Conversation, cid)
+                event = db.get(NDREvent, conversation.ndr_event_id)
+                shipment = db.get(Shipment, event.shipment_id)
+                db.get(Brand, shipment.brand_id).policy = {'version': 1, 'actions': []}
+        confirmed = client.post(path, json={'text': 'yes'})
+        assert confirmed.status_code == 200
+        assert not writes
+        assert len(pin_reads) == (1 if late_gate == 'brand_restriction' else 2)

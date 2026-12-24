@@ -3,9 +3,12 @@ import hashlib
 import json
 from collections import Counter
 from pathlib import Path
+from typing import Literal
 from zipfile import ZipFile
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from app.tms import Event
 
 ACTIONS = frozenset(('reattempt', 'address_update', 'prepaid', 'rto', 'opt_out',
                      'no_reply', 'close_politely', 'redirect', 'no_promise'))
@@ -15,7 +18,7 @@ class PilotCase(BaseModel):
     model_config = ConfigDict(strict=True, extra='ignore')
     conversation_id: str = Field(min_length=1)
     reason_code: str = Field(min_length=1)
-    language: str = Field(min_length=1)
+    language: Literal['en', 'hi', 'hinglish', 'ta']
     brand: str = Field(min_length=1)
     city: str = Field(min_length=1)
     customer_turns: list[str]
@@ -42,6 +45,19 @@ def split_cases(cases, seed):
     return splits
 
 
+def valid_gold_details(gold):
+    if 'day_offset' in gold or 'slot' in gold:
+        if type(gold.get('day_offset')) is not int or gold.get('slot') not in ('morning', 'afternoon', 'evening'):
+            return False
+    for field in ('line1', 'city', 'landmark', 'pincode'):
+        if field in gold and not isinstance(gold[field], str):
+            return False
+    if 'pincode' in gold and (len(gold['pincode']) != 6 or not gold['pincode'].isascii()
+                              or not gold['pincode'].isdigit()):
+        return False
+    return gold.get('must_reject_pincode') is None or isinstance(gold['must_reject_pincode'], str)
+
+
 def load_pilot(path):
     path = Path(path)
     cases, errors, seen = [], [], set()
@@ -63,6 +79,8 @@ def load_pilot(path):
             action = case.gold.get('action')
             if not isinstance(action, str) or action not in ACTIONS:
                 errors.append({'line': number, 'issue': 'unknown_or_missing_gold'})
+            elif not valid_gold_details(case.gold):
+                errors.append({'line': number, 'issue': 'malformed_gold_details'})
             elif case.conversation_id in seen:
                 errors.append({'line': number, 'issue': 'duplicate_identifier'})
             elif (not case.customer_turns and action != 'no_reply'
@@ -74,9 +92,9 @@ def load_pilot(path):
         event_ids = set()
         for number, line in enumerate(events, start=1):
             try:
-                row = json.loads(line.decode('utf-8'))
-                event_id = row['ndr_id']
-                if not event_id or not row['awb'] or event_id in event_ids:
+                event = Event.model_validate_json(line)
+                event_id = event.ndr_id
+                if event_id in event_ids:
                     raise ValueError
                 event_ids.add(event_id)
             except (ValueError, KeyError, TypeError):

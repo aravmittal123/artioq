@@ -324,7 +324,7 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
     reply = None
     if (decision == TurnDecision.CONTINUE and interpretation.primary == Intent.REATTEMPT
             and 'reattempt' in policy.actions):
-        confirm, reply = REPLIES[interpretation.language]
+        confirm, reply = REPLIES[conversation.language]
         active = db.scalar(select(Proposal).where(
             Proposal.tenant_id == conversation.tenant_id, Proposal.conversation_id == conversation.id,
             Proposal.revision == conversation.revision,
@@ -358,7 +358,7 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
                 )
                 db.add(next_proposal)
                 db.flush()
-                slot = SLOT_NAMES.get(interpretation.language, {}).get(attempt.slot, attempt.slot)
+                slot = SLOT_NAMES.get(conversation.language, {}).get(attempt.slot, attempt.slot)
                 reply = confirm.format(date=attempt.date.isoformat(), slot=slot)
             else:
                 if conversation.state == 'CONTACTED':

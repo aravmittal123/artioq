@@ -15,7 +15,10 @@ def test_pilot_validation_reports_bad_records_without_exposing_text(tmp_path):
             json.dumps(row, ensure_ascii=False).encode(),
             json.dumps(row).encode(), b'\xff', json.dumps(missing_gold).encode(),
         ]))
-        archive.writestr('ndr_events.jsonl', '{"ndr_id":"event","awb":"test"}')
+        archive.writestr('ndr_events.jsonl', json.dumps(dict(
+            ndr_id='event', awb='test', brand='Synthetic', reason_code='CUSTOMER_NOT_REACHABLE',
+            attempt_no=1, attempted_at='2026-12-23T00:00:00Z',
+        )))
     cases, manifest = load_pilot(path)
     assert len(cases) == manifest['conversations_valid'] == 1
     assert manifest['conversations_discovered'] == 4

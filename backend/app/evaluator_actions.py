@@ -174,17 +174,19 @@ async def prepare(gateway, awb, action, message, *, collecting_address=False, pr
     edits = (prior_address | {'pincode': correction[1]}) if correction else address_edits(
         normalized, contextual=collecting_address)
     if not edits:
-        return None, 'Which fields should I change? Use line1: …; landmark: …; city: …; pincode: …'
+        return None, outcome('address_fields', language)
     current = {field: (state.address or {}).get(field) or '' for field in FIELDS}
     desired = current | edits
     if (any(not desired[field] for field in ('line1', 'city', 'pincode'))
             or any(len(value) > 200 for value in desired.values())
             or not re.fullmatch(r'[1-9][0-9]{5}', desired['pincode'])):
-        return None, 'Please supply a street address, city, and six-digit delivery pincode.'
+        return None, outcome('address_missing', language)
     if not await gateway.serviceable(desired['pincode']):
         return None, outcome('pincode_unserviceable', language)
-    return {'before': current, 'desired': desired}, 'Please confirm this delivery address: ' + ', '.join(
-        desired[field] for field in FIELDS if desired[field]) + '. Reply yes to confirm.'
+    return {'before': current, 'desired': desired}, (
+        outcome('address_prompt', language) + ', '.join(desired[field] for field in FIELDS if desired[field])
+        + outcome('address_confirm_instruction', language)
+    )
 
 
 def reserve(expected, shipment):
