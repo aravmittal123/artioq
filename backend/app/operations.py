@@ -1,6 +1,7 @@
 """Tenant-scoped read models and operator messaging for the console."""
 from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import Literal
+from datetime import date, datetime, time, timedelta
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, select, text
 from sqlalchemy.orm import Session
@@ -8,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.config import settings
 from app.models import Brand, Conversation, Message, NDREvent, Proposal, Shipment, TimelineEvent, TMSOperation, User
-from app.recovery import blocked
+from app.recovery import INDIA_TIME, blocked
 from app.security import current_user, require_membership
 
 router = APIRouter(prefix='/api/v1/tenants/{tenant_id}/operations')
@@ -41,7 +42,11 @@ def overview(tenant_id: str, user: User = Depends(current_user), db: Session = D
 def capabilities(tenant_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_membership(tenant_id, user, db)
     config = settings()
-    return {'ai_clarification_configured': bool(config.enable_nvidia_clarification and config.nvidia_model
+    observations = db.execute(text("""SELECT component,status,observed_at,
+        observed_at < clock_timestamp() - interval '10 minutes' AS stale FROM console_health""")).mappings()
+    return {'observations': {row['component']: {'status': 'stale' if row['stale'] else row['status'],
+                                               'observed_at': row['observed_at']} for row in observations},
+            'ai_clarification_configured': bool(config.enable_nvidia_clarification and config.nvidia_model
                                               and config.nvidia_api_key.get_secret_value()),
             'messaging_channel': 'web_chat', 'outreach_mode': 'simulator' if config.enable_outreach_simulator else 'disabled'}
 
@@ -67,6 +72,9 @@ def summary(event, shipment, conversation, brand):
 def queue(tenant_id: str, q: str = Query('', max_length=100), state: str = Query('', max_length=40),
           reason: str = Query('', max_length=80), offset: int = Query(0, ge=0), limit: int = Query(25, ge=1, le=100),
           conversations: bool = False, sort: Literal['newest', 'oldest'] = 'newest',
+          brand: str = Query('', max_length=120), owner: Literal['', 'AI', 'HUMAN', 'unassigned'] = '',
+          channel: Literal['', 'chat', 'voice', 'simulator', 'evaluator'] = '',
+          from_date: date | None = None, to_date: date | None = None,
           user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_membership(tenant_id, user, db)
     query = event_rows(tenant_id)
@@ -78,6 +86,19 @@ def queue(tenant_id: str, q: str = Query('', max_length=100), state: str = Query
         query = query.where(func.coalesce(Conversation.state, 'NEW') == state)
     if reason:
         query = query.where(NDREvent.reason == reason)
+    if brand:
+        query = query.where(Brand.name == brand)
+    if owner:
+        query = query.where(Conversation.owner.is_(None) if owner == 'unassigned' else Conversation.owner == owner)
+    if channel:
+        query = query.where(select(Message.id).where(Message.tenant_id == tenant_id,
+            Message.conversation_id == Conversation.id, Message.channel == channel).exists())
+    if from_date and to_date and from_date > to_date:
+        raise HTTPException(422, 'Invalid date range')
+    if from_date:
+        query = query.where(NDREvent.occurred_at >= datetime.combine(from_date, time.min, INDIA_TIME))
+    if to_date and to_date != date.max:
+        query = query.where(NDREvent.occurred_at < datetime.combine(to_date + timedelta(days=1), time.min, INDIA_TIME))
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     order = (NDREvent.occurred_at.desc(), NDREvent.id.desc()) if sort == 'newest' else (
         NDREvent.occurred_at, NDREvent.id)
@@ -86,20 +107,22 @@ def queue(tenant_id: str, q: str = Query('', max_length=100), state: str = Query
 
 
 @router.get('/queue/{event_id}')
-def detail(tenant_id: str, event_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def detail(tenant_id: str, event_id: str, message_offset: int = Query(0, ge=0),
+           user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_membership(tenant_id, user, db)
     row = db.execute(event_rows(tenant_id).where(NDREvent.id == event_id)).one_or_none()
     if not row:
         raise HTTPException(404, 'NDR event not found')
     event, shipment, conversation, _ = row
     result = summary(*row)
-    result.update(messages=[], proposal=None, opted_out=blocked(db, tenant_id, shipment.id))
+    result.update(messages=[], has_older_messages=False, proposal=None, opted_out=blocked(db, tenant_id, shipment.id))
     if conversation:
         messages = db.scalars(select(Message).where(
             Message.tenant_id == tenant_id, Message.conversation_id == conversation.id,
-        ).order_by(Message.created_at.desc(), Message.id.desc()).limit(100)).all()
+        ).order_by(Message.created_at.desc(), Message.id.desc()).offset(message_offset).limit(51)).all()
+        result['has_older_messages'] = len(messages) > 50
         result['messages'] = [{'id': m.id, 'actor': m.actor, 'channel': m.channel,
-                               'text': m.protected_text, 'at': m.created_at} for m in reversed(messages)]
+                               'text': m.protected_text, 'at': m.created_at} for m in reversed(messages[:50])]
         proposal = db.scalar(select(Proposal).where(
             Proposal.tenant_id == tenant_id, Proposal.conversation_id == conversation.id,
             Proposal.revision == conversation.revision))

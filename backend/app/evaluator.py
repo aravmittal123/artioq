@@ -14,6 +14,7 @@ from app.db import get_db
 from app.evaluator_actions import PIN_CORRECTION, address_edits, execute, normalize_message, prepare, requested_action
 from app.models import Conversation, Message, NDREvent, Proposal, Shipment, Tenant
 from app.nvidia import NvidiaProvider, suggest_clarification
+from app.console_health import observe
 from app.recovery import INDIA_TIME, Turn, blocked, process_turn
 from app.recovery_intent import Intent, Interpretation
 from app.recovery_copy import outcome
@@ -227,10 +228,10 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
     if (config.enable_nvidia_clarification and decision == TurnDecision.CONTINUE
             and not result.get('reply') and result['interpretation']['needs_clarification']
             and result['interpretation']['secondary']):
-        hint = await suggest_clarification(
-            Interpretation.model_validate(result['interpretation']),
-            NvidiaProvider(config.nvidia_api_key.get_secret_value(), config.nvidia_model),
-        )
+        provider = NvidiaProvider(config.nvidia_api_key.get_secret_value(), config.nvidia_model)
+        hint = await suggest_clarification(Interpretation.model_validate(result['interpretation']), provider)
+        if provider.usage['requests']:
+            observe('ai_clarification', 'healthy' if hint else 'degraded')
         if hint and conversation.language == 'en':
             labels = {Intent.ADDRESS: 'correct the address', Intent.PREPAID: 'request a prepaid link',
                       Intent.REFUSAL: 'return the parcel', Intent.REATTEMPT: 'reschedule delivery'}

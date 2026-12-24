@@ -7,7 +7,7 @@ type Overview = { events: number; conversations: number; resolved: number; needs
 type Detail = Row & { opted_out: boolean; messages: { id: string; actor: string; text: string; at: string }[]; proposal: { id: string; action: string; confirmation: string; operation: string | null } | null }
 type Event = { type: string; at: string; data: { status?: string; owner?: string } }
 type Health = { status: string; next_page: number | null; last_completed_scan_at: string | null; uncertain_writes: number; reconciled_operations: number; metrics: { requests: number; rate_limited: number; retries: number } | null }
-type Capabilities = { ai_clarification_configured: boolean; messaging_channel: string; outreach_mode: string }
+type Capabilities = { ai_clarification_configured: boolean; messaging_channel: string; outreach_mode: string; observations: Record<string, { status: string; observed_at: string }> }
 const pages = ['Overview', 'NDR queue', 'Conversations', 'Integration health'] as const
 type Page = typeof pages[number]
 const text = (value: string) => value.toLowerCase().replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
@@ -25,6 +25,8 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
   const [reason, setReason] = useState('')
   const [sort, setSort] = useState('newest')
   const [offset, setOffset] = useState(0)
+  const [messageOffset, setMessageOffset] = useState(0)
+  const [filters, setFilters] = useState({ brand: '', owner: '', channel: '', from_date: '', to_date: '' })
   const [selection, setSelection] = useState<Row>()
   const [selected, setSelected] = useState<Detail>()
   const [timeline, setTimeline] = useState<Event[]>([])
@@ -72,6 +74,7 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
         } else {
           const params = new URLSearchParams({ q: search, state, reason, sort, offset: String(page === 'Overview' ? 0 : offset),
             limit: page === 'Overview' ? '8' : '25', conversations: String(page === 'Conversations') })
+          for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
           const [totals, queue] = await Promise.all([
             api<Overview>(base + '/operations/overview'),
             api<{ total: number; items: Row[] }>(base + '/operations/queue?' + params),
@@ -86,13 +89,13 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
     const debounce = window.setTimeout(load, 180)
     const timer = window.setInterval(load, 15000)
     return () => { active = false; clearTimeout(debounce); clearInterval(timer) }
-  }, [tenant, page, search, state, reason, sort, offset, refresh])
+  }, [tenant, page, search, state, reason, sort, offset, refresh, filters])
 
   useEffect(() => {
     if (!selection || !tenant) return
     let active = true
     const load = () => Promise.all([
-      api<Detail>(base + '/operations/queue/' + selection.event_id),
+      api<Detail & { has_older_messages: boolean }>(base + '/operations/queue/' + selection.event_id + '?message_offset=' + messageOffset),
       api<Event[]>(base + '/shipments/' + selection.shipment_id + '/timeline'),
     ]).then(([record, events]) => {
       if (active) { setSelected(record); setTimeline(events); setDetailError('') }
@@ -100,9 +103,10 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
     load()
     const interval = window.setInterval(load, 15000)
     return () => { active = false; clearInterval(interval) }
-  }, [tenant, selection, refresh])
+  }, [tenant, selection, refresh, messageOffset])
 
   function open(row?: Row) {
+    setMessageOffset(0)
     setSelection(row); setSelected(undefined); setTimeline([]); setDetailError(''); setNotice(''); setLink(''); setMessage('')
   }
 
@@ -165,6 +169,8 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
           'Rate limits': health.metrics?.rate_limited ?? '—', 'Retries': health.metrics?.retries ?? '—',
           'Uncertain writes': health.uncertain_writes, 'Reconciled operations': health.reconciled_operations,
           ...(capabilities ? { 'AI clarification': capabilities.ai_clarification_configured ? 'Configured' : 'Disabled',
+            'AI last observed': capabilities.observations.ai_clarification ? text(capabilities.observations.ai_clarification.status) + ' · ' + date(capabilities.observations.ai_clarification.observed_at) : 'Not observed',
+            'Job runner last seen': capabilities.observations.job_runner ? text(capabilities.observations.job_runner.status) + ' · ' + date(capabilities.observations.job_runner.observed_at) : 'Not observed',
             'Customer messaging': text(capabilities.messaging_channel), 'Outreach': text(capabilities.outreach_mode) } : {})
         }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       </section>}
@@ -178,6 +184,17 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
             <label><span>NDR reason</span><select value={reason} onChange={e => {setReason(e.target.value);setOffset(0)}}>
               <option value="">All reasons</option>{Object.keys(summary?.reasons ?? {}).sort().map(item =>
                 <option key={item} value={item}>{text(item)}</option>)}</select></label></div>
+          <details><summary>More filters</summary><div className="ops-filters">
+            {(['brand', 'from_date', 'to_date'] as const).map((key) =>
+              <label key={key}>{({brand: 'Brand', from_date: 'From date (IST)', to_date: 'Through date (IST)'})[key]}
+                <input type={key === 'brand' ? 'text' : 'date'} value={filters[key]} onChange={e => {
+                  setFilters({ ...filters, [key]: e.target.value }); setOffset(0)
+                }} /></label>)}
+            {(['owner', 'channel'] as const).map(key => <label key={key}>{text(key)}
+              <select value={filters[key]} onChange={e => {setFilters({ ...filters, [key]: e.target.value });setOffset(0)}}>
+                <option value="">All</option>{(key === 'owner' ? ['AI','HUMAN','unassigned'] : ['chat','voice','simulator','evaluator']).map(
+                  value => <option key={value} value={value}>{text(value)}</option>)}</select></label>)}
+          </div></details>
           <div className="ops-table"><table><thead><tr><th>Shipment AWB</th><th>NDR reason</th><th>Recovery state</th><th>Attempted (IST)</th></tr></thead>
             <tbody>{visible.map(row => <tr key={row.event_id} className={selection?.event_id === row.event_id ? 'is-selected' : ''}>
               <td><button className="ops-link" onClick={() => open(row)}>{row.awb}</button><small>{row.brand ?? '—'}</small></td>
@@ -222,6 +239,9 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
                 '/conversations/' + selected.conversation_id + '/ownership/' + (selected.owner === 'HUMAN' ? 'release' : 'takeover'))}>
                 {selected.owner === 'HUMAN' ? 'Release to automation' : 'Take over'}</button>}
             <ul className="ops-thread">{selected.messages.map(item => <li key={item.id}><small>{text(item.actor)} · {date(item.at)}</small><p>{item.text}</p></li>)}</ul>
+            {messageOffset > 0 && <button className="ops-secondary" onClick={() => setMessageOffset(Math.max(0, messageOffset - 50))}>Newer messages</button>}
+            {'has_older_messages' in selected && Boolean(selected.has_older_messages) &&
+              <button className="ops-secondary" onClick={() => setMessageOffset(messageOffset + 50)}>Older messages</button>}
             {!selected.messages.length && <p>No conversation messages yet.</p>}
             {selected.owner === 'HUMAN' && !selected.opted_out && <form onSubmit={event => {
               event.preventDefault(); perform('/operations/conversations/' + selected.conversation_id + '/messages',

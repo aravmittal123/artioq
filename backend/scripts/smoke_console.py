@@ -8,10 +8,11 @@ from datetime import datetime, timedelta
 from uuid import uuid4
 
 import httpx
+from sqlalchemy import select, text
 from playwright.sync_api import expect, sync_playwright
 
 from app.db import SessionLocal, engine
-from app.models import Membership, NDREvent, Shipment, Tenant, User
+from app.models import Conversation, Membership, Message, NDREvent, Proposal, Shipment, Tenant, User
 from app.recovery import INDIA_TIME
 from app.security import passwords
 
@@ -86,11 +87,35 @@ def main():
                     page.get_by_role('link', name='Open customer recovery link').click()
                 customer = popup.value
                 expect(customer.get_by_text('The courier couldn’t locate', exact=False)).to_be_visible()
+                with SessionLocal.begin() as db:
+                    conversation = db.scalar(select(Conversation).where(Conversation.tenant_id == tenant.id))
+                    proposal = db.scalar(select(Proposal).where(Proposal.conversation_id == conversation.id))
+                    db.execute(text("""INSERT INTO tms_reattempts(operation_id, tenant_id, awb, attempt_date, slot, status)
+                        VALUES (CAST(:id AS uuid),:tenant,:awb,CAST(:day AS date),'morning','verified')"""),
+                        {'id': proposal.id, 'tenant': tenant.id, 'awb': awb, 'day': day.isoformat()})
+                customer.reload()
+                expect(customer.get_by_text('Courier verified the new delivery slot.')).to_be_visible()
+                with SessionLocal.begin() as db:
+                    db.execute(text('DELETE FROM tms_reattempts WHERE tenant_id=:tenant'), {'tenant': tenant.id})
                 page.get_by_role('button', name='Take over').click()
                 page.get_by_label('Reply to customer').fill('Please check the proposed delivery date.')
                 page.get_by_role('button', name='Send to web chat').click()
                 customer.reload()
                 expect(customer.get_by_text('Please check the proposed delivery date.')).to_be_visible()
+                with SessionLocal.begin() as db:
+                    db.add_all([Message(tenant_id=tenant.id, conversation_id=conversation.id,
+                                       actor='agent', channel='chat', protected_text=f'Fixture note {i}')
+                                for i in range(51)])
+                page.get_by_role('button', name='Refresh').click()
+                page.get_by_role('button', name='Older messages').click()
+                expect(page.get_by_text('The courier couldn’t locate', exact=False)).to_be_visible()
+                customer.get_by_role('combobox').select_option('ta')
+                expect(customer.get_by_role('heading', name='டெலிவரி உதவி')).to_be_visible()
+                customer.get_by_role('combobox').select_option('en')
+                page.get_by_role('button', name='Release to automation').click()
+                expect(page.get_by_role('button', name='Take over')).to_be_visible()
+                page.get_by_role('button', name='Take over').press('Enter')
+                expect(page.get_by_role('button', name='Release to automation')).to_be_visible()
                 customer.get_by_label('Reply', exact=True).fill('செய்தி அனுப்ப வேண்டாம்')
                 customer.get_by_role('button', name='Send reply').click()
                 expect(customer.get_by_role('status')).to_contain_text('opted out')

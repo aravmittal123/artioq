@@ -6,6 +6,7 @@ from threading import Event
 import time
 from sqlalchemy.exc import SQLAlchemyError
 from app.config import settings
+from app.console_health import observe
 from app.db import SessionLocal
 from app.jobs import claim_due, finish
 from app.recovery_outreach import simulate_first_contact, simulate_reminder
@@ -47,6 +48,7 @@ def run_batch():
                 logging.warning('No handler for job %s', job.id)
                 finish(db, job, False)
                 failed += 1
+    observe('job_runner', 'degraded' if failed else 'healthy')
     return {'completed': completed, 'failed': failed}
 
 

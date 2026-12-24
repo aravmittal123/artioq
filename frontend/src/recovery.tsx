@@ -3,6 +3,13 @@ import React, { useEffect, useState } from 'react'
 type HistoryItem = { id: string; actor: string; channel: string; text: string }
 type Proposal = { proposal_id: string | null; date: string | null; slot: string | null; state: string; confirmation_status: string; operation: string | null; history: HistoryItem[] }
 
+const copy = {
+  en: ['Delivery recovery', 'Proposed delivery', 'Reply', 'Send reply', 'Confirm this slot', 'Stop messages', 'Conversation history', 'You have opted out of messages for this delivery.', 'Your confirmation has been recorded.', 'Courier verified the new delivery slot.', 'The courier’s shipment record matches your requested slot.', 'We’re checking whether the courier applied the change.', 'The courier update could not be applied. Please contact the delivery team.', 'Your message could not be confirmed. Try again using your recovery link.', 'This delivery link is unavailable or has expired.'],
+  hi: ['डिलीवरी सहायता', 'प्रस्तावित डिलीवरी', 'जवाब', 'जवाब भेजें', 'यह समय पक्का करें', 'संदेश बंद करें', 'बातचीत का इतिहास', 'इस डिलीवरी के लिए संदेश बंद कर दिए गए हैं।', 'आपकी पुष्टि दर्ज हो गई है।', 'कूरियर ने नया समय पक्का किया।', 'कूरियर का रिकॉर्ड आपके चुने हुए समय से मेल खाता है।', 'हम जाँच रहे हैं कि कूरियर ने बदलाव किया है या नहीं।', 'कूरियर अपडेट नहीं हो सका। डिलीवरी टीम से संपर्क करें।', 'संदेश की पुष्टि नहीं हुई। अपने लिंक से फिर कोशिश करें।', 'यह लिंक उपलब्ध नहीं है या इसकी अवधि समाप्त हो गई है।'],
+  hinglish: ['Delivery help', 'Delivery ka naya time', 'Jawaab', 'Jawaab bhejein', 'Yeh slot confirm karein', 'Messages band karein', 'Pichhli baatcheet', 'Is delivery ke messages band ho gaye hain.', 'Aapki confirmation darj ho gayi hai.', 'Courier ne naya slot confirm kiya.', 'Courier ka record aapke slot se match karta hai.', 'Hum courier ka update check kar rahe hain.', 'Courier update nahi hua. Delivery team se baat karein.', 'Jawaab confirm nahi hua. Apne link se phir try karein.', 'Yeh link unavailable hai ya expire ho gaya hai.'],
+  ta: ['டெலிவரி உதவி', 'முன்மொழியப்பட்ட டெலிவரி', 'பதில்', 'பதிலை அனுப்பவும்', 'இந்த நேரத்தை உறுதிசெய்யவும்', 'செய்திகளை நிறுத்தவும்', 'உரையாடல் வரலாறு', 'இந்த டெலிவரிக்கான செய்திகள் நிறுத்தப்பட்டன.', 'உங்கள் உறுதிப்படுத்தல் பதிவானது.', 'புதிய நேரத்தை கூரியர் உறுதிசெய்தார்.', 'கூரியர் பதிவு நீங்கள் கேட்ட நேரத்துடன் பொருந்துகிறது.', 'கூரியர் மாற்றத்தைச் செய்தாரா என்று சரிபார்க்கிறோம்.', 'கூரியர் மாற்றம் செய்ய முடியவில்லை. டெலிவரி குழுவைத் தொடர்புகொள்ளுங்கள்.', 'பதில் உறுதியாகவில்லை. உங்கள் இணைப்பில் மீண்டும் முயலுங்கள்.', 'இந்த இணைப்பு கிடைக்கவில்லை அல்லது காலாவதியானது.'],
+}
+
 export function RecoveryChat() {
   const [credentials] = useState(() => ({
     conversation: new URLSearchParams(location.search).get('conversation'),
@@ -13,6 +20,8 @@ export function RecoveryChat() {
   const [feedback, setFeedback] = useState('Loading your delivery proposal…')
   const [pending, setPending] = useState(false)
   const [closed, setClosed] = useState(false)
+  const [language, setLanguage] = useState<keyof typeof copy>('en')
+  const t = copy[language]
   const endpoint = '/api/v1/customer/recovery/' + encodeURIComponent(credentials.conversation || '')
   const authorization = 'Bearer ' + credentials.token
 
@@ -73,26 +82,30 @@ export function RecoveryChat() {
 
   return <main className="login customer-chat"><section className="login-card customer-card">
     <img src="/artioq-logo.png" alt="Artioq Smart Logistics" />
-    <h1>Delivery recovery</h1>
-    {proposal?.proposal_id && !closed && <p>Proposed delivery: <strong>{proposal.date}, {proposal.slot}</strong> (India time)</p>}
-    {!closed && proposal?.operation === 'verified' && <p><strong>Courier verified the new delivery slot.</strong></p>}
-    {!closed && proposal?.operation === 'observed_match' && <p><strong>The courier’s shipment record matches your requested slot.</strong></p>}
-    {!closed && proposal?.operation === 'uncertain' && <p>We’re checking whether the courier applied the change.</p>}
-    {!closed && proposal?.operation === 'rejected' && <p>The courier update could not be applied. Please contact the delivery team.</p>}
-    <p role="status">{feedback}</p>
-    {!!proposal?.history.length && <ol className="customer-history" aria-label="Conversation history">
+    <label>Language / भाषा / மொழி<select value={language} onChange={e => setLanguage(e.target.value as keyof typeof copy)}>
+      <option value="en">English</option><option value="hi">हिन्दी</option><option value="hinglish">Hinglish</option><option value="ta">தமிழ்</option>
+    </select></label>
+    <h1>{t[0]}</h1>
+    {proposal?.proposal_id && !closed && <p>{t[1]}: <strong>{proposal.date}, {proposal.slot}</strong> (IST)</p>}
+    {!closed && proposal?.operation === 'verified' && <p><strong>{t[9]}</strong></p>}
+    {!closed && proposal?.operation === 'observed_match' && <p><strong>{t[10]}</strong></p>}
+    {!closed && proposal?.operation === 'uncertain' && <p>{t[11]}</p>}
+    {!closed && proposal?.operation === 'rejected' && <p>{t[12]}</p>}
+    <p role="status">{closed ? t[7] : feedback.startsWith(copy.en[8]) ? t[8]
+      : feedback === copy.en[13] ? t[13] : feedback === copy.en[14] ? t[14] : feedback}</p>
+    {!!proposal?.history.length && <ol className="customer-history" aria-label={t[6]}>
       {proposal.history.map(item => <li key={item.id} data-actor={item.actor}>
         <strong>{item.channel === 'simulator' ? 'Simulated outreach' : item.actor === 'operator' ? 'Delivery team' : item.actor === 'agent' ? 'Artioq' : 'You'}</strong>
         {item.text}
       </li>)}
     </ol>}
     {proposal && !closed && <form onSubmit={event => { event.preventDefault(); send(message) }}>
-      <label>Reply<input value={message} onChange={event => setMessage(event.target.value)}
-        required maxLength={2000} placeholder="Reply yes or STOP" /></label>
-      <button disabled={pending} type="submit">Send reply</button>
+      <label>{t[2]}<input value={message} onChange={event => setMessage(event.target.value)}
+        required maxLength={2000} /></label>
+      <button disabled={pending} type="submit">{t[3]}</button>
       {proposal.proposal_id && proposal.confirmation_status === 'pending' && proposal.state !== 'HUMAN_OWNED' &&
-        <button disabled={pending} type="button" onClick={() => send('yes')}>Confirm this slot</button>}
-      <button disabled={pending} type="button" onClick={() => send('STOP')}>Stop messages</button>
+        <button disabled={pending} type="button" onClick={() => send(({en:'yes',hi:'हाँ',hinglish:'haan',ta:'ஆம்'})[language])}>{t[4]}</button>}
+      <button disabled={pending} type="button" onClick={() => send('STOP')}>{t[5]}</button>
     </form>}
   </section></main>
 }

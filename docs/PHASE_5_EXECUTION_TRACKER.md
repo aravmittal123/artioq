@@ -13,3 +13,11 @@ Baseline: Phase 4 commit `5a170b0`. The previous portal was a login screen plus 
 | Verification | TypeScript and Vite, backend regression and a real browser against the built app with isolated PostgreSQL. | Full Phase 5 browser matrix and hosted acceptance. |
 
 Build with `npm --prefix frontend run build`. For the browser smoke, install Playwright in the test environment, use a migrated isolated local PostgreSQL database, set `ARTIOQ_POSTGRES_TESTS=1` and `PYTHONPATH=backend`, then run `python backend/scripts/smoke_console.py`. Set `ARTIOQ_BROWSER_CHANNEL=msedge` for installed Edge, or install Playwright Chromium. The smoke uses synthetic records and a temporary loopback server. It does not call the courier or an external messaging provider.
+
+## Follow-up verification
+
+- Added date range in India time, brand, owner, and channel filters. Operator history now pages through 50 messages at a time.
+- Customer chat has an English, Hindi, Hinglish, and Tamil selector for core controls and courier statuses. Stored conversation text remains in its original language.
+- Migration `0009_console_health` stores observed job runner and AI clarification status. The UI reports stale and unobserved samples independently of configuration. This run did not generate a new live NVIDIA observation.
+- The local Edge smoke passed takeover, release, keyboard takeover, older history, Tamil selection, and verified courier status rendering. The latter was a persisted test fixture, not a new live courier write. Build and PostgreSQL regression passed with 86 tests.
+- Hosted deployment acceptance and a broader formal accessibility audit remain unverified.
