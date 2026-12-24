@@ -67,6 +67,18 @@ def run_batch():
     return {'completed': completed, 'failed': failed}
 
 
+def run_scheduled_jobs(seconds=10):
+    """Work through due jobs in one scheduler visit instead of leaving all but the first for the next one."""
+    deadline = time.monotonic() + seconds
+    totals = {'completed': 0, 'failed': 0}
+    while True:
+        batch = run_batch()
+        for key in totals:
+            totals[key] += batch[key]
+        if not any(batch.values()) or time.monotonic() >= deadline:
+            return totals
+
+
 def run():
     stopping = Event()
 
@@ -99,7 +111,7 @@ def run_scheduled_sync():
         return 'disabled'
     if not sync_due(config.tms_tenant_id, config.tms_sync_interval_seconds):
         return 'current'
-    return run_tms_batch(max_pages=5, seconds=20)
+    return run_tms_batch(max_pages=5, seconds=15)
 
 
 def run_tms_batch(max_pages=10, seconds=None):

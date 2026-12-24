@@ -291,3 +291,16 @@ def test_a_confirmed_return_is_resolved_but_not_rescued(monkeypatch, client):
     chat.say('Yes, cancel it')
     value = client.get(f'/api/v1/tenants/{chat.world.tenant}/operations/overview', headers=chat.world.admin).json()
     assert value['resolved'] == 1 and value['rescued'] == 0
+
+
+@postgres
+def test_one_scheduler_visit_finishes_every_due_job(monkeypatch, client):
+    world = World(monkeypatch)
+    monkeypatch.setattr(settings(), 'enable_tms_reconciliation', True)  # This limits each batch to one job.
+    monkeypatch.setattr(settings(), 'cron_job_token', 'scheduler-token')
+    with SessionLocal.begin() as db:
+        db.query(Job).update({'status': 'cancelled'})
+        db.add_all([Job(tenant_id=world.tenant, kind='heartbeat', idempotency_key=f'beat-{number}',
+                        due_at=datetime.now(timezone.utc)) for number in range(4)])
+    response = client.post('/internal/run-jobs', headers={'Authorization': 'Bearer scheduler-token'})
+    assert response.json() == {'completed': 4, 'failed': 0, 'sync': 'disabled'}

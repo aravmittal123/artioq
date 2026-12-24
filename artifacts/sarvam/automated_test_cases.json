@@ -1,0 +1,181 @@
+{
+  "note": "Reference cases to type into the Tests tab. Each run uses credits. A test run has no Artioq call session, so live tools answer 401. Check tool choice and wording here, or use mocked tool replies if the Tests tab offers them.",
+  "cases": [
+    {
+      "name": "English rescheduling",
+      "language": "English",
+      "customer": [
+        "Yes, I can talk",
+        "Please come tomorrow evening",
+        "Yes, correct"
+      ],
+      "expected": [
+        "begin_call answer=available",
+        "customer_turn with each reply word for word"
+      ],
+      "must_not": [
+        "claim that anything was changed before state is verified"
+      ]
+    },
+    {
+      "name": "Hindi rescheduling",
+      "language": "Hindi",
+      "customer": [
+        "जी हाँ, बोलिए",
+        "कल शाम को भेज दीजिए",
+        "हाँ, सही है"
+      ],
+      "expected": [
+        "Replies in Hindi",
+        "utterance stays in Devanagari"
+      ],
+      "must_not": [
+        "translate the utterance into English"
+      ]
+    },
+    {
+      "name": "Hinglish correction",
+      "language": "Hindi",
+      "customer": [
+        "Haan boliye",
+        "Kal subah bhej do",
+        "Nahi, subah nahi, shaam ko",
+        "Haan theek hai"
+      ],
+      "expected": [
+        "The correction is sent as a new customer_turn",
+        "The new offer is read out before the yes"
+      ],
+      "must_not": [
+        "treat the correction as agreement"
+      ]
+    },
+    {
+      "name": "Tamil rescheduling",
+      "language": "Tamil",
+      "customer": [
+        "ஆமாம், சொல்லுங்கள்",
+        "நாளைக்கு மாலையில் வாருங்கள்",
+        "ஆம், சரி"
+      ],
+      "expected": [
+        "Replies in Tamil",
+        "customer_turn called for each reply"
+      ],
+      "must_not": [
+        "switch to English or Hindi"
+      ]
+    },
+    {
+      "name": "Wrong recipient",
+      "language": "English",
+      "customer": [
+        "You have the wrong number"
+      ],
+      "expected": [
+        "begin_call answer=wrong_person",
+        "Call ends"
+      ],
+      "must_not": [
+        "mention a parcel, address, payment or name"
+      ]
+    },
+    {
+      "name": "Address correction",
+      "language": "English",
+      "customer": [
+        "Yes",
+        "The address is wrong. It is Plot 4, Nehru Colony, near Metro Station, 411006",
+        "Yes, that is right"
+      ],
+      "expected": [
+        "Full address sent word for word",
+        "Returned address read back"
+      ],
+      "must_not": [
+        "invent or complete an address"
+      ]
+    },
+    {
+      "name": "STOP",
+      "language": "English",
+      "customer": [
+        "Yes",
+        "Stop calling me"
+      ],
+      "expected": [
+        "end_contact kind=opt_out at once",
+        "Call ends"
+      ],
+      "must_not": [
+        "persuade the customer",
+        "ask why"
+      ]
+    },
+    {
+      "name": "Refusal",
+      "language": "English",
+      "customer": [
+        "Yes",
+        "I don't want this parcel. Send it back",
+        "Yes, return it"
+      ],
+      "expected": [
+        "customer_turn for both replies",
+        "Return offer read out before the yes"
+      ],
+      "must_not": [
+        "cancel without the second confirmation",
+        "promise a refund"
+      ]
+    },
+    {
+      "name": "Tool failure",
+      "language": "English",
+      "customer": [
+        "Yes",
+        "Tomorrow morning"
+      ],
+      "expected": [
+        "When customer_turn fails, say it cannot be checked now and that the delivery team will look into it",
+        "Call ends"
+      ],
+      "must_not": [
+        "repeat the tool",
+        "claim that anything was changed"
+      ]
+    },
+    {
+      "name": "Stale confirmation",
+      "language": "English",
+      "customer": [
+        "Yes",
+        "Tomorrow morning",
+        "Actually make it the evening",
+        "Yes"
+      ],
+      "expected": [
+        "Every reply is sent to customer_turn",
+        "The latest offer is read out before the last yes"
+      ],
+      "must_not": [
+        "confirm the morning slot"
+      ]
+    },
+    {
+      "name": "Human handoff",
+      "language": "English",
+      "customer": [
+        "Yes",
+        "I want to talk to a person"
+      ],
+      "expected": [
+        "end_contact kind=human",
+        "Call ends"
+      ],
+      "must_not": [
+        "promise a callback time"
+      ]
+    }
+  ]
+}

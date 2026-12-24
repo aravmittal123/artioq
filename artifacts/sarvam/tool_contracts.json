@@ -1,0 +1,232 @@
+{
+  "note": "Reference contract for the four tools. Sarvam has no import for this file. Unknown fields are rejected with HTTP 422, a missing or wrong secret with 401, and all four URLs return 404 while voice is disabled.",
+  "tools": [
+    {
+      "name": "begin_call",
+      "description": "Record who answered. Returns the first thing to say about the delivery.",
+      "when_to_call": "Once, straight after the first reply to the greeting.",
+      "runs": "During conversation",
+      "method": "POST",
+      "url": "https://artioq.onrender.com/api/v1/voice/sarvam/begin",
+      "authentication": {
+        "type": "bearer",
+        "secret": "Sarvam secret holding the same value as SARVAM_TOOL_AUTH_SECRET"
+      },
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "max_wait_seconds": 30,
+      "body": {
+        "session": {
+          "type": "string",
+          "required": true,
+          "value": "@artioq_session"
+        },
+        "interaction_id": {
+          "type": "string",
+          "required": true,
+          "value": "@Interaction ID"
+        },
+        "transcript": {
+          "type": "string",
+          "required": false,
+          "value": "@Call Transcript"
+        },
+        "answer": {
+          "type": "string",
+          "required": true,
+          "filled_by": "agent",
+          "allowed_values": [
+            "available",
+            "wrong_person",
+            "declined"
+          ],
+          "description": "available if they agree to talk, wrong_person for a wrong number, declined if busy or unwilling"
+        }
+      },
+      "response": {
+        "say": "string: speak exactly this",
+        "end_call": "boolean: end the call after speaking",
+        "state": "string: only \"verified\" means the courier confirmed a change"
+      },
+      "if_it_fails": "Say that you cannot check right now and the delivery team will look into it, then end the call. Do not retry.",
+      "example_request": {
+        "session": "synthetic-session-token-0001",
+        "interaction_id": "20261225/synthetic",
+        "transcript": "[]",
+        "answer": "available"
+      },
+      "example_response": {
+        "say": "We couldn’t reach you during delivery. What day and time would work for another attempt?",
+        "end_call": false,
+        "state": "active"
+      }
+    },
+    {
+      "name": "customer_turn",
+      "description": "Pass the customer's exact words to Artioq and get the reply to speak.",
+      "when_to_call": "After every customer reply once begin_call has returned.",
+      "runs": "During conversation",
+      "method": "POST",
+      "url": "https://artioq.onrender.com/api/v1/voice/sarvam/turn",
+      "authentication": {
+        "type": "bearer",
+        "secret": "Sarvam secret holding the same value as SARVAM_TOOL_AUTH_SECRET"
+      },
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "max_wait_seconds": 30,
+      "body": {
+        "session": {
+          "type": "string",
+          "required": true,
+          "value": "@artioq_session"
+        },
+        "interaction_id": {
+          "type": "string",
+          "required": true,
+          "value": "@Interaction ID"
+        },
+        "transcript": {
+          "type": "string",
+          "required": false,
+          "value": "@Call Transcript"
+        },
+        "utterance": {
+          "type": "string",
+          "required": true,
+          "filled_by": "agent",
+          "max_length": 2000,
+          "description": "The customer's latest words, exactly as spoken and in the same language"
+        }
+      },
+      "response": {
+        "say": "string: speak exactly this",
+        "end_call": "boolean: end the call after speaking",
+        "state": "string: only \"verified\" means the courier confirmed a change"
+      },
+      "if_it_fails": "Say that you cannot check right now and the delivery team will look into it, then end the call. Do not retry.",
+      "example_request": {
+        "session": "synthetic-session-token-0001",
+        "interaction_id": "20261225/synthetic",
+        "transcript": "[]",
+        "utterance": "Please come tomorrow evening"
+      },
+      "example_response": {
+        "say": "Could you confirm delivery on 26 December in the evening?",
+        "end_call": false,
+        "state": "active"
+      }
+    },
+    {
+      "name": "end_contact",
+      "description": "Record that the customer wants no more contact, or wants a person.",
+      "when_to_call": "As soon as the customer asks for either.",
+      "runs": "During conversation",
+      "method": "POST",
+      "url": "https://artioq.onrender.com/api/v1/voice/sarvam/signal",
+      "authentication": {
+        "type": "bearer",
+        "secret": "Sarvam secret holding the same value as SARVAM_TOOL_AUTH_SECRET"
+      },
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "max_wait_seconds": 30,
+      "body": {
+        "session": {
+          "type": "string",
+          "required": true,
+          "value": "@artioq_session"
+        },
+        "interaction_id": {
+          "type": "string",
+          "required": true,
+          "value": "@Interaction ID"
+        },
+        "transcript": {
+          "type": "string",
+          "required": false,
+          "value": "@Call Transcript"
+        },
+        "kind": {
+          "type": "string",
+          "required": true,
+          "filled_by": "agent",
+          "allowed_values": [
+            "opt_out",
+            "human"
+          ],
+          "description": "opt_out to stop contact, human for a person"
+        }
+      },
+      "response": {
+        "say": "string: speak exactly this",
+        "end_call": "boolean: end the call after speaking",
+        "state": "string: only \"verified\" means the courier confirmed a change"
+      },
+      "if_it_fails": "Say that you cannot check right now and the delivery team will look into it, then end the call. Do not retry.",
+      "example_request": {
+        "session": "synthetic-session-token-0001",
+        "interaction_id": "20261225/synthetic",
+        "transcript": "[]",
+        "kind": "opt_out"
+      },
+      "example_response": {
+        "say": "You will not receive further messages about this delivery.",
+        "end_call": true,
+        "state": "ending"
+      }
+    },
+    {
+      "name": "check_result",
+      "description": "Report whether the courier has verified the change.",
+      "when_to_call": "Only when the customer asks whether the change went through.",
+      "runs": "During conversation",
+      "method": "POST",
+      "url": "https://artioq.onrender.com/api/v1/voice/sarvam/result",
+      "authentication": {
+        "type": "bearer",
+        "secret": "Sarvam secret holding the same value as SARVAM_TOOL_AUTH_SECRET"
+      },
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "max_wait_seconds": 30,
+      "body": {
+        "session": {
+          "type": "string",
+          "required": true,
+          "value": "@artioq_session"
+        },
+        "interaction_id": {
+          "type": "string",
+          "required": true,
+          "value": "@Interaction ID"
+        },
+        "transcript": {
+          "type": "string",
+          "required": false,
+          "value": "@Call Transcript"
+        }
+      },
+      "response": {
+        "say": "string: speak exactly this",
+        "end_call": "boolean: end the call after speaking",
+        "state": "string: only \"verified\" means the courier confirmed a change"
+      },
+      "if_it_fails": "Say that you cannot check right now and the delivery team will look into it, then end the call. Do not retry.",
+      "example_request": {
+        "session": "synthetic-session-token-0001",
+        "interaction_id": "20261225/synthetic",
+        "transcript": "[]"
+      },
+      "example_response": {
+        "say": "The courier confirmed the new delivery slot.",
+        "end_call": false,
+        "state": "verified"
+      }
+    }
+  ]
+}

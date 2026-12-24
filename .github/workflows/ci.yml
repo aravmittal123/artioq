@@ -3,13 +3,27 @@ on: [push, pull_request]
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: {POSTGRES_DB: artioq_test, POSTGRES_USER: artioq, POSTGRES_PASSWORD: ci-only}
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U artioq" --health-interval 5s --health-timeout 4s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
       - run: pip install -r backend/requirements.txt
-      - run: PYTHONPATH=backend pytest backend/tests
-      - name: Verify migrations and worker against isolated PostgreSQL
+      - name: Migrate and run every test against isolated PostgreSQL
+        env:
+          PYTHONPATH: backend
+          ARTIOQ_POSTGRES_TESTS: '1'
+          DATABASE_URL: postgresql+psycopg://artioq:ci-only@localhost:5432/artioq_test
+        run: |
+          alembic -c backend/alembic.ini upgrade head
+          pytest backend/tests
+      - name: Verify the container, migrations and worker
         run: |
           docker compose up --build --wait api
           docker compose exec -T api python backend/scripts/smoke.py
@@ -19,7 +33,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
-      - run: npm install
+      - run: npm ci
         working-directory: frontend
       - run: npm run build
         working-directory: frontend

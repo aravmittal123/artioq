@@ -1,0 +1,20 @@
+{
+  "note": "Reference table to enter in the Variables tab. Artioq sends both values with every call. Leave the defaults empty.",
+  "variables": [
+    {
+      "name": "artioq_call_ref",
+      "type": "text",
+      "default": "",
+      "send_to_llm": false,
+      "purpose": "Lets Artioq find the call again if the creation response is lost."
+    },
+    {
+      "name": "artioq_session",
+      "type": "text",
+      "default": "",
+      "send_to_llm": false,
+      "secret_value": true,
+      "purpose": "One-call token. Every tool sends it in the session field. Never mention it in the instructions."
+    }
+  ]
+}

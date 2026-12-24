@@ -33,19 +33,19 @@ OPEN_STATES = {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}
 SPOKEN = (('Reply yes', 'Say yes'), ('हाँ लिखें', 'हाँ कहें'), ('ஆம் என்று பதிலளியுங்கள்', 'ஆம் என்று சொல்லுங்கள்'))
 CLOSING = {
     'en': 'I can’t continue on this call. The delivery team can help. Goodbye.',
-    'hi': 'मैं इस कॉल पर आगे मदद नहीं कर सकता। डिलीवरी टीम मदद कर सकती है। नमस्ते।',
-    'hinglish': 'Main is call par aage help nahi kar sakta. Delivery team madad kar sakti hai. Namaste.',
+    'hi': 'इस कॉल पर आगे मदद नहीं हो पाएगी। डिलीवरी टीम मदद कर सकती है। नमस्ते।',
+    'hinglish': 'Is call par aage help nahi ho paayegi. Delivery team madad kar sakti hai. Namaste.',
     'ta': 'இந்த அழைப்பில் என்னால் தொடர முடியவில்லை. டெலிவரி குழு உதவும். வணக்கம்.',
 }
 WAITING = {
     'en': 'I’m still checking that. One moment please.',
-    'hi': 'मैं अभी जाँच कर रहा हूँ। एक क्षण रुकिए।',
-    'hinglish': 'Main abhi check kar raha hoon. Ek minute please.',
+    'hi': 'अभी जाँच चल रही है। एक क्षण रुकिए।',
+    'hinglish': 'Abhi check ho raha hai. Ek minute please.',
     'ta': 'இன்னும் சரிபார்க்கிறேன். ஒரு நிமிடம் காத்திருங்கள்.',
 }
 REVIEW = {
     'en': 'Thank you. I’ve noted your answer. The delivery team will check it before anything changes.',
-    'hi': 'धन्यवाद। मैंने आपका जवाब दर्ज कर लिया है। कोई भी बदलाव करने से पहले डिलीवरी टीम इसकी जाँच करेगी।',
+    'hi': 'धन्यवाद। आपका जवाब दर्ज हो गया है। कोई भी बदलाव करने से पहले डिलीवरी टीम इसकी जाँच करेगी।',
     'hinglish': 'Dhanyavaad. Aapka jawab note kar liya hai. Koi bhi change karne se pehle delivery team check karegi.',
     'ta': 'நன்றி. உங்கள் பதிலைக் குறித்துக்கொண்டேன். எந்த மாற்றமும் செய்வதற்கு முன் டெலிவரி குழு சரிபார்க்கும்.',
 }

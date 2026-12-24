@@ -1,0 +1,8 @@
+{
+  "note": "Reference text to paste into the greeting and its translations. Sarvam has no file import. The Hindi wording is for a female voice. For a male voice use hindi_male_voice.",
+  "english": "Hello! I'm Artioq's automated delivery assistant. Is this a good time to talk?",
+  "hindi": "नमस्ते! मैं Artioq की ऑटोमेटेड डिलीवरी असिस्टेंट बोल रही हूँ। क्या अभी बात करने का सही समय है?",
+  "hindi_male_voice": "नमस्ते! मैं Artioq का ऑटोमेटेड डिलीवरी असिस्टेंट बोल रहा हूँ। क्या अभी बात करने का सही समय है?",
+  "tamil": "வணக்கம்! நான் Artioq-இன் தானியங்கி டெலிவரி உதவியாளர் பேசுகிறேன். இப்போது பேசலாமா?",
+  "hinglish": "Sarvam has no separate Hinglish language. These calls start with the Hindi greeting."
+}
