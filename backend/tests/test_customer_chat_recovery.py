@@ -265,3 +265,29 @@ def test_evaluator_credentials_work_without_a_dedicated_key(monkeypatch):
     monkeypatch.setattr(settings(), 'app_secret_key', 'another-secret')
     with pytest.raises(Exception):
         credential_cipher().decrypt(sealed)
+
+
+@postgres
+def test_overview_counts_only_verified_rescues(monkeypatch, client):
+    chat = Chat(monkeypatch, client)
+    path = f'/api/v1/tenants/{chat.world.tenant}/operations'
+    before = client.get(path + '/overview', headers=chat.world.admin).json()
+    assert (before['rescued'], before['median_minutes_to_rescue'], before['call_cost_per_rescue_paise']) == (0, None, None)
+    chat.say(f'Please deliver {day_word()} evening')
+    assert client.get(path + '/overview', headers=chat.world.admin).json()['rescued'] == 0
+    chat.say('Yes please')
+    after = client.get(path + '/overview', headers=chat.world.admin).json()
+    assert (after['contacted'], after['rescued'], after['rescued_percent'], after['resolved_percent']) == (1, 1, 100.0, 100.0)
+    assert after['median_minutes_to_rescue'] >= 0 and after['call_cost_per_rescue_paise'] == 0
+    for language, total in (('en', 1), ('ta', 0)):
+        assert client.get(path + f'/queue?language={language}', headers=chat.world.admin).json()['total'] == total
+    assert client.get(path + '/overview', headers=chat.world.stranger).status_code == 403
+
+
+@postgres
+def test_a_confirmed_return_is_resolved_but_not_rescued(monkeypatch, client):
+    chat = Chat(monkeypatch, client)
+    chat.say("I don't want it, please cancel")
+    chat.say('Yes, cancel it')
+    value = client.get(f'/api/v1/tenants/{chat.world.tenant}/operations/overview', headers=chat.world.admin).json()
+    assert value['resolved'] == 1 and value['rescued'] == 0

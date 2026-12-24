@@ -33,7 +33,34 @@ def overview(tenant_id: str, user: User = Depends(current_user), db: Session = D
     )
     SELECT days.day, coalesce(tab.count,0) AS count
     FROM days LEFT JOIN tab USING (day) ORDER BY days.day"""), {'tenant': tenant_id}).mappings().all()
-    return {'events': total, 'conversations': sum(counts.values()), 'resolved': counts.get('RESOLVED', 0),
+    recovery = db.execute(text("""WITH verified AS (
+        SELECT p.conversation_id, min(r.updated_at) AS at FROM tms_reattempts r
+        JOIN proposals p ON p.id = r.operation_id::text AND p.tenant_id = r.tenant_id
+        WHERE r.tenant_id = :tenant AND r.status IN ('verified','observed_match') GROUP BY 1
+        UNION ALL
+        SELECT p.conversation_id, min(t.created_at) FROM tms_operations o
+        JOIN proposals p ON p.id = o.proposal_id AND p.tenant_id = o.tenant_id AND p.action <> 'rto'
+        JOIN timeline_events t ON t.tenant_id = o.tenant_id AND t.event_type = 'tms_operation'
+          AND t.metadata_json->>'operation_id' = p.id AND t.metadata_json->>'status' IN ('verified','observed_match')
+        WHERE o.tenant_id = :tenant AND o.status IN ('verified','observed_match') GROUP BY 1
+    ), rescued AS (SELECT conversation_id, min(at) AS at FROM verified GROUP BY 1),
+    contacted AS (
+        SELECT conversation_id, min(created_at) AS at FROM messages
+        WHERE tenant_id = :tenant AND actor = 'agent' GROUP BY 1
+    )
+    SELECT (SELECT count(*) FROM contacted) AS contacted, (SELECT count(*) FROM rescued) AS rescued,
+        (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM rescued.at - contacted.at) / 60)
+         FROM rescued JOIN contacted USING (conversation_id)) AS median_minutes,
+        (SELECT coalesce(sum(settled_paise), 0) FROM voice_calls
+         WHERE tenant_id = :tenant AND mode = 'live') AS call_cost_paise"""), {'tenant': tenant_id}).mappings().one()
+    share = lambda value: round(100 * value / recovery['contacted'], 1) if recovery['contacted'] else None
+    return {'contacted': recovery['contacted'], 'rescued': recovery['rescued'], 'rescued_percent': share(recovery['rescued']),
+            'resolved_percent': share(counts.get('RESOLVED', 0)),
+            'median_minutes_to_rescue': (round(float(recovery['median_minutes']), 1)
+                                         if recovery['median_minutes'] is not None else None),
+            'call_cost_per_rescue_paise': (round(int(recovery['call_cost_paise']) / recovery['rescued'])
+                                           if recovery['rescued'] else None),
+            'events': total, 'conversations': sum(counts.values()), 'resolved': counts.get('RESOLVED', 0),
             'needs_attention': sum(counts.get(state, 0) for state in ('NEEDS_REVIEW', 'HUMAN_OWNED')),
             'states': counts, 'reasons': reasons, 'trend': [dict(row) for row in trend]}
 
@@ -68,7 +95,8 @@ def summary(event, shipment, conversation, brand):
             'payment_mode': shipment.payment_mode, 'shipment_status': shipment.status,
             'conversation_id': conversation.id if conversation else None,
             'state': conversation.state if conversation else 'NEW',
-            'owner': conversation.owner if conversation else None}
+            'owner': conversation.owner if conversation else None,
+            'language': conversation.language if conversation else None}
 
 
 @router.get('/queue')
@@ -77,6 +105,7 @@ def queue(tenant_id: str, q: str = Query('', max_length=100), state: str = Query
           conversations: bool = False, sort: Literal['newest', 'oldest'] = 'newest',
           brand: str = Query('', max_length=120), owner: Literal['', 'AI', 'HUMAN', 'unassigned'] = '',
           channel: Literal['', 'chat', 'voice', 'simulator', 'evaluator'] = '',
+          language: Literal['', 'en', 'hi', 'hinglish', 'ta'] = '',
           from_date: date | None = None, to_date: date | None = None,
           user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_membership(tenant_id, user, db)
@@ -93,6 +122,8 @@ def queue(tenant_id: str, q: str = Query('', max_length=100), state: str = Query
         query = query.where(Brand.name == brand)
     if owner:
         query = query.where(Conversation.owner.is_(None) if owner == 'unassigned' else Conversation.owner == owner)
+    if language:
+        query = query.where(Conversation.language == language)
     if channel:
         query = query.where(select(Message.id).where(Message.tenant_id == tenant_id,
             Message.conversation_id == Conversation.id, Message.channel == channel).exists())

@@ -4,7 +4,7 @@ import { VoiceEligibility, VoicePage } from './voice'
 type Membership = { tenant_id: string; role: string }
 type Identity = { email: string; memberships: Membership[] }
 type Row = { event_id: string; shipment_id: string; awb: string; brand: string | null; reason: string; occurred_at: string; attempt: number; state: string; owner: string | null; conversation_id: string | null; payment_mode: string | null }
-type Overview = { events: number; conversations: number; resolved: number; needs_attention: number; reasons: Record<string, number>; trend: { day: string; count: number }[] }
+type Overview = { events: number; conversations: number; resolved: number; contacted: number; rescued: number; rescued_percent: number | null; resolved_percent: number | null; median_minutes_to_rescue: number | null; call_cost_per_rescue_paise: number | null; needs_attention: number; reasons: Record<string, number>; trend: { day: string; count: number }[] }
 type Detail = Row & { opted_out: boolean; messages: { id: string; actor: string; text: string; at: string }[]; proposal: { id: string; action: string; confirmation: string; operation: string | null } | null }
 type Event = { type: string; at: string; data: { status?: string; owner?: string } }
 type Health = { status: string; next_page: number | null; last_completed_scan_at: string | null; uncertain_writes: number; reconciled_operations: number; metrics: { requests: number; rate_limited: number; retries: number } | null }
@@ -14,6 +14,8 @@ const pages = ['Overview', 'NDR queue', 'Conversations', 'Voice calls', 'Integra
 type Page = typeof pages[number]
 export const text = (value: string) => value.toLowerCase().replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
 export const date = (value: string) => new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(value))
+
+const duration = (minutes: number) => minutes < 90 ? `${Math.round(minutes)} min` : `${(minutes / 60).toFixed(1)} h`
 
 export function Operations({ token, signOut }: { token: string; signOut: () => void }) {
   const [page, setPage] = useState<Page>('Overview')
@@ -28,7 +30,7 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
   const [sort, setSort] = useState('newest')
   const [offset, setOffset] = useState(0)
   const [messageOffset, setMessageOffset] = useState(0)
-  const [filters, setFilters] = useState({ brand: '', owner: '', channel: '', from_date: '', to_date: '' })
+  const [filters, setFilters] = useState({ brand: '', owner: '', channel: '', language: '', from_date: '', to_date: '' })
   const [selection, setSelection] = useState<Row>()
   const [selected, setSelected] = useState<Detail>()
   const [timeline, setTimeline] = useState<Event[]>([])
@@ -164,6 +166,11 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
       {page === 'Overview' && summary && <section className="ops-stats" aria-label="Recovery metrics">
         {[['NDR events', summary.events], ['Conversations', summary.conversations], ['Resolved', summary.resolved], ['Needs attention', summary.needs_attention]].map(([label, number]) =>
           <article key={label}><span>{label}</span><strong>{Number(number).toLocaleString('en-IN')}</strong></article>)}
+        {[['Contacted', summary.contacted.toLocaleString('en-IN')],
+          ['Rescued', summary.rescued_percent === null ? 'No data' : `${summary.rescued_percent}%`],
+          ['Median time to rescue', summary.median_minutes_to_rescue === null ? 'No data' : duration(summary.median_minutes_to_rescue)],
+          ['Call cost per rescue', summary.call_cost_per_rescue_paise === null ? 'No data' : `₹${(summary.call_cost_per_rescue_paise / 100).toFixed(2)}`],
+        ].map(([label, value]) => <article key={label}><span>{label}</span><strong>{value}</strong></article>)}
       </section>}
       {page === 'Overview' && summary && <div className="ops-insights">
         <section className="ops-panel ops-chart"><h2>Verified courier updates</h2><p>Last 7 days · UTC</p>
@@ -214,10 +221,11 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
                 <input type={key === 'brand' ? 'text' : 'date'} value={filters[key]} onChange={e => {
                   setFilters({ ...filters, [key]: e.target.value }); setOffset(0)
                 }} /></label>)}
-            {(['owner', 'channel'] as const).map(key => <label key={key}>{text(key)}
+            {(['owner', 'channel', 'language'] as const).map(key => <label key={key}>{text(key)}
               <select value={filters[key]} onChange={e => {setFilters({ ...filters, [key]: e.target.value });setOffset(0)}}>
-                <option value="">All</option>{(key === 'owner' ? ['AI','HUMAN','unassigned'] : ['chat','voice','simulator','evaluator']).map(
-                  value => <option key={value} value={value}>{text(value)}</option>)}</select></label>)}
+                <option value="">All</option>{(key === 'owner' ? ['AI','HUMAN','unassigned'] : key === 'language' ? ['en','hi','hinglish','ta']
+                  : ['chat','voice','simulator','evaluator']).map(value =>
+                  <option key={value} value={value}>{({ en: 'English', hi: 'Hindi', ta: 'Tamil' } as Record<string, string>)[value] ?? text(value)}</option>)}</select></label>)}
           </div></details>
           <div className="ops-table"><table><thead><tr><th>Shipment AWB</th><th>NDR reason</th><th>Recovery state</th><th>Attempted (IST)</th></tr></thead>
             <tbody>{visible.map(row => <tr key={row.event_id} className={selection?.event_id === row.event_id ? 'is-selected' : ''}>

@@ -27,6 +27,7 @@ from app.recovery_policy import TurnDecision, decide_turn
 from app.state import transition
 from app.tms import Attempt, Gateway, TMSError
 from app.tms_sync import PostgresBudget
+from app.web_security import Throttle
 from app.tms_writes import reconcile_reattempt, submit_reattempt
 
 router = APIRouter(prefix='/api/eval')
@@ -82,9 +83,16 @@ def gateway_for(key: str) -> Gateway:
     return Gateway(key, PostgresBudget(key, settings().app_secret_key))
 
 
+# Above the courier's own 30 requests a minute for each key, so it only stops floods.
+new_sessions = Throttle(limit=120, seconds=60)
+
+
 @router.post('/conversations', response_model=Started)
 async def create_evaluation(data: CreateEvaluation, store: Fernet = Depends(credential_store),
                             db: Session = Depends(get_db)):
+    if new_sessions.blocked('all'):
+        raise HTTPException(429, 'Too many new conversations. Try again in a minute.')
+    new_sessions.hit('all')
     key = data.tms_api_key.get_secret_value()
     if not key.isascii() or any(not 33 <= ord(char) <= 126 for char in key):
         raise HTTPException(422, 'Invalid evaluator credentials')

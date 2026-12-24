@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 from app.config import settings
@@ -28,8 +28,11 @@ from app.voice_live import router as voice_live_router
 from app.voice_tools import router as voice_tools_router
 
 from app.brand_policy import router as brand_router
+from app.web_security import Throttle, WebSecurity
 
-app = FastAPI(title='Artioq', docs_url='/docs' if settings().app_env != 'production' else None)
+production = settings().app_env == 'production'
+app = FastAPI(title='Artioq', docs_url=None if production else '/docs', redoc_url=None,
+              openapi_url=None if production else '/openapi.json')
 app.include_router(recovery_router)
 app.include_router(operations_router)
 app.include_router(evaluator_router)
@@ -49,6 +52,8 @@ async def validation_error(request: Request, error: RequestValidationError):
     return await request_validation_exception_handler(request, error)
 app.add_middleware(CORSMiddleware, allow_origins=settings().allowed_origins.split(','), allow_methods=['GET', 'POST'], allow_headers=['Authorization', 'Content-Type'])
 
+app.add_middleware(WebSecurity, production=production)
+
 
 @app.middleware('http')
 async def request_id(request: Request, call_next):
@@ -58,8 +63,13 @@ async def request_id(request: Request, call_next):
 
 
 class Login(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=1024)
+
+
+sign_in_failures = Throttle(limit=10, seconds=300)
+# Checked when the account does not exist, so both cases take the same time.
+UNKNOWN_USER_HASH = passwords.hash('no account uses this value')
 
 
 @app.get('/health')
@@ -88,15 +98,21 @@ def ready(db: Session = Depends(get_db)):
 
 
 @app.get('/api/v1/system/info')
-def info(): return {'name': 'Artioq', 'phase': 7,
+def info(): return {'name': 'Artioq', 'phase': 8,
                      'revision': os.environ.get('RENDER_GIT_COMMIT', 'local')[:7]}
 
 
 @app.post('/api/v1/auth/login')
 def login(data: Login, db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(User.email == data.email.lower()))
-    if not user or not user.active or not passwords.verify(data.password, user.password_hash):
+    email = data.email.strip().lower()
+    if sign_in_failures.blocked(email):
+        raise HTTPException(429, 'Too many attempts. Try again in a few minutes.')
+    user = db.scalar(select(User).where(User.email == email))
+    correct = passwords.verify(data.password, user.password_hash if user else UNKNOWN_USER_HASH)
+    if not user or not user.active or not correct:
+        sign_in_failures.hit(email)
         raise HTTPException(401, 'Invalid credentials')
+    sign_in_failures.clear(email)
     return {'access_token': issue_token(user.id), 'token_type': 'bearer'}
 
 
