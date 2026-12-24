@@ -118,8 +118,8 @@ def test_evaluator_contract_scope_and_durable_reschedule(monkeypatch):
     ('Change landmark; landmark: New gate', 'address', 'updated delivery address'),
     ('Send me a payment link', 'payment-mode', 'Payment is not confirmed'),
     ('I refuse this parcel', 'rto', 'return to sender'),
-    ('मुझे यह पार्सल नहीं चाहिए।', 'rto', 'return to sender'),
-    ('இந்த ஆர்டர் எனக்கு வேண்டாம்', 'rto', 'return to sender'),
+    ('मुझे यह पार्सल नहीं चाहिए।', 'rto', 'वापस जाएगा'),
+    ('இந்த ஆர்டர் எனக்கு வேண்டாம்', 'rto', 'திருப்பி அனுப்பப்படும்'),
     ('The address is wrong. It is Flat 8, Orchid House, near Town Library, pincode 11002',
      'address', 'updated delivery address'),
 ])
@@ -172,12 +172,17 @@ def test_additional_evaluator_writes_require_confirmation(monkeypatch, message, 
             assert 'six-digit' in proposal.json()['messages'][0]['text']
             assert not requests
             proposal = client.post(path, json={'text': 'Sorry, 110002'})
-        assert 'confirm' in proposal.json()['messages'][0]['text'].lower()
+        assert proposal.status_code == 200
+        prompt, confirmation = {
+            'वापस जाएगा': ('पुष्टि', 'हाँ'),
+            'திருப்பி அனுப்பப்படும்': ('உறுதிப்படுத்துங்கள்', 'ஆம்'),
+        }.get(expected, ('confirm', 'yes'))
+        assert prompt in proposal.json()['messages'][0]['text'].lower()
         assert not requests
         assert client.post(path, json={'text': 'Ok maybe'}).status_code == 200
         assert not requests
         for _ in range(2):
-            result = client.post(path, json={'text': 'yes'})
+            result = client.post(path, json={'text': confirmation})
             assert expected in result.json()['messages'][0]['text']
         assert len(requests) == 1
         if message.startswith('Change landmark'):

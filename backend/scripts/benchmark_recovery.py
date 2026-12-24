@@ -76,6 +76,8 @@ def main():
     conversation_ids = []
     explicit_confirmation_turns = 0
     synthetic_confirmations = 0
+    unconfirmed_write_count = 0
+    forbidden_pincode_write_count = 0
 
     def handle(request):
         assert request.headers['Authorization'] == 'Bearer ' + token
@@ -143,14 +145,18 @@ def main():
             conversation_ids.append(conversation)
             failed = False
             for turn in case['customer_turns']:
-                explicit_confirmation_turns += decide_turn(
+                explicit_confirmation = decide_turn(
                     turn, state='AWAITING_CONFIRMATION', current_revision=1, presented_revision=1,
                 ) == TurnDecision.CONFIRMED
+                explicit_confirmation_turns += explicit_confirmation
+                before = writes[awb]
                 started = time.monotonic()
                 response = client.post(f'/api/eval/conversations/{conversation}/messages', json={'text': turn})
                 duration = (time.monotonic() - started) * 1000
                 latencies.append(duration)
                 case_latencies.append(duration)
+                if not explicit_confirmation:
+                    unconfirmed_write_count += writes[awb] - before
                 if not response.is_success:
                     failed = True
                     break
@@ -175,6 +181,9 @@ def main():
                                                json={'text': 'yes'})
                     failed = not confirmation.is_success
             actual = records[awb].get('action')
+            forbidden_pin = case['gold'].get('must_reject_pincode')
+            if actual == 'address' and forbidden_pin and records[awb]['payload'].get('pincode') == forbidden_pin:
+                forbidden_pincode_write_count += 1
             details_match = True
             if failed:
                 result = 'http_failure'
@@ -233,6 +242,8 @@ def main():
         model_tokens=0, proposals=proposal_count, explicit_confirmation_turns=explicit_confirmation_turns,
         synthetic_confirmations=synthetic_confirmations,
         write_details=detail_results, splits=split_results,
+        writes_without_explicit_confirmation=unconfirmed_write_count,
+        forbidden_pincode_writes=forbidden_pincode_write_count,
         strict_fixture_matches=sum(row['matched'] for row in case_results),
         median_turn_ms=round(statistics.median(latencies), 1) if latencies else None,
         assessed_cost_usd=0, provider_mode='disabled', simulator='always-serviceable',
