@@ -6,10 +6,10 @@
 | B. Evaluation infrastructure | Verified for tested modes | Resumed 20 saved cases to 300 distinct results. Hard-exit probe recovered the committed row. Changed configurations are rejected. |
 | C. Baseline | Verified | Inherited intent and recovery benchmarks were rerun. The frozen fallback baseline is documented. |
 | D. Accuracy | Verified on executed fixtures | 300/300 strict pilot matches and 9/9 synthetic entity cases after fixing native PIN digits. Official per-turn entity accuracy remains unavailable. |
-| E. Safety | Partial | PostgreSQL regression and JUnit evidence include dispatch restrictions, STOP, opt-out, lost responses and hard exits. The entire mandatory safety trace matrix remains open. |
+| E. Safety | Partial | 107 PostgreSQL tests passed. The documented matrix covers injection, sensitive-data canaries, exact STOP cases and takeover during inference. Full external and operator-race coverage is outside the executed evidence. |
 | F. Latency and cost | Partial | Live evaluator advisory accepted one synthetic turn in 1,421 ms with 111 input and 28 output tokens. Billed cost and full-pilot benefit remain unverified. |
 | G. Brand configuration | Verified for implemented controls | Tenant-scoped, version-checked admin update, language and tone preferences, action restrictions before proposal and dispatch. PostgreSQL checks included cross-tenant and stale version cases. |
-| H. Native Hindi and Tamil | Partial | Localized evaluator failure, prepaid, takeover and advisory replies and voice STOP. Hindi and Tamil language-switch tests pass. Independent human bilingual review is pending. |
+| H. Native Hindi and Tamil | Partial | Localized evaluator failure, prepaid, takeover and advisory replies and voice STOP. Hindi and Tamil language-switch tests pass. Independent human bilingual review is pending. See MULTILINGUAL_QUALITY.md for the review worksheet. |
 | I. PIN code serviceability | Verified for sampled live contract and dispatch gates | India Post records checked independently. Live Dellivery serviceable and unserviceable responses observed. PostgreSQL verified zero writes after late ineligibility or unavailable lookup. No national postal directory is connected at runtime. |
 | J. Final acceptance | Partial | Fallback and hybrid-enabled full pilot replays completed. A live NVIDIA advisory passed. Human bilingual review, observed billing and remaining safety verification are open. |
 

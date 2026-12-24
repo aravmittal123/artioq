@@ -236,10 +236,18 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
             and not result.get('reply') and result['interpretation']['needs_clarification']
             and result['interpretation']['secondary']):
         provider = NvidiaProvider(config.nvidia_api_key.get_secret_value(), config.nvidia_model)
+        advisory_revision = conversation.revision
         hint = await suggest_clarification(Interpretation.model_validate(result['interpretation']), provider)
         if provider.usage['requests']:
             observe('ai_clarification', 'healthy' if hint else 'degraded')
-        if hint:
+        db.refresh(conversation, with_for_update=True)
+        if blocked(db, conversation.tenant_id, shipment.id):
+            reply = outcome('stop', conversation.language)
+        elif conversation.owner == 'HUMAN':
+            reply = outcome('human_owned', conversation.language)
+        elif conversation.revision != advisory_revision or conversation.state not in {'CONTACTED', 'COLLECTING'}:
+            reply = outcome('conversation_changed', conversation.language)
+        elif hint:
             reply = (outcome(f'advisory_{hint.value}', conversation.language)
                      + outcome('advisory_instructions', conversation.language))
     db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,

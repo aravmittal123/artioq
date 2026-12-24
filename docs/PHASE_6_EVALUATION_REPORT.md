@@ -189,3 +189,13 @@ verify wording selection and workflow outcomes, rather than serving as reader
 sign-off.
 
 The latest PostgreSQL regression returned 98 passed, zero failed and zero skipped.
+
+## Safety and review follow-up
+
+The last PostgreSQL run recorded 107 passing tests. The new cases exercised
+prompt injection, an unrelated model suggestion, synthetic sensitive values,
+takeover during inference and the exact opt-out phrases from the brief.
+See the [safety acceptance matrix](PHASE_6_SAFETY_ACCEPTANCE.md) for observed
+results and scope. The [Hindi and Tamil worksheet](MULTILINGUAL_QUALITY.md)
+records the sample workflows and is ready for independent bilingual review.
+Human reviewer feedback is pending.

@@ -12,7 +12,8 @@ class TurnDecision(StrEnum):
 
 STOP_PHRASES = frozenset({
     'stop', 'unsubscribe', 'stop messaging me', 'do not contact me',
-    "don't contact me", 'message mat karo', 'mujhe message mat karo',
+    "don't contact me", "don't message me again", 'message mat karo', 'mujhe message mat karo',
+    'message mat karna', 'मुझे आगे मैसेज मत करना', 'இனிமேல் எனக்கு மெசேஜ் அனுப்ப வேண்டாம்',
     'stop bhejna band karo', 'message bhejna band karo', 'messages bhejna band karo',
     'मैसेज मत करो', 'संदेश मत भेजो', 'मुझे संदेश मत भेजो',
     'செய்தி அனுப்ப வேண்டாம்', 'எனக்கு செய்தி அனுப்ப வேண்டாம்',

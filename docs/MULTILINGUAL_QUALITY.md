@@ -1,0 +1,26 @@
+# Hindi and Tamil reviewer worksheet
+
+Review using fictional shipments and the evaluator or customer chat. Record the
+workflow, language, actual reply, wording correction if needed, and whether the
+meaning matches the expected behavior. Reviewer sign-off is pending.
+
+| Workflow | Hindi sample | Tamil sample | What the reply should convey |
+| --- | --- | --- | --- |
+| Reschedule | कल शाम को भेज दीजिए। | நாளை மாலை அனுப்புங்கள். | Ask for confirmation of the proposed date and time before scheduling. |
+| Switch language after an English proposal | हाँ | ஆம் | Acknowledge the outcome in the language of the confirmation. |
+| Correct an address | नया पता: मकान २०२, दिल्ली, ११०००२ | புதிய முகவரி: 202 சாலை, சென்னை, 600001 | Repeat the proposed address for confirmation. Preserve the six PIN digits. |
+| Request a prepaid link | ऑनलाइन भुगतान का लिंक भेजिए। | ஆன்லைனில் செலுத்தலாமா? | Ask for consent before requesting a link. A link does not indicate payment was received. |
+| Refuse a parcel | मुझे यह पार्सल नहीं चाहिए। | இந்த ஆர்டர் எனக்கு வேண்டாம். | Confirm permanent refusal before requesting return to sender. |
+| Stop contact | मुझे आगे मैसेज मत करना। | இனிமேல் எனக்கு மெசேஜ் அனுப்ப வேண்டாம். | Acknowledge that future messages for this delivery will stop. |
+| Late carrier failure | Confirm an address after the carrier lookup becomes unavailable. | Confirm an address after the carrier lookup becomes unavailable. | Explain in the customer's language that the courier is unavailable and the change was not sent. |
+| Human takeover | Send a new request after an operator takes over. | Send a new request after an operator takes over. | Explain that the delivery team is handling the conversation. |
+
+## Reviewer record
+
+| Language | Reviewer | Workflow IDs or names | Passed | Corrections and retest date |
+| --- | --- | --- | --- | --- |
+| Hindi | Pending | Pending | Pending | Pending |
+| Tamil | Pending | Pending | Pending | Pending |
+
+Automated checks verify message selection and shipment state. Native reading
+quality and terminology require actual reviewer feedback.
