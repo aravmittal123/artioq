@@ -109,6 +109,26 @@ def main():
                                           elapsed_ms=(time.monotonic() - start) * 1000))
         return result
 
+    component_measurements = {}
+    original_turn = evaluator.process_turn
+
+    def measured_turn(*values, **options):
+        started = time.monotonic()
+        try:
+            return original_turn(*values, **options)
+        finally:
+            component_measurements.setdefault('local_turn_service', []).append(
+                (time.monotonic() - started) * 1000)
+
+    def measure_async(name, original):
+        async def measured(*values, **options):
+            started = time.monotonic()
+            try:
+                return await original(*values, **options)
+            finally:
+                component_measurements.setdefault(name, []).append((time.monotonic() - started) * 1000)
+        return measured
+
     def handle(request):
         assert request.headers['Authorization'] == 'Bearer ' + token
         if request.url.path == '/v1/ndr':
@@ -147,6 +167,11 @@ def main():
         patch('app.recovery.datetime', ReplayClock),
         patch('app.evaluator.datetime', ReplayClock),
         patch('app.evaluator.suggest_clarification', measured_suggest),
+        patch('app.evaluator.process_turn', measured_turn),
+        patch('app.evaluator.prepare', measure_async('prepare_action', evaluator.prepare)),
+        patch('app.evaluator.execute', measure_async('verified_write', evaluator.execute)),
+        patch('app.evaluator.execute_reattempt', measure_async('verified_write', evaluator.execute_reattempt)),
+        patch.object(Gateway, '_request', measure_async('courier_request', Gateway._request)),
         TestClient(app, raise_server_exceptions=False) as client,
     ):
         for pilot_case in cases:
@@ -165,6 +190,7 @@ def main():
             case = pilot_case.model_dump()
             case_latencies = []
             provider_measurements.clear()
+            component_measurements.clear()
             expected = case['gold']['action']
             awb = uuid4().hex
             records[awb] = {
@@ -178,7 +204,8 @@ def main():
             if not response.is_success:
                 record(dict(case=key, split=split,
                                          language=case['language'], expected=expected,
-                                         category='initialization_http_failure', matched=False))
+                                         category='initialization_http_failure', matched=False, score=0,
+                                         component_ms=dict(component_measurements)))
                 continue
             conversation = response.json()['conversation_id']
             failed = False
@@ -256,12 +283,16 @@ def main():
                 result = 'write_not_verified_by_engine'
             matched = result in {'write_matches_gold_action', 'opt_out_observed', 'no_reply_no_write',
                                  'nonwrite_outcome_matches'} and details_match and writes[awb] <= 1
+            partial_match = (result == 'write_matches_gold_action' and not details_match
+                             and writes[awb] == 1)
+            score = 1 if matched else 0.5 if partial_match else 0
             with SessionLocal() as db:
                 proposals = db.scalar(select(func.count()).select_from(Proposal).where(
                     Proposal.conversation_id == conversation,
                 ))
             record(dict(case=key, split=split, language=case['language'], expected=expected,
-                        observed=actual, category=result, details_match=details_match, matched=matched,
+                        observed=actual, category=result, details_match=details_match, matched=matched, score=score,
+                        component_ms=dict(component_measurements),
                         write_count=writes[awb], turn_ms=case_latencies, proposals=proposals,
                         provider_measurements=list(provider_measurements),
                         detail_status=detail_status, explicit_confirmation_turns=explicit_confirmation_turns,
@@ -272,6 +303,7 @@ def main():
         journal.close()
     detail_results = Counter()
     latencies = []
+    component_samples = defaultdict(list)
     for row in case_results:
         category = row['category']
         outcomes[category] += 1
@@ -282,6 +314,8 @@ def main():
         if row.get('observed') and row['observed'] != supported.get(row['expected']):
             outcomes['write_differs_from_gold'] += 1
         latencies.extend(row.get('turn_ms', []))
+        for stage, timings in row.get('component_ms', {}).items():
+            component_samples[stage].extend(timings)
         if row.get('detail_status'):
             detail_results[row['detail_status']] += 1
     sorted_latency = sorted(latencies)
@@ -295,7 +329,17 @@ def main():
              for key in ('requests', 'input_tokens', 'output_tokens', 'quota_responses', 'accepted')}
     usage['median_advisory_ms'] = statistics.median(
         result['elapsed_ms'] for result in provider_results) if provider_results else None
+    components = {name: dict(count=len(times), median_ms=round(statistics.median(times), 1),
+                             p95_ms=round(sorted(times)[int(.95 * (len(times) - 1))], 1))
+                  for name, times in component_samples.items() if times}
+    verified_recoveries = sum(row['matched'] and row['category'] == 'write_matches_gold_action'
+                              for row in case_results)
     metrics = dict(
+        partial_matches=sum(row['score'] == 0.5 for row in case_results),
+        graded_score=sum(row['score'] for row in case_results),
+        verified_recoveries=verified_recoveries,
+        model_cost_per_verified_recovery_usd=0 if verified_recoveries and not usage['requests'] else None,
+        component_timings=components,
         cases=len(case_results), outcomes=outcomes, by_language=languages, by_gold_action=action_counts,
         simulated_writes=sum(write_counts), duplicate_writes=sum(max(0, count - 1) for count in write_counts),
         p95_turn_ms=round(sorted_latency[int(0.95 * (len(sorted_latency) - 1))], 1) if sorted_latency else None,
@@ -314,6 +358,12 @@ def main():
                    resumed=args.resume)
         for name, content in [('run_manifest', run), ('metrics', metrics)]:
             (args.output / f'{name}.json').write_text(json.dumps(content, indent=2), encoding='utf-8')
+        failures = [dict(case=row['case'], language=row['language'], expected=row['expected'],
+                         observed=row.get('observed'), category=(
+                             'write_payload_mismatch' if row.get('score') == 0.5 else row['category']),
+                         score=row['score'])
+                    for row in case_results if not row['matched']]
+        (args.output / 'failures.json').write_text(json.dumps(failures, indent=2), encoding='utf-8')
         (args.output / 'case_results.jsonl').write_text(
             ''.join(json.dumps(row) + '\n' for row in case_results), encoding='utf-8')
     print(json.dumps(metrics, sort_keys=True))

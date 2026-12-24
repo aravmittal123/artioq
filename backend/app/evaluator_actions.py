@@ -9,7 +9,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
+from app.config import settings
 from app.db import SessionLocal
+from app.postal_directory import postal_exists
 from app.models import TMSOperation
 from app.tms import TMSError, UncertainWrite
 from app.write_authorization import append_operation_event, dispatch_guard, lock_confirmed_proposal
@@ -159,6 +161,14 @@ def requested_action(message, interpretation, *, collecting_address=False):
     return None
 
 
+def postal_issue(pincode: str) -> str | None:
+    try:
+        exists = postal_exists(pincode, settings().postal_directory_csv)
+    except (OSError, ValueError):
+        return 'postal_unavailable'
+    return 'pincode_unknown' if exists is False else None
+
+
 async def prepare(gateway, awb, action, message, *, collecting_address=False, prior_address=None, language='en'):
     if action == 'rto':
         return {'reason': 'Customer confirmed permanent refusal'}, outcome('confirm_return', language)
@@ -181,6 +191,8 @@ async def prepare(gateway, awb, action, message, *, collecting_address=False, pr
             or any(len(value) > 200 for value in desired.values())
             or not re.fullmatch(r'[1-9][0-9]{5}', desired['pincode'])):
         return None, outcome('address_missing', language)
+    if issue := postal_issue(desired['pincode']):
+        return None, outcome(issue, language)
     if not await gateway.serviceable(desired['pincode']):
         return None, outcome('pincode_unserviceable', language)
     return {'before': current, 'desired': desired}, (
@@ -250,6 +262,9 @@ async def execute(gateway, shipment, proposal, *, language='en'):
                 return outcome('shipment_changed', language), False
             body = payload['desired'] if action == 'address' else payload
             if action == 'address':
+                if issue := postal_issue(body['pincode']):
+                    finish(proposal.id, shipment, 'rejected')
+                    return outcome(issue, language), False
                 try:
                     eligible = await gateway.serviceable(body['pincode'])
                 except TMSError:

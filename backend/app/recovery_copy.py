@@ -156,6 +156,12 @@ for key, english, hindi, tamil in (
      'क्या आप पहले पार्सल वापस भेजने के बारे में बात करना चाहते हैं?', 'முதலில் பார்சலைத் திருப்பி அனுப்புவது பற்றிப் பேச விரும்புகிறீர்களா?'),
     ('advisory_reattempt', 'Would you like to arrange another delivery first?',
      'क्या आप पहले दोबारा डिलीवरी का समय तय करना चाहते हैं?', 'முதலில் மீண்டும் டெலிவரி செய்ய நேரம் ஏற்பாடு செய்ய விரும்புகிறீர்களா?'),
+    ('pincode_unknown', 'That PIN code was not found in the postal directory. Please check it.',
+     'यह पिन कोड डाक निर्देशिका में नहीं मिला। कृपया इसे जाँच लें।',
+     'இந்த அஞ்சல் குறியீடு அஞ்சல் பட்டியலில் இல்லை. தயவுசெய்து சரிபாருங்கள்.'),
+    ('postal_unavailable', 'I could not check the postal directory. No address change was sent.',
+     'डाक निर्देशिका की जाँच नहीं हो सकी। पता बदलने का अनुरोध नहीं भेजा गया।',
+     'அஞ்சல் பட்டியலைச் சரிபார்க்க முடியவில்லை. முகவரி மாற்றக் கோரிக்கை அனுப்பப்படவில்லை.'),
     ('payment_link', ' Payment link: ', ' भुगतान का लिंक: ', ' பணம் செலுத்தும் இணைப்பு: '),
 ):
     OUTCOMES[key] = {'en': english, 'hi': hindi, 'ta': tamil}
