@@ -1,4 +1,5 @@
 """Prepare and verify confirmed evaluator shipment actions."""
+from app.recovery_copy import outcome
 import re
 import unicodedata
 from typing import Literal
@@ -158,17 +159,16 @@ def requested_action(message, interpretation, *, collecting_address=False):
     return None
 
 
-async def prepare(gateway, awb, action, message, *, collecting_address=False, prior_address=None):
+async def prepare(gateway, awb, action, message, *, collecting_address=False, prior_address=None, language='en'):
     if action == 'rto':
-        return {'reason': 'Customer confirmed permanent refusal'}, (
-            'Please confirm that you permanently refuse this parcel and want it returned to the sender.')
+        return {'reason': 'Customer confirmed permanent refusal'}, outcome('confirm_return', language)
     state = await gateway.get_shipment(awb)
     if state.opted_out:
         return None, 'This shipment has opted out of contact.'
     if action == 'payment-mode':
         if state.payment_mode != 'COD':
             return None, 'Only a cash-on-delivery shipment can request a new prepaid link here.'
-        return {'mode': 'prepaid'}, 'Would you like me to request a prepaid payment link? Reply yes to confirm.'
+        return {'mode': 'prepaid'}, outcome('confirm_prepaid', language)
     normalized = normalize_message(message)
     correction = PIN_CORRECTION.fullmatch(normalized) if prior_address else None
     edits = (prior_address | {'pincode': correction[1]}) if correction else address_edits(
@@ -228,7 +228,7 @@ def match(state, action, payload):
     return state.status == 'RTO_CONFIRMED'
 
 
-async def execute(gateway, shipment, proposal):
+async def execute(gateway, shipment, proposal, *, language='en'):
     action = proposal.action
     try:
         payload = validated_payload(action, proposal.payload)
@@ -265,8 +265,8 @@ async def execute(gateway, shipment, proposal):
                 return ('The courier recorded the prepaid request. Payment is not confirmed.'
                         + (f' Payment link: {link}' if safe else ''), True)
             if action == 'address':
-                return 'The courier confirmed the updated delivery address.', True
-            return 'The courier confirmed return to sender.', True
+                return outcome('address_verified', language), True
+            return outcome('return_verified', language), True
     except TMSError as error:
         if created and error.category in {'validation', 'authentication', 'authorization', 'not_found',
                                            'action_not_confirmed', 'operation_conflict', 'operation_not_found'}:

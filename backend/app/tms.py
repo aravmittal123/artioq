@@ -61,9 +61,9 @@ class ShipmentState(BaseModel):
 
 
 class Serviceability(BaseModel):
-    pincode: str
-    valid: bool
-    serviceable: bool
+    pincode: str = Field(pattern=r'^[1-9][0-9]{5}$')
+    valid: bool = Field(strict=True)
+    serviceable: bool = Field(strict=True)
 
 
 def retry_after(value: str | None) -> float:
@@ -182,9 +182,17 @@ class Gateway:
             before_dispatch=before_dispatch,
         )
 
+    async def check_serviceability(self, pincode: str) -> Serviceability:
+        if len(pincode) != 6 or not pincode.isascii() or not pincode.isdigit() or pincode[0] == '0':
+            raise TMSError('validation')
+        result = await self._request('GET', '/v1/pincodes/' + pincode, Serviceability)
+        if result.pincode != pincode or (result.serviceable and not result.valid):
+            raise TMSError('malformed_response')
+        return result
+
     async def serviceable(self, pincode: str) -> bool:
-        result = await self._request('GET', '/v1/pincodes/' + quote(pincode, safe=''), Serviceability)
-        return result.pincode == pincode and result.valid and result.serviceable
+        result = await self.check_serviceability(pincode)
+        return result.valid and result.serviceable
 
     async def update_shipment(self, awb: str, action: Literal['address', 'payment-mode', 'rto'],
                               payload: dict, operation_key: str, *, before_dispatch=None) -> ShipmentState:

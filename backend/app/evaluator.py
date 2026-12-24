@@ -171,7 +171,7 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
             reply, verified = await execute_reattempt(key, shipment, proposal, attempt, conversation.language)
         elif proposal.action in {'address', 'payment-mode', 'rto'}:
             async with gateway_for(key) as gateway:
-                reply, verified = await execute(gateway, shipment, proposal)
+                reply, verified = await execute(gateway, shipment, proposal, language=conversation.language)
         else:
             reply, verified = 'The delivery team can help with this request.', False
         if verified:
@@ -188,7 +188,8 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
         try:
             async with gateway_for(key) as gateway:
                 payload, reply = await prepare(gateway, shipment.awb, action, data.text,
-                                               collecting_address=collecting_address, prior_address=prior_address)
+                                               collecting_address=collecting_address, prior_address=prior_address,
+                                               language=conversation.language)
         except TMSError:
             payload, reply = None, 'The courier is unavailable. No change has been requested.'
         db.refresh(conversation, with_for_update=True)

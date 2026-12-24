@@ -16,6 +16,26 @@ REMINDERS = {
 }
 
 OUTCOMES = {
+    'confirm_return': {
+        'en': 'Please confirm that you permanently refuse this parcel and want it returned to the sender.',
+        'hi': 'क्या आप यह पार्सल लेने से इनकार करते हैं और इसे भेजने वाले को वापस भेजना चाहते हैं? कृपया पुष्टि करें।',
+        'ta': 'இந்தப் பார்சலைப் பெற மறுத்து, அனுப்புநருக்குத் திருப்பி அனுப்ப விரும்புகிறீர்களா? தயவுசெய்து உறுதிப்படுத்துங்கள்.',
+    },
+    'confirm_prepaid': {
+        'en': 'Would you like me to request a prepaid payment link? Reply yes to confirm.',
+        'hi': 'क्या मैं ऑनलाइन भुगतान का लिंक माँगूँ? पुष्टि के लिए हाँ लिखें।',
+        'ta': 'இணையத்தில் பணம் செலுத்துவதற்கான இணைப்பைக் கோரலாமா? உறுதிப்படுத்த ஆம் என்று பதிலளியுங்கள்.',
+    },
+    'address_verified': {
+        'en': 'The courier confirmed the updated delivery address.',
+        'hi': 'कूरियर ने डिलीवरी के नए पते की पुष्टि कर दी है।',
+        'ta': 'மாற்றப்பட்ட டெலிவரி முகவரியைக் கூரியர் உறுதிப்படுத்தியுள்ளது.',
+    },
+    'return_verified': {
+        'en': 'The courier confirmed return to sender.',
+        'hi': 'कूरियर ने पुष्टि की है कि पार्सल भेजने वाले को वापस जाएगा।',
+        'ta': 'பார்சல் அனுப்புநருக்குத் திருப்பி அனுப்பப்படும் என்று கூரியர் உறுதிப்படுத்தியுள்ளது.',
+    },
     'close_politely': {
         'en': 'I understand this has been frustrating. If you need help, please contact the delivery support team.',
         'hi': 'समझता हूँ कि यह परेशानी वाली बात है। मदद के लिए डिलीवरी सपोर्ट टीम से संपर्क करें।',
