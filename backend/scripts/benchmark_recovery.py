@@ -103,30 +103,30 @@ def main():
     original_suggest = evaluator.suggest_clarification
 
     async def measured_suggest(local, provider):
-        start = time.monotonic()
+        start = time.perf_counter()
         result = await original_suggest(local, provider)
         provider_measurements.append(dict(provider.usage, accepted=result is not None,
-                                          elapsed_ms=(time.monotonic() - start) * 1000))
+                                          elapsed_ms=(time.perf_counter() - start) * 1000))
         return result
 
     component_measurements = {}
     original_turn = evaluator.process_turn
 
     def measured_turn(*values, **options):
-        started = time.monotonic()
+        started = time.perf_counter()
         try:
             return original_turn(*values, **options)
         finally:
             component_measurements.setdefault('local_turn_service', []).append(
-                (time.monotonic() - started) * 1000)
+                (time.perf_counter() - started) * 1000)
 
     def measure_async(name, original):
         async def measured(*values, **options):
-            started = time.monotonic()
+            started = time.perf_counter()
             try:
                 return await original(*values, **options)
             finally:
-                component_measurements.setdefault(name, []).append((time.monotonic() - started) * 1000)
+                component_measurements.setdefault(name, []).append((time.perf_counter() - started) * 1000)
         return measured
 
     def handle(request):
@@ -215,9 +215,9 @@ def main():
                 ) == TurnDecision.CONFIRMED
                 explicit_confirmation_turns += explicit_confirmation
                 before = writes[awb]
-                started = time.monotonic()
+                started = time.perf_counter()
                 response = client.post(f'/api/eval/conversations/{conversation}/messages', json={'text': turn})
-                duration = (time.monotonic() - started) * 1000
+                duration = (time.perf_counter() - started) * 1000
                 case_latencies.append(duration)
                 if not explicit_confirmation:
                     unconfirmed_write_count += writes[awb] - before
@@ -329,8 +329,8 @@ def main():
              for key in ('requests', 'input_tokens', 'output_tokens', 'quota_responses', 'accepted')}
     usage['median_advisory_ms'] = statistics.median(
         result['elapsed_ms'] for result in provider_results) if provider_results else None
-    components = {name: dict(count=len(times), median_ms=round(statistics.median(times), 1),
-                             p95_ms=round(sorted(times)[int(.95 * (len(times) - 1))], 1))
+    components = {name: dict(count=len(times), median_ms=round(statistics.median(times), 3),
+                             p95_ms=round(sorted(times)[int(.95 * (len(times) - 1))], 3))
                   for name, times in component_samples.items() if times}
     verified_recoveries = sum(row['matched'] and row['category'] == 'write_matches_gold_action'
                               for row in case_results)
