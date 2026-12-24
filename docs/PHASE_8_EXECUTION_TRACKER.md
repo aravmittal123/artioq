@@ -31,6 +31,8 @@ npm --prefix frontend run build
 docker build -f Dockerfile.render -t artioq:local .
 ```
 
+The owner's remaining steps are in [one checklist](OWNER_CHECKLIST.md). Verdicts are in [the final report](PHASE_8_FINAL_REPORT.md).
+
 ## Owner decisions
 
 1. Deploy Phase 8.
