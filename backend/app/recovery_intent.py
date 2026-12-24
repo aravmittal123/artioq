@@ -30,7 +30,7 @@ class Interpretation(BaseModel):
 
 
 WORDS = {
-    Intent.ADDRESS: ('address', 'pincode', 'landmark', 'pata', 'पता', 'पिनकोड', 'निशानी',
+    Intent.ADDRESS: ('address', 'pincode', 'landmark', 'pata', 'पता', 'पिनकोड', 'पिन कोड', 'निशानी',
                      'முகவரி', 'அடையாளம்', 'அஞ்சல் குறியீடு'),
     Intent.PREPAID: ('prepaid', 'payment link', 'upi link', 'pay online', 'online pay',
                     'ऑनलाइन पेमेंट', 'ऑनलाइन भुगतान', 'பணம் செலுத்த', 'ஆன்லைனில் செலுத்தலாமா'),
@@ -102,7 +102,10 @@ def interpret(text: str, *, collecting_slot: bool = False) -> Interpretation:
         active.append(Intent.REATTEMPT)
     if Intent.REATTEMPT not in active:
         days = []
-    pincodes = set(re.findall(r'(?<!\d)[1-9][0-9]{5}(?!\d)', normalized)) if Intent.ADDRESS in active else set()
+    pincodes = set()
+    if Intent.ADDRESS in active:
+        digit_text = ''.join(str(unicodedata.decimal(char)) if char.isdecimal() else char for char in normalized)
+        pincodes = set(re.findall(r'(?<!\d)[1-9][0-9]{5}(?!\d)', digit_text))
     return Interpretation(primary=active[0] if active else Intent.UNKNOWN, secondary=active[1:],
                           negated=negated, language=language,
                           slot=slots[0] if len(slots) == 1 else None,
