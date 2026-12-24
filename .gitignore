@@ -9,3 +9,6 @@ frontend/dist/
 *.tsbuildinfo
 .coverage
 *.sqlite3
+
+/pilot-data/
+/artifacts/evaluation/
