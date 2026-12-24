@@ -14,3 +14,19 @@ services:
         sync: false
       - key: CRON_JOB_TOKEN
         sync: false
+      - key: PUBLIC_BASE_URL
+        value: https://artioq.onrender.com
+      - key: ALLOWED_ORIGINS
+        value: https://artioq.onrender.com
+      - key: ENABLE_EVAL_API
+        value: 'true'
+      - key: ENABLE_TMS_RECONCILIATION
+        value: 'true'
+      - key: ENABLE_OUTREACH_SIMULATOR
+        value: 'true'
+      - key: TMS_SYNC_INTERVAL_SECONDS
+        value: '900'
+      - key: TMS_TENANT_ID
+        sync: false
+      - key: TMS_API_KEY
+        sync: false

@@ -7,5 +7,13 @@
 ## Deferred Phase 4 production improvements
 
 - Keep the simulated reminder channel for the pilot. A production messaging integration needs a separately authorized provider and recipient policy.
-- The worker reports state that matches a requested change separately from a verified write response. Stronger causality depends on a durable operation receipt from Dellivery. Do not automatically resend uncertain writes.
+- The worker reports state that matches a requested change separately from a verified write response. Stronger causality depends on a durable operation receipt from Dellivery. Resending with the same key exists behind `TMS_RETRY_WRITES`, which is off until the owner approves it.
 - Scope opt-out to the shipment identity currently available to Artioq. Cross-shipment suppression needs an authorized shared customer reference.
+
+## Phase 8 notes
+
+- Sign-in and new-session limits are held in memory. They reset on restart and would need shared storage with more than one server.
+- Failed sign-ins pause an account for five minutes, so someone who knows an operator's email can delay their sign-in.
+- Two courier or database waits in one request can block other requests on the single server process.
+- Evaluator conversations live in isolated workspaces and are never cleaned up automatically.
+- `starlette.testclient` now recommends a successor to `httpx`. Tests still pass with a warning.

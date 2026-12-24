@@ -4,12 +4,12 @@
 
 ## Before asking for approval
 
-- [ ] Number rented by the owner, KYC approved, outbound API available to the account.
+- [ ] KYC approved, the purchased number shown as active, outbound API available to the account.
 - [ ] Settings entered and the console's Voice calls page shows no blockers.
 - [ ] The owner's own phone is the only entry in `VOICE_TEST_ALLOWLIST`.
 - [ ] `CRON_JOB_TOKEN` rotated.
 - [ ] Tested revision deployed with the owner's approval. `/api/v1/system/info` shows it.
-- [ ] Jobs run at least once a minute during the test. The hosted 30 minute schedule handles one voice job per run, so dispatch and settlement would be far too slow.
+- [ ] Jobs run at least once a minute during the test. The normal 15 minute schedule is too slow for dispatch and settlement.
 - [ ] A disposable sandbox shipment with recorded outreach and reminder.
 - [ ] Balance and renewal date recorded in the console on the same day.
 

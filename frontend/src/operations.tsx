@@ -185,7 +185,7 @@ export function Operations({ token, signOut }: { token: string; signOut: () => v
         </section>
       </div>}
       {page === 'Integration health' && health && <section className="ops-panel ops-health"><h2>Dellivery TMS <Badge value={health.status} /></h2>
-        <dl>{Object.entries({ 'Last completed scan': health.last_completed_scan_at ? date(health.last_completed_scan_at) : 'No completed scan',
+        <dl>{Object.entries({ 'Workspace ID': tenant, 'Last completed scan': health.last_completed_scan_at ? date(health.last_completed_scan_at) : 'No completed scan',
           'Next page': health.next_page ?? '—', 'Requests': health.metrics?.requests ?? '—',
           'Rate limits': health.metrics?.rate_limited ?? '—', 'Retries': health.metrics?.retries ?? '—',
           'Uncertain writes': health.uncertain_writes, 'Reconciled operations': health.reconciled_operations,

@@ -1,11 +1,59 @@
-# Artioq discovery
+# Discovery note
 
-Verified 23 Dec 2026 from the locally supplied `dellivery_pack_v1.1.zip` and the live Dellivery sandbox. The ZIP stays outside Git because it contains customer records.
+## The problem
 
-The pack contains `README.md`, `client_brief.md`, `kickoff_transcript.md`, 2,000 NDR events in `ndr_events.jsonl`, and 300 sample conversations in `sample_conversations.jsonl`. Conversation records include a `gold` field; there is no separate gold outcomes file in this ZIP.
+About 18% of cash-on-delivery parcels fail on the first attempt. A 40 person desk phones customers and reaches about 35% of them. A parcel nobody rescues goes back to the seller, which costs the brand ₹150 to ₹200 in two-way freight. These figures come from the client brief and kickoff call.
 
-The client brief calls for failed-delivery outreach within 30 minutes, customer resolution by reschedule, address correction, or prepaid conversion, verified TMS write-back, and an operator view. It prohibits sharing personal information with AI providers, requires STOP handling, and excludes refunds and discounts. Reattempt slots are morning, afternoon, and evening, from today through three days ahead in IST, excluding Sundays.
+## Users
 
-The kickoff transcript specifies 50-record pages, 30 requests per minute per key, intermittent 5xx errors, write deduplication through `Idempotency-Key`, address completeness and serviceability checks, a payment link for prepaid conversion, and one reminder before escalation.
+| User | Need |
+| --- | --- |
+| Customer | Fix a failed delivery in a minute, in their own language, without repeating themselves |
+| Recovery operator | See only the cases that need a person, with the full history |
+| Operations manager | Know how many deliveries are rescued, how fast and at what cost |
+| Seller brand | Keep its own tone, languages and allowed actions |
 
-The ZIP README identifies the working sandbox at https://d2fx6o52qv8n2b.cloudfront.net/ . The previously supplied CloudFront hostname did not resolve. A dedicated development tenant and API key were created and stored outside the repository at `%LOCALAPPDATA%\Artioq\tms-tenant.json`. See [api-contract.md](api-contract.md) for observed responses and remaining checks.
+## Workflow
+
+1. Dellivery records a failed delivery. Artioq reads it, with the reason and the customer's language.
+2. Artioq opens a conversation suited to the reason: nobody reachable, address problem, later date, refusal or cash not ready.
+3. The customer replies freely. Artioq works out the request and reads back the exact change.
+4. Only a clear yes to that offer sends the change to Dellivery. Artioq reads the shipment again before saying it is done.
+5. If there is no reply, one reminder follows, then a person takes over. STOP ends contact at once and is passed to Dellivery.
+
+## Baseline and pilot targets
+
+| Measure | Today | Target | How Artioq measures it |
+| --- | --- | --- | --- |
+| Customers reached | 35% | Outreach within 30 minutes of failure | Contacted conversations and their times |
+| Returned to seller | 31% | Under 24% | Needs live courier outcomes |
+| Successful re-attempts | Not given | Over 70% | Needs live delivery outcomes |
+| Median time to resolve | Not given | Under 2 hours | First message to verified courier change |
+| Cost for each rescue | Desk cost not given | Under ₹10 | Call cost divided by verified rescues |
+
+Artioq counts a delivery as rescued only when the courier's own record shows the change. A return is resolved, not rescued.
+
+## Scope
+
+**Included:** new delivery slot, address correction with PIN check, switch to prepaid with a payment link, return to seller, STOP, human takeover, four languages, brand settings and an operations console.
+
+**Excluded:** refunds, discounts, collecting payment, real SMS or WhatsApp, and calls to real customers. Messages outside web chat are simulated. Outbound calling is built but has not been used.
+
+## Facts that shaped the design
+
+- Dellivery allows 30 requests a minute for each key, returns 50 records a page and sometimes answers with a server error.
+- New slots run from today to three days ahead, never on Sunday, in the morning, afternoon or evening.
+- Many addresses are incomplete, and some PIN codes are valid but not served.
+- Customers mix languages, change their minds and answer something other than the question.
+- Customer details must not reach an AI provider.
+
+## Risks
+
+| Risk | Response |
+| --- | --- |
+| A wrong change reaches the courier | Exact read-back, explicit yes, a check against the current offer and an independent read |
+| A reply is misunderstood | Ask again or hand over. An unclear answer never confirms. |
+| The courier's answer is lost | Record the intent first, then check by reading |
+| Unwanted contact | STOP recognised in four languages, checked again before every action |
+| Wording sounds unnatural | Native Hindi and Tamil review is still needed |
+| The pilot sample flatters the result | Test separately on phrases that are not in the sample |

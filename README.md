@@ -1,25 +1,58 @@
 # Artioq
 
-Artioq Smart Logistics recovers failed deliveries in India through multilingual conversations, explicit confirmation and verified courier updates. Genuine outbound calling through Sarvam Voice Agents is implemented but off by default, and no live call has been placed.
+Artioq rescues failed cash-on-delivery parcels in India. It reads failed deliveries from Dellivery, talks to the customer in English, Hindi, Hinglish or Tamil, and turns the reply into one exact change: a new slot, a corrected address, prepaid payment or a return.
 
-## Local development
+- Nothing is sent without a clear yes to the offer just shown.
+- Artioq reads the courier's record before telling the customer a change is done.
+- STOP ends contact and is passed to the courier.
+- Operators see every case, take over when needed, and track rescues, time and cost.
 
-1. Copy `.env.example` to `.env` and set `DATABASE_URL` and `APP_SECRET_KEY`.
-2. Start PostgreSQL locally, or run `docker compose up --build` when Docker is available. The containerized UI is at `http://localhost:8080`.
-3. Backend: `pip install -r backend/requirements.txt`, `alembic -c backend/alembic.ini upgrade head`, then `uvicorn app.main:app --app-dir backend --reload`.
-4. Frontend: `cd frontend`, `npm install`, `npm run dev`.
-5. Checks: `PYTHONPATH=backend python -m pytest backend/tests`, `cd frontend && npm run build`, and `docker compose exec -T api python backend/scripts/smoke.py`.
+**Status, 25 December 2026.** Everything below works locally. The hosted site still runs an older revision, and genuine outbound calling has never been used. See [the tracker](docs/PHASE_8_EXECUTION_TRACKER.md) and [test report](docs/PHASE_8_TEST_REPORT.md).
 
-The development bootstrap creates no default users or credentials. Set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` only for a local demo, then run `PYTHONPATH=backend python backend/scripts/bootstrap.py` (PowerShell: `$env:PYTHONPATH='backend'; python backend/scripts/bootstrap.py`). Do not use demo credentials on a public deployment.
+## Run it
 
-## Outbound voice
+```powershell
+Copy-Item .env.example .env
+docker compose up --build
+```
 
-Read [the Sarvam integration guide](docs/SARVAM_INTEGRATION.md) before enabling calls. The current state is in [the Phase 7 tracker](docs/PHASE_7_EXECUTION_TRACKER.md) and [test report](docs/PHASE_7_TEST_REPORT.md). The local simulator remains separate and cannot run in production.
+Set `DATABASE_URL` and `APP_SECRET_KEY` in `.env`. The console opens at `http://localhost:8080`.
 
-## Status
+There are no default users. For a local demo, set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`, then run:
 
-See [free hosting setup](docs/free-hosting.md) for the Render, Neon, and cron-job.org deployment.
+```powershell
+$env:PYTHONPATH = "backend"; python backend/scripts/bootstrap.py
+```
 
-See [Phase 2 status](docs/DEVELOPMENT_STATUS.md) for the PostgreSQL regression checks and the Dellivery contract blocker. Run the PostgreSQL smoke against a fresh, isolated Compose project with only the API and database running.
+## Test it
 
-See [ARCHITECTURE.md](ARCHITECTURE.md).
+Use a new, empty local PostgreSQL database.
+
+```powershell
+$env:ARTIOQ_POSTGRES_TESTS = "1"; $env:PYTHONPATH = "backend"; $env:DATABASE_URL = "<local URL>"
+python -m alembic -c backend/alembic.ini upgrade head
+python -m pytest backend/tests -q
+npm --prefix frontend ci
+npm --prefix frontend run build
+```
+
+## Evaluator API
+
+| Step | Request |
+| --- | --- |
+| Start | `POST /api/eval/conversations` with `{"awb": "…", "tms_api_key": "…"}` |
+| Each turn | `POST /api/eval/conversations/{id}/messages` with `{"text": "…"}` |
+
+It needs `ENABLE_EVAL_API=true`. The [requirements matrix](docs/COMPETITION_REQUIREMENTS_MATRIX.md#evaluator-contract) shows the replies.
+
+## Documentation
+
+| Topic | Document |
+| --- | --- |
+| Problem, users and scope | [Discovery note](docs/discovery.md) |
+| Design | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Hosting, settings, deploy and rollback | [Production environment](docs/PRODUCTION_ENVIRONMENT.md) |
+| Limits and cost | [Uptime and cost](docs/UPTIME_AND_COST_PLAN.md) |
+| Courier API as observed | [api-contract.md](docs/api-contract.md) |
+| Outbound calling | [Setup](docs/SARVAM_ACCOUNT_SETUP.md), [contract](docs/SARVAM_INTEGRATION.md), [security](docs/VOICE_SECURITY.md) |
+| Use of AI | [AI_USAGE.md](docs/AI_USAGE.md) |

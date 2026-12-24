@@ -22,12 +22,14 @@ A 55 second call costs ₹3.90. Prices exclude GST. The 18% rate used below is t
 - Calling pauses itself if Sarvam reports no credit, refuses access, or a call costs more than its reservation.
 - Settled cost is derived from duration. Sarvam publishes no per-call billing API, so compare it with **Settings → Usage**.
 
-## Can the project afford it?
+## The owner's number
 
-| Plan | Cash including GST | Calls of 55 seconds |
-| --- | ---: | ---: |
-| Rent now, protect a ₹159 renewal, spend up to ₹200 | ₹200 | 12, since the last one must still fit a ₹7.80 reservation |
-| Rent now, protect a ₹159 renewal, make one call | about ₹148 | 1 |
-| Rent on or after 2 January 2027 and cancel before renewal | ₹0 if free credits can pay for a number | 9 from the remaining ₹41 |
+The owner has bought one number. Its price, renewal date and the remaining balance have not been given to Artioq, so no call budget is calculated here.
 
-The third plan works because 30 days from 2 January ends after the 31 January deadline. It needs `VOICE_RENEWAL_RESERVE_PAISE=0`, which is the owner's decision, and the number is lost afterwards. Whether free credits can rent a number is unverified. Sarvam rejects top-ups below a minimum that it does not publish.
+1. Read **Credits Left** and **Renews At** in Sarvam, and enter both on the console's Voice calls page on the day of a call.
+2. Set `VOICE_RENEWAL_RESERVE_PAISE` to the number's renewal price, or to 0 only if the owner decides to let the number lapse.
+3. Money available for calls is the balance minus that reserve. A 60 second call reserves ₹7.80 of it.
+
+The number renews every 30 days from the same credits, with no grace period. A number bought in late December renews in late January, before the 31 January deadline. If the owner wants to keep it, the renewal credit must still be there on that date.
+
+The ₹200 ceiling discussed earlier is a limit, not permission to spend. Keep automatic top-ups off.

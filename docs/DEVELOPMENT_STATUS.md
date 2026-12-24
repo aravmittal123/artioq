@@ -1,6 +1,6 @@
 # Development status
 
-Phase 7 local engineering is complete, and live calling is blocked on the owner's Sarvam account. See [the Phase 7 tracker](PHASE_7_EXECUTION_TRACKER.md). Phase 8 has not started. The Phase 2 record below is historical.
+Phase 8 is prepared locally and waits for the owner's approval to deploy. See [the Phase 8 tracker](PHASE_8_EXECUTION_TRACKER.md). The Phase 2 record below is historical.
 
 ## Phase 2 engineering status
 

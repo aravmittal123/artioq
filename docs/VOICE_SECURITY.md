@@ -17,6 +17,6 @@
 - Sarvam documents no hang-up API. After STOP or takeover the line may stay open until the agent ends it, but no further action is accepted.
 - Sarvam stores the agent variables, including the short-lived session token, and its own transcripts and recordings. Review its retention settings before calling anyone.
 - A customer reply or STOP that arrives in the instant between the final check and the provider request cannot recall the call. The tools still refuse every action.
-- Opt-out is scoped to the shipment, as in earlier phases.
+- Opt-out is scoped to the shipment, and Dellivery is told once. If its answer stays unclear after three checks, the timeline asks for human review.
 - The hosted scheduler token was reported as exposed in an earlier diagnostic. It is not in Git history. The local secrets file has not changed since 23 December 2026, 16:57, so **rotation is not verified**. Rotate `CRON_JOB_TOKEN` in Render and cron-job.org before hosted acceptance.
 - The GitHub repository is public. Keep secrets, pilot data and phone numbers out of it.

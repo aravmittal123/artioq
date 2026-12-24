@@ -1,6 +1,6 @@
 # Phase 7 outbound voice execution tracker
 
-Updated 24 December 2026. Provider: Sarvam Voice Agents. Work is on local branch `claude/project-thread-2bt2ae`, not pushed or deployed.
+Updated 25 December 2026. Provider: Sarvam Voice Agents. Not pushed or deployed. The owner has since bought a number and authorised Phase 8, which is tracked in [its own document](PHASE_8_EXECUTION_TRACKER.md).
 
 | Milestone | Status | Evidence and remaining work |
 | --- | --- | --- |
@@ -16,7 +16,8 @@ Updated 24 December 2026. Provider: Sarvam Voice Agents. Work is on local branch
 | J. Operations console | COMPLETE AND VERIFIED locally | `voice.tsx`, checked in Chromium at two widths. |
 | K. Security and concurrency | COMPLETE AND VERIFIED locally | [Security](VOICE_SECURITY.md), [test report](PHASE_7_TEST_REPORT.md). |
 | L. Hosted integration readiness | PARTIAL | See below. |
-| M. Authorised live verification | EXTERNALLY BLOCKED | Needs KYC, a number, credentials, credit and explicit approval. [Plan](VOICE_LIVE_VERIFICATION.md). |
+| M. Authorised live verification | EXTERNALLY BLOCKED | Needs confirmed KYC and API access, credentials, a deploy, credit and explicit approval. [Plan](VOICE_LIVE_VERIFICATION.md). |
+| Agent setup files | COMPLETE AND VERIFIED against the code | [Guide](SARVAM_ACCOUNT_SETUP.md), `artifacts/sarvam`, `test_sarvam_artifacts.py`. Not yet entered in the dashboard. |
 | N. Evidence and report | COMPLETE AND VERIFIED | [Test report](PHASE_7_TEST_REPORT.md). |
 
 ## Hosted state, read-only checks
@@ -27,7 +28,7 @@ Before hosted voice: rotate `CRON_JOB_TOKEN`, deploy with approval, set the envi
 
 ## Exact next action
 
-The owner completes the [account setup checklist](SARVAM_INTEGRATION.md#account-setup-checklist). Then deploy with calling disabled, verify the tool URLs, and request approval for one call. Do not start Phase 8.
+Follow [the Phase 8 tracker](PHASE_8_EXECUTION_TRACKER.md).
 
 ## Historical record before the Sarvam decision
 

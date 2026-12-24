@@ -35,28 +35,9 @@ Contract read from official documentation on 24 December 2026. "Documented" mean
 
 ## Configure the Sarvam agent
 
-In the agent's **Settings**, set **Max call length** to 1 minute, matching `VOICE_MAX_CALL_SECONDS`, turn **Voicemail** off, and allow English, Hindi and Tamil.
+Follow [the account setup guide](SARVAM_ACCOUNT_SETUP.md). The text to paste is in [`artifacts/sarvam`](../artifacts/sarvam), and a test keeps the tool files matched to the real endpoints.
 
-In **Variables**, add inputs `artioq_call_ref` and `artioq_session` with empty defaults, and turn off sending both to the LLM.
-
-In **Settings → Secrets**, store the value of `SARVAM_TOOL_AUTH_SECRET`. Create four POST API tools with bearer authentication using that secret and a 30 second wait. Every JSON body contains:
-
-- `session`: `@artioq_session`
-- `interaction_id`: `@Interaction ID`
-- `transcript`: `@Call Transcript`
-
-| Tool | URL on `PUBLIC_BASE_URL` | Extra field |
-| --- | --- | --- |
-| `begin_call` | `/api/v1/voice/sarvam/begin` | `answer`: `available`, `wrong_person` or `declined` |
-| `customer_turn` | `/api/v1/voice/sarvam/turn` | `utterance`: the customer's exact words |
-| `end_contact` | `/api/v1/voice/sarvam/signal` | `kind`: `opt_out` or `human` |
-| `check_result` | `/api/v1/voice/sarvam/result` | none |
-
-Each reply contains `say`, `end_call` and `state`. Suggested instructions:
-
-> You are an automated delivery assistant. Say so in your first sentence and ask whether this is the right person and a good time to talk. Then call `begin_call`. Say exactly what `say` contains, in the customer's language, and ask nothing else. After every customer reply, call `customer_turn` with their exact words. Never say a delivery, address, payment or return is changed unless a tool's `state` is `verified`. If they ask not to be contacted, call `end_contact` with `opt_out`. If they ask for a person, use `human`. When `end_call` is true, say `say` and hang up. Never ask for an OTP, PIN, CVV or card number, and never promise refunds or discounts.
-
-Commit the agent version. Only a committed version can be deployed.
+Each reply contains `say`, `end_call` and `state`. A customer's STOP is also passed to Dellivery's opt-out endpoint, once.
 
 ## Confirmation evidence
 
@@ -67,17 +48,8 @@ A courier update needs proof that the customer accepted the offer Artioq returne
 
 To verify the format, use **Test** on a tool in Sarvam or make the first approved call. The Artioq log line `voice_transcript_shape` reports the structure without recording any words. Switch to `transcript` only if it says `accepted` for a real conversation.
 
-## Account setup checklist
+## Transcript API
 
-No step has been taken on the owner's behalf. Send screenshots only with keys, phone numbers and identity numbers hidden.
-
-1. **Settings → Billing**: check **Credits Left** and note the minimum amount that **Add credits** accepts. Do not pay yet.
-2. **Deploy → Phone Numbers → Add Connection → Rent from Sarvam**: choose **Individual**, read the KYC requirements and submit them yourself.
-3. After approval, check the number's price, whether free credits can pay for it, and the **Renews At** date.
-4. Create the agent as above. Copy its ID from the agent's **···** menu, and note its committed version number.
-5. Copy the organisation and workspace IDs from the dashboard URL or **Settings**. Copy the connection ID and rented number from **Deploy → Phone Numbers**.
-6. Create a key in **Settings → API Key**. Enter it directly in the environment. Never paste it into chat.
-7. Check **Deploy → Deploy with code** for the outbound call recipe. If it is available to the account, set `VOICE_ENTITLEMENT_VERIFIED=true`.
-8. Add your own phone to `VOICE_TEST_ALLOWLIST`.
+Sarvam documents an authenticated transcript read, `GET https://apps.sarvam.ai/api/analytics/v1/{org}/{workspace}/{app}/transcripts/{interaction_id}`. It returns the role, original-language text and language of each turn. Artioq does not call it yet. It could replace the mid-call transcript as confirmation evidence, if a real call shows it is available while the call is still running.
 
 See [credit management](VOICE_CREDIT_MANAGEMENT.md), [security](VOICE_SECURITY.md) and [the live verification plan](VOICE_LIVE_VERIFICATION.md).
