@@ -93,3 +93,67 @@ python backend/scripts/benchmark_recovery.py <pilot-zip> --output artifacts/eval
 Replace `<pilot-zip>` with the quoted path. The output directory contains the run manifest,
 dataset validation, case-level JSONL and aggregate metrics. The raw pilot and run outputs
 are ignored by Git. See the [execution tracker](PHASE_6_EXECUTION_TRACKER.md) for open work.
+
+## Closure rerun
+
+The resumable replay completed 20 initial cases and 280 after restart, with 300
+distinct journal keys. A separate hard-exit probe preserved the committed case,
+discarded the uncommitted row and resumed the incomplete case. The replay rejects
+a journal with a different dataset, source revision, provider configuration or split.
+
+Both fallback and hybrid-enabled pilot runs returned 300/300 strict fixture matches,
+209 verified writes, 15 opt-outs and zero duplicate, unconfirmed or prohibited PIN writes.
+The hybrid run exercised the local path because no pilot turn called NVIDIA.
+Two separate synthetic live advisory probes attempted four bounded requests in total.
+Both returned fallback after approximately 26 seconds each. No provider token usage
+was reported for these calls. Their billed cost and live model benefit remain unverified.
+
+A separately authored nine-case entity challenge improved from 7/9 to 9/9 after
+normalizing Hindi and Tamil decimal digits and recognizing the spaced Hindi PIN label.
+All five annotated dates and delivery slots matched. PIN accuracy rose from 2/4
+to 4/4, including rejection of an ambiguous two-PIN request. These synthetic
+annotations are separate from the official pilot score.
+
+The backend regression emits per-case JUnit evidence at
+`artifacts/evaluation/phase6-final-safety.xml`. It covers STOP, stale confirmation,
+cross-tenant access, takeover at dispatch, HTTP failure handling, hard exits,
+reconciliation and late brand or carrier restrictions. A full Phase 6 safety
+sign-off still requires an explicit trace matrix for every scenario in the brief.
+
+### Brand and carrier evidence
+
+A tenant admin can update a brand via
+`POST /api/v1/tenants/{tenant_id}/brands/{brand_id}/policy`. The request's version
+must match the stored version. The endpoint requires tenant membership, rejects
+stale updates and enforces a typed language, tone and action allowlist. Proposal
+and write authorization use the tenant-scoped policy. A test revoked the address
+action after proposal and observed zero carrier POSTs.
+
+A live authenticated Dellivery response reported PIN 400013 as valid and serviceable.
+PINs 110001 and 560001 were valid and unserviceable. Separate India Post documents
+list Bengaluru GPO under 560001 and a New Delhi booking centre under 110001.
+Postal evidence is a sampled source check. Runtime delivery eligibility is checked
+against the carrier before making an address proposal and again before dispatch.
+Fault tests observed zero POSTs when serviceability changed or its lookup failed.
+
+- [India Post Karnataka directory](https://www.indiapost.gov.in/sites/PostalCircles/Karnataka/Lists/PostOffices/KA_Pincode_12Nov2020.pdf#page=1)
+- [India Post booking centres](https://www.indiapost.gov.in/MBE/DOP_PDFFiles/SpeedpostBkngCentres.pdf#page=2)
+
+Hindi and Tamil now cover more opening, address, refusal and courier-status copy.
+A complete bilingual review and the remaining English-only branches are open.
+
+The final code rerun at `8a02a4c` passed 94 PostgreSQL tests with zero failures
+or skips. Both 300-case simulator runs measured 47 ms median and 94 ms P95.
+The machine-readable records are in `artifacts/evaluation/phase6-verified-fallback`
+and `artifacts/evaluation/phase6-verified-hybrid`.
+
+To reproduce the closure, set `$pilotZip` to the path of the authorized pilot archive
+and use the same local PostgreSQL setup described above.
+
+```powershell
+python backend/scripts/benchmark_recovery.py "$pilotZip" --output artifacts/evaluation/resume-check --limit 20
+python backend/scripts/benchmark_recovery.py "$pilotZip" --output artifacts/evaluation/resume-check --resume
+python backend/scripts/benchmark_recovery.py "$pilotZip" --output artifacts/evaluation/hybrid-check --provider hybrid
+python backend/scripts/benchmark_entities.py artifacts/evaluation/entity-check.json
+python -m pytest backend/tests -q --junitxml=artifacts/evaluation/safety-check.xml
+```

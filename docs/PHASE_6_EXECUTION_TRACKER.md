@@ -1,16 +1,16 @@
 # Phase 6 execution tracker
 
-| Milestone | Status | Evidence and next action |
+| Milestone | Status | Evidence and remaining work |
 | --- | --- | --- |
-| A. Repository and data audit | Partial | Located and validated the v1.1 pilot and audited existing replay, evaluator, localization and carrier adapters. Expand validation of gold field types, timestamps in NDR records and duplicate transcript content. |
-| B. Evaluation infrastructure | Partial | Typed pilot loader, deterministic stratification, fixed replay date, HTTP evaluator replay, dataset manifest and case-level artifacts. Write case results incrementally and add configuration-checked resume and hybrid mode. |
-| C. Baseline | Verified | Reran both inherited benchmark scripts and ran the frozen simulator baseline. Results are in the evaluation report. |
-| D. Accuracy | Partial | All fixture outcomes matched under literal replay. Add independent entity labels or an annotated challenge set and evaluate the addresses against serviceability-aware fixtures. |
-| E. Safety | Partial | Existing PostgreSQL evaluator and crash recovery tests ran. Add a standalone safety matrix covering all Phase 6 cases and publish per-case safety results. |
-| F. Latency and cost | Partial | Measured median and P95 per-turn latency and zero provider consumption in fallback. Instrument hybrid usage and configure sourced commercial-equivalent pricing. |
-| G. Brand configuration | Open | Existing Brand model has policy storage. Add typed versioned policy and apply tenant-scoped restrictions consistently before proposal and dispatch. |
-| H. Native Hindi and Tamil | Partial | Added native refusal and prepaid confirmation plus verified address and return text. Complete opening, clarification and failure-path coverage and run a bilingual review. |
-| I. PIN code serviceability | Partial | Live typed carrier read verified that valid PINs may be unserviceable. Carrier check already gates address proposals. Add separate postal source evidence, expiration and dispatch-time checks as applicable. |
-| J. Final acceptance | Partial | Frozen full replay and live disposable reattempt executed. Close the remaining milestones and rerun the full acceptance matrix. |
+| A. Repository and data audit | Verified for provided fields | Parsed all 300 conversations and all 2,000 NDR events. The loader validates event timestamps, language and gold detail types. The pilot has no conversation-to-shipment key or per-turn labels. |
+| B. Evaluation infrastructure | Verified for tested modes | Resumed 20 saved cases to 300 distinct results. Hard-exit probe recovered the committed row. Changed configurations are rejected. |
+| C. Baseline | Verified | Inherited intent and recovery benchmarks were rerun. The frozen fallback baseline is documented. |
+| D. Accuracy | Verified on executed fixtures | 300/300 strict pilot matches and 9/9 synthetic entity cases after fixing native PIN digits. Official per-turn entity accuracy remains unavailable. |
+| E. Safety | Partial | PostgreSQL regression and JUnit evidence include dispatch restrictions, STOP, opt-out, lost responses and hard exits. The entire mandatory safety trace matrix remains open. |
+| F. Latency and cost | Partial | Both pilot configurations completed with zero model calls. Two separate live advisory probes fell back, so provider billing and benefit remain unverified. |
+| G. Brand configuration | Verified for implemented controls | Tenant-scoped, version-checked admin update, language and tone preferences, action restrictions before proposal and dispatch. PostgreSQL checks included cross-tenant and stale version cases. |
+| H. Native Hindi and Tamil | Partial | Localized more openings, address prompts, refusals and carrier errors. Native address and refusal confirmations pass. Remaining English-only paths and bilingual review are open. |
+| I. PIN code serviceability | Verified for sampled live contract and dispatch gates | India Post records checked independently. Live Dellivery serviceable and unserviceable responses observed. PostgreSQL verified zero writes after late ineligibility or unavailable lookup. No national postal directory is connected at runtime. |
+| J. Final acceptance | Partial | Fallback and hybrid-enabled full pilot replays completed. External provider and remaining language and safety verification are open. |
 
-The next implementation action is to journal each completed simulator case and add safe resume with manifest compatibility checks. See the [evaluation report](PHASE_6_EVALUATION_REPORT.md) for commands, observed outcomes and limitations.
+See the [evaluation report](PHASE_6_EVALUATION_REPORT.md) for the commands, artifacts and limitations.
