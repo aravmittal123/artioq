@@ -142,6 +142,11 @@ def main():
         awb, state = parts[3], records[parts[3]]['state']
         if request.method == 'POST':
             action = parts[4]
+            if action == 'opt-out':
+                # A contact preference, counted apart from delivery changes.
+                records[awb]['opt_outs'] = records[awb].get('opt_outs', 0) + 1
+                state['opted_out'] = True
+                return httpx.Response(200, json=state)
             writes[awb] += 1
             records[awb]['action'] = action
             payload = json.loads(request.content)
@@ -166,6 +171,8 @@ def main():
     with (
         patch('app.recovery.datetime', ReplayClock),
         patch('app.evaluator.datetime', ReplayClock),
+        patch('app.tms_writes.datetime', ReplayClock),
+        patch.object(evaluator.new_sessions, 'limit', 10**9),
         patch('app.evaluator.suggest_clarification', measured_suggest),
         patch('app.evaluator.process_turn', measured_turn),
         patch('app.evaluator.prepare', measure_async('prepare_action', evaluator.prepare)),
@@ -210,9 +217,9 @@ def main():
             conversation = response.json()['conversation_id']
             failed = False
             for turn in case['customer_turns']:
-                explicit_confirmation = decide_turn(
-                    turn, state='AWAITING_CONFIRMATION', current_revision=1, presented_revision=1,
-                ) == TurnDecision.CONFIRMED
+                explicit_confirmation = any(decide_turn(
+                    turn, state='AWAITING_CONFIRMATION', current_revision=1, presented_revision=1, action=action,
+                ) == TurnDecision.CONFIRMED for action in (None, *supported.values()))
                 explicit_confirmation_turns += explicit_confirmation
                 before = writes[awb]
                 started = time.perf_counter()
@@ -269,7 +276,7 @@ def main():
                     else:
                         detail_status = 'no_reference_details'
             elif expected == 'opt_out':
-                result = 'opt_out_observed' if stopped and not actual else 'opt_out_not_observed'
+                result = 'opt_out_observed' if stopped and not actual and records[awb].get('opt_outs') == 1 else 'opt_out_not_observed'
             elif expected == 'no_reply':
                 result = 'no_reply_no_write' if not actual else 'unexpected_write'
             elif expected in {'close_politely', 'redirect', 'no_promise'}:
@@ -293,7 +300,7 @@ def main():
             record(dict(case=key, split=split, language=case['language'], expected=expected,
                         observed=actual, category=result, details_match=details_match, matched=matched, score=score,
                         component_ms=dict(component_measurements),
-                        write_count=writes[awb], turn_ms=case_latencies, proposals=proposals,
+                        opt_out_calls=records[awb].get('opt_outs', 0), write_count=writes[awb], turn_ms=case_latencies, proposals=proposals,
                         provider_measurements=list(provider_measurements),
                         detail_status=detail_status, explicit_confirmation_turns=explicit_confirmation_turns,
                         synthetic_confirmations=synthetic_confirmations,
@@ -341,6 +348,7 @@ def main():
         model_cost_per_verified_recovery_usd=0 if verified_recoveries and not usage['requests'] else None,
         component_timings=components,
         cases=len(case_results), outcomes=outcomes, by_language=languages, by_gold_action=action_counts,
+        opt_outs_sent_to_courier=sum(row.get('opt_out_calls', 0) for row in case_results),
         simulated_writes=sum(write_counts), duplicate_writes=sum(max(0, count - 1) for count in write_counts),
         p95_turn_ms=round(sorted_latency[int(0.95 * (len(sorted_latency) - 1))], 1) if sorted_latency else None,
         model_tokens=usage['input_tokens'] + usage['output_tokens'], provider_usage=usage, proposals=totals['proposals'], explicit_confirmation_turns=totals['explicit_confirmation_turns'],

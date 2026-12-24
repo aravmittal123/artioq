@@ -94,7 +94,10 @@ def sentence_edits(message):
             edits['city'] = _CITY[tail['city'].casefold()] if tail['city'].isascii() else tail['city']
             segment = tail['street']
         kept.append(segment)
-    line = _clean(', '.join(kept))
+    sentences = re.split(r'(?<=[.!?।])\s+', ', '.join(kept))
+    while len(sentences) > 1 and len(sentences[0].split()) > 2 and not any(char.isdecimal() for char in sentences[0]):
+        sentences.pop(0)  # Explanations before the address, such as "The label is wrong."
+    line = _clean(' '.join(sentences))
     if line and any(char.isdecimal() for char in line) and not _NOT_ADDRESS.search(line):
         edits['line1'] = line
     elif line and not (edits.keys() & {'pincode', 'landmark'}):

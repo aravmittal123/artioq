@@ -214,6 +214,8 @@ SLOT = lambda day, slot: ('reattempt', {'date': day, 'slot': slot, 'note': 'Arti
      ('address', {'line1': 'House 7, Gandhi Nagar', 'landmark': 'SBI', 'city': 'Pune', 'pincode': '411002'})),
     (['पता गलत है', 'मकान 22, शास्त्री नगर, मंदिर के पास, 411003', 'हाँ सही है'],
      ('address', {'line1': 'मकान 22, शास्त्री नगर', 'landmark': 'मंदिर', 'city': 'Pune', 'pincode': '411003'})),
+    (['House no is missing on the label. It is 45 Temple Street, near Post Office, 411007', 'yes'],
+     ('address', {'line1': '45 Temple Street', 'landmark': 'Post Office', 'city': 'Pune', 'pincode': '411007'})),
     (['Landmark is HDFC Bank', 'yes'],
      ('address', {'line1': '1 Old Road', 'landmark': 'HDFC Bank', 'city': 'Pune', 'pincode': '411001'})),
 ])

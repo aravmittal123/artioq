@@ -96,7 +96,9 @@ HINGLISH = re.compile(
 
 
 def interpret(text: str, *, collecting_slot: bool = False) -> Interpretation:
-    normalized = simplify(text).strip(' .!?।')
+    # The "no" in "house no is missing" means number, not refusal.
+    normalized = re.sub(r'\b(house|flat|plot|door|room|shop|building|block|lane|street|gali|phone|contact|h) no\b',
+                        r'\1 number', simplify(text)).strip(' .!?।')
     language = 'en'
     if re.search(r'[\u0b80-\u0bff]', normalized):
         language = 'ta'
