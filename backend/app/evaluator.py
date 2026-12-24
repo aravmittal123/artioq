@@ -177,7 +177,7 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
             async with gateway_for(key) as gateway:
                 reply, verified = await execute(gateway, shipment, proposal, language=conversation.language)
         else:
-            reply, verified = 'The delivery team can help with this request.', False
+            reply, verified = outcome('support', conversation.language), False
         if verified:
             db.refresh(conversation, with_for_update=True)
             if conversation.state == 'AWAITING_CONFIRMATION':
@@ -202,13 +202,13 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
         if (conversation.revision != revision
                 or conversation.state not in {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}
                 or blocked(db, conversation.tenant_id, shipment.id)):
-            reply = 'This conversation changed. No new action was proposed.'
+            reply = outcome('conversation_changed', conversation.language)
         else:
             current = db.scalar(select(Proposal).where(
                 Proposal.conversation_id == str(id), Proposal.tenant_id == conversation.tenant_id,
                 Proposal.revision == conversation.revision))
             if current and current.confirmation_status == 'confirmed':
-                reply = 'A previous action is already confirmed. The delivery team can help.'
+                reply = outcome('already_confirmed', conversation.language)
             else:
                 if current:
                     current.confirmation_status = 'superseded'
@@ -232,21 +232,20 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
     else:
         reply = outcome('ask_slot', conversation.language)
     config = settings()
-    if (config.enable_nvidia_clarification and decision == TurnDecision.CONTINUE
+    if (config.enable_nvidia_clarification and proposal is None and decision == TurnDecision.CONTINUE
             and not result.get('reply') and result['interpretation']['needs_clarification']
             and result['interpretation']['secondary']):
         provider = NvidiaProvider(config.nvidia_api_key.get_secret_value(), config.nvidia_model)
         hint = await suggest_clarification(Interpretation.model_validate(result['interpretation']), provider)
         if provider.usage['requests']:
             observe('ai_clarification', 'healthy' if hint else 'degraded')
-        if hint and conversation.language == 'en':
-            labels = {Intent.ADDRESS: 'correct the address', Intent.PREPAID: 'request a prepaid link',
-                      Intent.REFUSAL: 'return the parcel', Intent.REATTEMPT: 'reschedule delivery'}
-            reply = f'Which request should I handle first? If you want to {labels[hint]}, please say so explicitly.'
+        if hint:
+            reply = (outcome(f'advisory_{hint.value}', conversation.language)
+                     + outcome('advisory_instructions', conversation.language))
     db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                    actor='agent', channel='evaluator',
                    protected_text='Address proposal presented' if reply.startswith(tuple(OUTCOMES['address_prompt'].values()))
-                   else 'Prepaid request verified; payment link returned' if ' Payment link: ' in reply else reply))
+                   else 'Prepaid request verified; payment link returned' if any(label in reply for label in OUTCOMES['payment_link'].values()) else reply))
     db.commit()
     return Replies(messages=[Reply(text=reply)])
 
@@ -254,7 +253,7 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
 async def execute_reattempt(key, shipment, proposal, attempt, language):
     today = datetime.now(INDIA_TIME).date()
     if not today <= attempt.date <= today + timedelta(days=3) or attempt.date.weekday() == 6:
-        return 'That delivery date is no longer available. Please request a new slot.', False
+        return outcome('date_expired', language), False
     try:
         async with gateway_for(key) as gateway:
             status = await submit_reattempt(gateway, shipment.tenant_id, shipment.awb, attempt, UUID(proposal.id),
@@ -266,7 +265,7 @@ async def execute_reattempt(key, shipment, proposal, attempt, language):
                 if current.next_attempt == attempt:
                     return VERIFIED.get(language, VERIFIED['en']), True
             if status == 'rejected':
-                return 'The courier did not accept that slot. The delivery team can help.', False
+                return outcome('slot_rejected', language), False
     except TMSError:
         pass
     return outcome('uncertain', language), False

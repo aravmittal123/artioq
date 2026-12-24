@@ -4,11 +4,18 @@ import re
 import asyncio
 
 import httpx
-from pydantic import ValidationError
+from typing import Literal
 
-from app.recovery_intent import Interpretation, interpret
+from pydantic import BaseModel, ValidationError
+
+from app.recovery_intent import Intent, Interpretation, interpret
 
 ENDPOINT = 'https://integrate.api.nvidia.com/v1/chat/completions'
+
+
+class AdvisoryChoice(BaseModel):
+    primary: Intent
+    language: Literal['en', 'hi', 'hinglish', 'ta']
 
 
 def clarification_hint(local: Interpretation) -> str:
@@ -25,7 +32,6 @@ def clarification_hint(local: Interpretation) -> str:
 
 async def suggest_clarification(local: Interpretation, provider: 'NvidiaProvider'):
     """An advisory choice cannot create a proposal or supply action inputs."""
-    from app.recovery_intent import Intent
     allowed = {local.primary, *local.secondary} - {Intent.UNKNOWN, Intent.OPT_OUT, *local.negated}
     if len(allowed) < 2:
         return None
@@ -40,6 +46,7 @@ class NvidiaProvider:
         self.key = key
         self.model = model
         self.transport = transport
+        self.last_status = None
         self.usage = {'requests': 0, 'input_tokens': 0, 'output_tokens': 0, 'quota_responses': 0}
 
     async def interpret_synthetic(self, text: str, *, advisory: bool = False) -> tuple[Interpretation, bool]:
@@ -48,8 +55,8 @@ class NvidiaProvider:
         safe_text = re.sub(r'(?<!\w)\+?\d(?:[ .()-]*\d){6,}(?!\w)', '[number]', safe_text)
         instruction = (
             'Choose one item from possible_intents that is not in negated_intents. '
-            'Put it in primary as a tentative topic for a clarification question. '
-            'Set needs_clarification to true. Copy language and do not infer fields or actions. '
+            'Return one JSON object with the chosen label in primary and the copied language in language. '
+            'Set needs_clarification to true. Do not infer fields or actions. '
         ) if advisory else 'Classify the user turn for a parcel delivery workflow. '
         for attempt in range(2 if self.key and self.model else 0):
             try:
@@ -61,16 +68,19 @@ class NvidiaProvider:
                             'model': self.model,
                             'messages': [
                                 {'role': 'system', 'content': (
-                                    instruction +
-                                    'Return one JSON object matching this schema. '
-                                    + json.dumps(Interpretation.model_json_schema())
+                                    instruction
+                                    + ('' if advisory else 'Return one JSON object matching this schema. '
+                                     + json.dumps(Interpretation.model_json_schema()))
                                 )},
                                 {'role': 'user', 'content': safe_text},
                             ],
                             'temperature': 0,
-                            'max_tokens': 1024,
+                            'max_tokens': 128 if advisory else 1024,
+                            **({'chat_template_kwargs': {'enable_thinking': False}}
+                               if advisory and self.model == 'nvidia/nemotron-3.5-super-vl-120b-a12b' else {}),
                             'stream': False,
                         })
+                    self.last_status = response.status_code
                     if response.status_code == 429:
                         self.usage['quota_responses'] += 1
                         break
@@ -89,8 +99,13 @@ class NvidiaProvider:
                         fence = re.fullmatch(r'```(?:json)?\s*(.*?)\s*```', content.strip(), re.DOTALL)
                         if fence:
                             content = fence[1]
+                    if advisory:
+                        choice = AdvisoryChoice.model_validate_json(content)
+                        return Interpretation(primary=choice.primary, secondary=[], negated=[],
+                                              language=choice.language, needs_clarification=True), True
                     return Interpretation.model_validate_json(content), True
-            except httpx.TransportError:
+            except httpx.TransportError as error:
+                self.last_status = type(error).__name__
                 if attempt == 0:
                     await asyncio.sleep(0.25)
                     continue

@@ -164,10 +164,10 @@ async def prepare(gateway, awb, action, message, *, collecting_address=False, pr
         return {'reason': 'Customer confirmed permanent refusal'}, outcome('confirm_return', language)
     state = await gateway.get_shipment(awb)
     if state.opted_out:
-        return None, 'This shipment has opted out of contact.'
+        return None, outcome('already_opted_out', language)
     if action == 'payment-mode':
         if state.payment_mode != 'COD':
-            return None, 'Only a cash-on-delivery shipment can request a new prepaid link here.'
+            return None, outcome('cod_only', language)
         return {'mode': 'prepaid'}, outcome('confirm_prepaid', language)
     normalized = normalize_message(message)
     correction = PIN_CORRECTION.fullmatch(normalized) if prior_address else None
@@ -235,10 +235,10 @@ async def execute(gateway, shipment, proposal, *, language='en'):
     try:
         payload = validated_payload(action, proposal.payload)
     except TMSError:
-        return 'The proposal has invalid shipment details. The delivery team can help.', False
+        return outcome('invalid_proposal', language), False
     created, status = reserve(proposal, shipment)
     if status == 'rejected':
-        return 'The courier update could not be applied. The delivery team can help.', False
+        return outcome('write_rejected', language), False
     receipt = None
     try:
         if created:
@@ -247,7 +247,7 @@ async def execute(gateway, shipment, proposal, *, language='en'):
                 ((state.address or {}).get(k) or '') != v for k, v in payload['before'].items())
             if state.opted_out or stale_address or (action == 'payment-mode' and state.payment_mode != 'COD'):
                 finish(proposal.id, shipment, 'rejected')
-                return 'The shipment changed before I could apply this request. Please contact the delivery team.', False
+                return outcome('shipment_changed', language), False
             body = payload['desired'] if action == 'address' else payload
             if action == 'address':
                 try:
@@ -273,8 +273,8 @@ async def execute(gateway, shipment, proposal, *, language='en'):
                 link = state.payment_link or (receipt.payment_link if receipt and receipt.awb == shipment.awb else None)
                 parts = urlsplit(link) if link else None
                 safe = parts and parts.scheme == 'https' and parts.hostname and not parts.username and not parts.password
-                return ('The courier recorded the prepaid request. Payment is not confirmed.'
-                        + (f' Payment link: {link}' if safe else ''), True)
+                return (outcome('prepaid_verified', language)
+                        + (outcome('payment_link', language) + link if safe else ''), True)
             if action == 'address':
                 return outcome('address_verified', language), True
             return outcome('return_verified', language), True
@@ -282,4 +282,4 @@ async def execute(gateway, shipment, proposal, *, language='en'):
         if created and error.category in {'validation', 'authentication', 'authorization', 'not_found',
                                            'action_not_confirmed', 'operation_conflict', 'operation_not_found'}:
             finish(proposal.id, shipment, 'rejected')
-    return 'I couldn’t verify the courier update yet. The delivery team can check it.', False
+    return outcome('uncertain', language), False

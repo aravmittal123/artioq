@@ -22,3 +22,16 @@ def test_tamil_final_turn_normalizes_digits_and_renders_reply_for_speech():
 
     adapter = VoiceSessionAdapter(Speech(), Speech(), handle)
     assert asyncio.run(adapter.respond('test', b'audio', 'ta', consent=True, final=True)) == b'synthesized'
+
+
+def test_voice_stop_returns_tamil_acknowledgment(monkeypatch):
+    from contextlib import nullcontext
+    from app import recovery
+
+    monkeypatch.setattr(recovery, 'SessionLocal', lambda: nullcontext(None))
+    monkeypatch.setattr(recovery, 'authenticated_turn', lambda *args, **kwargs: {
+        'decision': 'STOP_CONTACT', 'interpretation': {'language': 'ta'},
+    })
+    assert 'செய்திகள் இனி அனுப்பப்படாது' in recovery.process_voice_turn(
+        'synthetic', 'synthetic', None, 'செய்தி அனுப்ப வேண்டாம்'
+    )

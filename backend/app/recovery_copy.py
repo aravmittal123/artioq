@@ -110,6 +110,57 @@ OUTCOMES = {
 }
 
 
+# Fixed templates keep operational status and payment semantics identical across languages.
+for key, english, hindi, tamil in (
+    ('already_opted_out', 'This shipment has opted out of contact.',
+     'इस शिपमेंट के लिए संदेश बंद कर दिए गए हैं।', 'இந்தப் பார்சலுக்கான செய்திகள் நிறுத்தப்பட்டுள்ளன.'),
+    ('cod_only', 'Only a cash-on-delivery shipment can request a new prepaid link here.',
+     'यहाँ ऑनलाइन भुगतान का नया लिंक केवल कैश ऑन डिलीवरी वाले पार्सल के लिए माँगा जा सकता है।',
+     'பெறும்போது பணம் செலுத்த வேண்டிய பார்சலுக்கு மட்டுமே இங்கு புதிய இணையப் பணப்பரிவர்த்தனை இணைப்பைக் கோர முடியும்.'),
+    ('invalid_proposal', 'The proposal has invalid shipment details. The delivery team can help.',
+     'इस अनुरोध में शिपमेंट की जानकारी सही नहीं है। डिलीवरी टीम मदद कर सकती है।',
+     'இந்தக் கோரிக்கையில் பார்சல் விவரங்கள் சரியாக இல்லை. டெலிவரி குழு உதவலாம்.'),
+    ('write_rejected', 'The courier update could not be applied. The delivery team can help.',
+     'कूरियर बदलाव लागू नहीं कर सका। डिलीवरी टीम मदद कर सकती है।',
+     'கூரியரால் மாற்றத்தைச் செய்ய முடியவில்லை. டெலிவரி குழு உதவலாம்.'),
+    ('shipment_changed', 'The shipment changed before I could apply this request. Please contact the delivery team.',
+     'अनुरोध लागू करने से पहले शिपमेंट की स्थिति बदल गई। कृपया डिलीवरी टीम से संपर्क करें।',
+     'கோரிக்கையைச் செயல்படுத்தும் முன் பார்சலின் நிலை மாறிவிட்டது. டெலிவரி குழுவைத் தொடர்புகொள்ளுங்கள்.'),
+    ('conversation_changed', 'This conversation changed. No new action was proposed.',
+     'बातचीत की स्थिति बदल गई है। कोई नया बदलाव सुझाया नहीं गया।',
+     'உரையாடலின் நிலை மாறிவிட்டது. புதிய நடவடிக்கை எதுவும் முன்மொழியப்படவில்லை.'),
+    ('already_confirmed', 'A previous action is already confirmed. The delivery team can help.',
+     'पहले के अनुरोध की पुष्टि हो चुकी है। डिलीवरी टीम मदद कर सकती है।',
+     'முந்தைய கோரிக்கை ஏற்கெனவே உறுதிசெய்யப்பட்டது. டெலிவரி குழு உதவலாம்.'),
+    ('human_owned', 'The delivery team is handling this conversation.',
+     'डिलीवरी टीम इस बातचीत को संभाल रही है।', 'டெலிவரி குழு இந்த உரையாடலைக் கவனித்துக்கொள்கிறது.'),
+    ('support', 'The delivery team can help with this request.',
+     'डिलीवरी टीम इस अनुरोध में मदद कर सकती है।', 'இந்தக் கோரிக்கையில் டெலிவரி குழு உதவலாம்.'),
+    ('date_expired', 'That delivery date is no longer available. Please request a new slot.',
+     'उस तारीख पर डिलीवरी अब संभव नहीं है। कृपया नया दिन और समय बताइए।',
+     'அந்தத் தேதியில் டெலிவரி இப்போது கிடைக்காது. வேறு நாளையும் நேரத்தையும் சொல்லுங்கள்.'),
+    ('slot_rejected', 'The courier did not accept that slot. The delivery team can help.',
+     'कूरियर ने वह समय स्वीकार नहीं किया। डिलीवरी टीम मदद कर सकती है।',
+     'அந்த நேரத்தைக் கூரியர் ஏற்கவில்லை. டெலிவரி குழு உதவலாம்.'),
+    ('prepaid_verified', 'The courier recorded the prepaid request. Payment is not confirmed.',
+     'कूरियर ने ऑनलाइन भुगतान का अनुरोध दर्ज किया है। भुगतान की पुष्टि नहीं हुई है।',
+     'இணையத்தில் பணம் செலுத்தும் கோரிக்கையைக் கூரியர் பதிவு செய்துள்ளது. பணம் செலுத்தப்பட்டது என்பது இன்னும் உறுதியாகவில்லை.'),
+    ('advisory_instructions', ' Please state the action you want in your own words.',
+     ' कृपया अपने शब्दों में बताइए कि आप कौन-सा बदलाव चाहते हैं।',
+     ' என்ன செய்ய வேண்டும் என்பதை உங்கள் சொற்களில் தெளிவாகச் சொல்லுங்கள்.'),
+    ('advisory_address_update', 'Would you like to correct the delivery address first?',
+     'क्या आप पहले डिलीवरी का पता ठीक करना चाहते हैं?', 'முதலில் டெலிவரி முகவரியைச் சரிசெய்ய விரும்புகிறீர்களா?'),
+    ('advisory_prepaid', 'Would you like to request a prepaid link first?',
+     'क्या आप पहले ऑनलाइन भुगतान का लिंक माँगना चाहते हैं?', 'முதலில் இணையத்தில் பணம் செலுத்த இணைப்பைக் கோர விரும்புகிறீர்களா?'),
+    ('advisory_rto', 'Would you like to discuss returning the parcel first?',
+     'क्या आप पहले पार्सल वापस भेजने के बारे में बात करना चाहते हैं?', 'முதலில் பார்சலைத் திருப்பி அனுப்புவது பற்றிப் பேச விரும்புகிறீர்களா?'),
+    ('advisory_reattempt', 'Would you like to arrange another delivery first?',
+     'क्या आप पहले दोबारा डिलीवरी का समय तय करना चाहते हैं?', 'முதலில் மீண்டும் டெலிவரி செய்ய நேரம் ஏற்பாடு செய்ய விரும்புகிறீர்களா?'),
+    ('payment_link', ' Payment link: ', ' भुगतान का लिंक: ', ' பணம் செலுத்தும் இணைப்பு: '),
+):
+    OUTCOMES[key] = {'en': english, 'hi': hindi, 'ta': tamil}
+
+
 def outcome(kind: str, language: str) -> str:
     variants = OUTCOMES[kind]
     return variants.get(language, variants['en'])

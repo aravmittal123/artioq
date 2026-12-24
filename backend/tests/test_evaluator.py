@@ -402,8 +402,14 @@ asyncio.run(execute(Courier(), shipment, proposal))
     assert calls == ['GET']
 
 
-@pytest.mark.parametrize('late_gate', ['carrier_unserviceable', 'carrier_unavailable', 'brand_restriction'])
-def test_address_dispatch_revalidates_current_eligibility(monkeypatch, late_gate):
+@pytest.mark.parametrize('late_gate,confirmation,expected', [
+    ('carrier_unserviceable', 'yes', 'cannot deliver'),
+    ('carrier_unavailable', 'yes', 'courier is unavailable'),
+    ('brand_restriction', 'yes', 'could not be applied'),
+    ('carrier_unserviceable', 'हाँ', 'पिन कोड पर डिलीवरी नहीं कर सकता'),
+    ('carrier_unavailable', 'ஆம்', 'கூரியர் சேவை தற்போது கிடைக்கவில்லை'),
+])
+def test_address_dispatch_revalidates_current_eligibility(monkeypatch, late_gate, confirmation, expected):
     from app.models import Brand, Conversation, NDREvent, Shipment
 
     config = settings()
@@ -449,7 +455,8 @@ def test_address_dispatch_revalidates_current_eligibility(monkeypatch, late_gate
                 event = db.get(NDREvent, conversation.ndr_event_id)
                 shipment = db.get(Shipment, event.shipment_id)
                 db.get(Brand, shipment.brand_id).policy = {'version': 1, 'actions': []}
-        confirmed = client.post(path, json={'text': 'yes'})
+        confirmed = client.post(path, json={'text': confirmation})
         assert confirmed.status_code == 200
+        assert expected in confirmed.json()['messages'][0]['text']
         assert not writes
         assert len(pin_reads) == (1 if late_gate == 'brand_restriction' else 2)

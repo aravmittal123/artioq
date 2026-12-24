@@ -7,10 +7,10 @@
 | C. Baseline | Verified | Inherited intent and recovery benchmarks were rerun. The frozen fallback baseline is documented. |
 | D. Accuracy | Verified on executed fixtures | 300/300 strict pilot matches and 9/9 synthetic entity cases after fixing native PIN digits. Official per-turn entity accuracy remains unavailable. |
 | E. Safety | Partial | PostgreSQL regression and JUnit evidence include dispatch restrictions, STOP, opt-out, lost responses and hard exits. The entire mandatory safety trace matrix remains open. |
-| F. Latency and cost | Partial | Both pilot configurations completed with zero model calls. Two separate live advisory probes fell back, so provider billing and benefit remain unverified. |
+| F. Latency and cost | Partial | Live evaluator advisory accepted one synthetic turn in 1,421 ms with 111 input and 28 output tokens. Billed cost and full-pilot benefit remain unverified. |
 | G. Brand configuration | Verified for implemented controls | Tenant-scoped, version-checked admin update, language and tone preferences, action restrictions before proposal and dispatch. PostgreSQL checks included cross-tenant and stale version cases. |
-| H. Native Hindi and Tamil | Partial | Localized more openings, address prompts, refusals and carrier errors. Native address and refusal confirmations pass. Remaining English-only paths and bilingual review are open. |
+| H. Native Hindi and Tamil | Partial | Localized evaluator failure, prepaid, takeover and advisory replies and voice STOP. Hindi and Tamil language-switch tests pass. Independent human bilingual review is pending. |
 | I. PIN code serviceability | Verified for sampled live contract and dispatch gates | India Post records checked independently. Live Dellivery serviceable and unserviceable responses observed. PostgreSQL verified zero writes after late ineligibility or unavailable lookup. No national postal directory is connected at runtime. |
-| J. Final acceptance | Partial | Fallback and hybrid-enabled full pilot replays completed. External provider and remaining language and safety verification are open. |
+| J. Final acceptance | Partial | Fallback and hybrid-enabled full pilot replays completed. A live NVIDIA advisory passed. Human bilingual review, observed billing and remaining safety verification are open. |
 
 See the [evaluation report](PHASE_6_EVALUATION_REPORT.md) for the commands, artifacts and limitations.

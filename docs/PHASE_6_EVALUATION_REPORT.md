@@ -157,3 +157,35 @@ python backend/scripts/benchmark_recovery.py "$pilotZip" --output artifacts/eval
 python backend/scripts/benchmark_entities.py artifacts/evaluation/entity-check.json
 python -m pytest backend/tests -q --junitxml=artifacts/evaluation/safety-check.xml
 ```
+
+## Live advisory and native-language follow-up
+
+The configured NVIDIA Nemotron 3.5 Super VL model returned HTTP 200 and an
+accepted address clarification through the evaluator endpoint. The synthetic
+turn contained two candidate actions. The NVIDIA request contained only fixed
+intent labels, a language label, and presence flags. Dellivery was replaced by an
+isolated simulator for this probe.
+
+One provider request reported 111 input tokens and 28 output tokens. End-to-end
+evaluator turn latency was 1,421 ms. The reply asked the customer to state an
+action explicitly. A follow-up "yes" triggered zero simulator POSTs. This
+demonstrates live advisory behavior on the sampled turn. Billed cost, commercial
+equivalent pricing, and a measurable improvement across the 300-case pilot
+remain unavailable.
+
+The advisory uses a compact response shape and disables extended reasoning for
+the configured Nemotron variant. [NVIDIA model documentation](https://docs.nvidia.com/nim/large-language-models/2.0.13/get-started/advanced/get-started-nemotron-3.5-super-vl)
+
+Hindi and Tamil coverage now includes courier rejection, expired slots, shipment
+changes, takeover, prepaid outcomes, AI clarifications and voice STOP. Localized
+payment-link text still triggers the transcript redaction rule. PostgreSQL cases
+switch from an English address proposal to Hindi or Tamil confirmation and assert
+that a late courier failure comes back in the confirmation language without an
+external write. Evaluator initialization defaults to English before the customer
+supplies a language cue. Brand-configured chat can use native opening templates.
+
+Independent human bilingual review remains pending. The automated assertions
+verify wording selection and workflow outcomes, rather than serving as reader
+sign-off.
+
+The latest PostgreSQL regression returned 98 passed, zero failed and zero skipped.

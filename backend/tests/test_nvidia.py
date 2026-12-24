@@ -47,3 +47,22 @@ def test_complex_turn_hint_sends_only_fixed_enums_and_ignores_new_actions():
     provider = NvidiaProvider('fake', 'test-model', transport=httpx.MockTransport(handler))
     assert asyncio.run(suggest_clarification(local, provider)) == Intent.ADDRESS
     assert asyncio.run(suggest_clarification(local, provider)) is None
+
+def test_configured_nemotron_uses_short_advisory_and_records_reported_usage():
+    model = 'nvidia/nemotron-3.5-super-vl-120b-a12b'
+
+    def handler(request):
+        payload = json.loads(request.content)
+        assert payload['chat_template_kwargs'] == {'enable_thinking': False}
+        assert payload['max_tokens'] == 128
+        return httpx.Response(200, json={
+            'usage': {'prompt_tokens': 111, 'completion_tokens': 28},
+            'choices': [{'message': {'content': '{"primary":"address_update","language":"en"}'}}],
+        })
+
+    provider = NvidiaProvider('fake', model, transport=httpx.MockTransport(handler))
+    result = asyncio.run(suggest_clarification(interpret('Change my address and send a payment link'), provider))
+    assert result == Intent.ADDRESS
+    assert provider.last_status == 200
+    assert provider.usage['input_tokens'] == 111
+    assert provider.usage['output_tokens'] == 28

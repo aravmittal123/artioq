@@ -245,8 +245,7 @@ def process_voice_turn(conversation_id: str, token: str, proposal_id: UUID | Non
     decision = result['decision']
     language = result.get('interpretation', {}).get('language', 'en')
     if decision == TurnDecision.STOP_CONTACT:
-        db.execute(text('SELECT pg_advisory_xact_lock(hashtext(:shipment))'), {'shipment': event.shipment_id})
-        return 'You have opted out of messages for this delivery.'
+        return outcome('stop', language)
     if decision == TurnDecision.CONFIRMED:
         return {
             'hi': 'आपकी पुष्टि दर्ज हो गई है।',
@@ -260,7 +259,7 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
                  *, channel: str = 'chat'):
     """Apply the shared customer rules with the conversation row locked by the caller."""
     if blocked(db, conversation.tenant_id, event.shipment_id):
-        return {'decision': 'STOP_CONTACT'}
+        return {'decision': 'STOP_CONTACT', 'interpretation': {'language': conversation.language}}
     cancel_reminder(db, conversation)
     proposal = db.scalar(select(Proposal).where(
         Proposal.id == str(data.proposal_id), Proposal.conversation_id == conversation.id,
@@ -275,7 +274,7 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
         interpretation = interpret(data.text)
         db.commit()
         return {'decision': 'CONTINUE', 'interpretation': interpretation.model_dump(mode='json'),
-                'reply': 'The delivery team is handling this conversation.', 'proposal': None}
+                'reply': outcome('human_owned', conversation.language), 'proposal': None}
     policy = shipment_policy(db, conversation.tenant_id, event.shipment_id)
     local_policy = nonwrite_outcome(data.text) if decision == TurnDecision.CONTINUE else None
     if local_policy:
@@ -307,6 +306,7 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
         return {'decision': decision.value, 'interpretation': interpretation.model_dump(mode='json'),
                 'reply': reply, 'proposal': None}
     if decision == TurnDecision.STOP_CONTACT:
+        db.execute(text('SELECT pg_advisory_xact_lock(hashtext(:shipment))'), {'shipment': event.shipment_id})
         db.execute(insert(OptOut).values(
             tenant_id=conversation.tenant_id, customer_ref=event.shipment_id, scope='shipment',
         ).on_conflict_do_nothing(index_elements=['tenant_id', 'customer_ref', 'scope']))
