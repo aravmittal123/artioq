@@ -32,7 +32,7 @@ const outcomeOrder = ['reattempt', 'address', 'payment-mode', 'rto', 'opted_out'
 const outcomeView: Record<string, string> = { human_review: 'attention', in_progress: 'awaiting', not_contacted: 'new' }
 
 function Metric({ name, value, definition, note, lead }: { name: string; value: string | null; definition: string; note?: React.ReactNode; lead?: boolean }) {
-  return <div className="metric" data-lead={lead}><dt>{name}<Tooltip text={definition} /></dt><dd data-empty={value === null}>{value ?? 'No data'}</dd>{note && <p>{note}</p>}</div>
+  return <div className="metric" data-lead={lead}><dt>{name}<Tooltip text={definition} /></dt><dd data-empty={value === null}>{value ?? 'No data'}</dd>{note && <dd className="note">{note}</dd>}</div>
 }
 
 export default function CommandCenter() {
