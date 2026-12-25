@@ -1,6 +1,6 @@
 # Phase 8 test report
 
-Run on 25 December 2026 (IST) on Windows with Python 3.12 and isolated local PostgreSQL 16. No hosted write, courier write, call or paid request was made.
+Run on 25 December 2026 (IST) on Windows with Python 3.12 and isolated local PostgreSQL 16. Hosted checks are listed separately below. No call or paid request was made.
 
 ## Local doubles
 
@@ -9,7 +9,7 @@ Dellivery and Sarvam were replaced by in-memory stand-ins.
 | Check | Result |
 | --- | --- |
 | Inherited suite at `211c298` | 315 passed |
-| Full suite after this work | 527 passed, 0 failed, 0 skipped |
+| Full suite after this work | 528 passed, 0 failed, 0 skipped |
 | Frontend production build | Passed |
 | Production image from `Dockerfile.render` | Built. Started with production settings and answered every probe correctly. |
 | Upgrade from the hosted revision's schema (`0009`) to `0012` | Rows kept. Schema identical to a fresh install. |
@@ -66,9 +66,25 @@ Local only. Network, hosted database and real courier time are excluded.
 
 Speech latency has not been measured.
 
-## Hosted, read only
+## Hosted
 
-Checked again on 25 December, after the owner set the Render values. `/health` and `/health/ready` answered 200. The site still runs `95287a1` (phase 5). The evaluator is now switched on but answers 503, because that revision requires a valid `EVAL_CREDENTIAL_KEY`. Its scheduler endpoint has no Dellivery sync, so the console cannot show a completed scan. None of this work is deployed.
+Run on 25 December at about 4:45 PM IST against <https://artioq.onrender.com>, revision `e6bc6f5`. Revision `6ed1441`, which only treats blank settings as defaults and edits a comment, was on GitHub but not yet deployed.
+
+| Check | Result |
+| --- | --- |
+| `/api/v1/system/info` | Phase 8, revision `e6bc6f5` |
+| `/health`, `/health/ready` | 200. The app started, so its migrations ran. |
+| `/openapi.json`, `/docs` | 404 |
+| Scheduler without its token | 401 |
+| Evaluator with an empty body, and with an invalid courier key | 422 and 401 |
+| Sarvam tool addresses with voice off | 404 |
+| Security headers | Content policy, HSTS, no framing, no sniffing |
+| `backend/scripts/acceptance.py` on 8 new disposable sandbox shipments | 8 of 8 passed, each confirmed by a separate courier read |
+| Time for each evaluator request | 27 requests, median 6.46 s, P95 16.88 s |
+
+**Hosted replies are slow.** The same script took a median of 1.78 s with a local database. `/health` answers in about 0.45 s and `/health/ready`, which adds a small database check, in about 0.97 s. The database is in Singapore. The likely cause is that Render runs in a distant region, so every query crosses it. The Render region has not been confirmed.
+
+Not seen: the signed-in console, the Render and Neon dashboards, scheduler history, and a completed full sync. These need the owner's sign-in.
 
 ## Found and fixed
 

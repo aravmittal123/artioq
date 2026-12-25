@@ -1,6 +1,6 @@
 # Submission package
 
-**Not ready to submit.** The hosted site runs an old revision with the evaluator off. Submit only after the approved deploy passes its checks and the owner gives the go-ahead.
+**Nearly ready.** Phase 8 is live and the evaluator works. Finish the open boxes below, then submit only with the owner's go-ahead.
 
 | Field | Value |
 | --- | --- |
@@ -18,8 +18,9 @@
 ## Before submitting
 
 - [ ] Deadline confirmed with the organiser: 26 or 27 December
-- [ ] Phase 8 deployed and every [post-deploy check](PRODUCTION_ENVIRONMENT.md#checks-after-a-deploy) passed
-- [ ] One evaluator conversation on a disposable sandbox shipment ends in a verified change
+- [x] Phase 8 deployed and the [public checks](PHASE_8_TEST_REPORT.md#hosted) passed
+- [ ] Integration health shows a completed scan
+- [x] One evaluator conversation on a disposable sandbox shipment ends in a verified change
 - [ ] Scheduler token rotated and a scheduled run seen
 - [ ] A judge account works, if the form asks for one. Never put its password in the repository.
 - [ ] Repository shows the deployed revision and CI is green

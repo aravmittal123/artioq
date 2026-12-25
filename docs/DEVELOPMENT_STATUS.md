@@ -1,6 +1,6 @@
 # Development status
 
-Phase 8 is prepared locally and waits for the owner's approval to deploy. See [the Phase 8 tracker](PHASE_8_EXECUTION_TRACKER.md). The Phase 2 record below is historical.
+Phase 8 is live. See [the Phase 8 tracker](PHASE_8_EXECUTION_TRACKER.md). The Phase 2 record below is historical.
 
 ## Phase 2 engineering status
 

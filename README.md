@@ -7,7 +7,7 @@ Artioq rescues failed cash-on-delivery parcels in India. It reads failed deliver
 - STOP ends contact and is passed to the courier.
 - Operators see every case, take over when needed, and track rescues, time and cost.
 
-**Status, 25 December 2026.** Everything below works locally. The hosted site still runs an older revision, and genuine outbound calling has never been used. See [the tracker](docs/PHASE_8_EXECUTION_TRACKER.md) and [test report](docs/PHASE_8_TEST_REPORT.md).
+**Status, 25 December 2026.** The hosted site runs Phase 8, and its evaluator passed 8 of 8 conversations on disposable sandbox shipments. Genuine outbound calling has never been used. See [the tracker](docs/PHASE_8_EXECUTION_TRACKER.md) and [test report](docs/PHASE_8_TEST_REPORT.md).
 
 ## Run it
 

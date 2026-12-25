@@ -1,25 +1,25 @@
 # Phase 8 execution tracker
 
-Updated 25 December 2026. Branch `claude/project-thread-pownbf`, not pushed or deployed. Results and evidence are in [the test report](PHASE_8_TEST_REPORT.md).
+Updated 25 December 2026. GitHub `main` is `6ed1441`. The hosted site ran `e6bc6f5` when last checked. Results and evidence are in [the test report](PHASE_8_TEST_REPORT.md).
 
 | Milestone | Status | Evidence and files | Blocker | Next action |
 | --- | --- | --- | --- | --- |
 | A. Repository audit | PASS | Started from `211c298`, 315 tests passing. `CLAUDE_CODE_HANDOFF.md` left as found. | None | None |
 | B. Phase 7 local engineering | PASS | `voice_live.py`, `voice_tools.py`, `sarvam.py`, `test_voice_*.py` | None | None |
 | C. Sarvam agent | PARTIAL | [Guide](SARVAM_ACCOUNT_SETUP.md), `artifacts/sarvam`, `test_sarvam_artifacts.py` | Owner's dashboard | Enter the settings by hand |
-| D. Production settings | PASS, not applied | [Environment](PRODUCTION_ENVIRONMENT.md), `render.yaml`, `.env.example` | Approval | Apply with the deploy |
+| D. Production settings | PARTIAL | [Environment](PRODUCTION_ENVIRONMENT.md), `render.yaml`, `.env.example` | Saved values not seen | Owner checks Integration health |
 | E. Secrets | PARTIAL | No known secret in Git history, the built site or test output | `CRON_JOB_TOKEN` rotation not verified | Owner rotates it |
-| F. Render and Neon | PARTIAL | Read-only checks. Upgrade from the hosted schema tested on a local copy. | Approval. Dashboards not opened. | Deploy |
+| F. Render and Neon | PARTIAL | `e6bc6f5` is live and its database is ready | Automatic deploys did not run. Dashboards not opened. | Owner deploys `6ed1441` by hand |
 | G. Backend, worker and console | PASS | `courier_opt_out.py`, `worker.py`, `recovery.py`, `operations.tsx` | None | None |
-| H. Evaluator | PASS locally, BLOCKED hosted | `evaluator.py`, `backend/scripts/acceptance.py`: 8 of 8 on the real sandbox | Hosted revision answers 503 | Deploy |
-| I. Security and privacy | PARTIAL | `web_security.py`, `test_web_security.py`, [voice security](VOICE_SECURITY.md) | Token rotation, hosted check | Check after deploy |
+| H. Evaluator | PASS | `evaluator.py`, `backend/scripts/acceptance.py`: 8 of 8 on the hosted site and the real sandbox | None | None |
+| I. Security and privacy | PARTIAL | `web_security.py`, `test_web_security.py`, [voice security](VOICE_SECURITY.md) | Token rotation not confirmed | Owner confirms |
 | J. Observability | PASS locally | Integration health, job runner status, timeline, JSON logs | None | Watch after deploy |
-| K. Speed | PARTIAL | Local figures with sample sizes | Hosted figures need a deploy | Measure after deploy |
+| K. Speed | PARTIAL | Hosted median 6.46 s, P95 16.88 s, 27 requests | Database in Singapore, Render region unconfirmed | Compare the regions |
 | L. Uptime and cost | PASS as a plan | [Plan](UPTIME_AND_COST_PLAN.md) | Actual use not seen | Owner checks the dashboards |
-| M. Hosted acceptance | BLOCKED | None | Deploy, and approval for a sandbox write | Run the post-deploy checks |
+| M. Hosted acceptance | PARTIAL | [Hosted results](PHASE_8_TEST_REPORT.md#hosted) | Console and full sync not seen | Owner sends the Integration health page |
 | N. Genuine call | BLOCKED | None. No call has been placed. | KYC, API access, credentials, credit, separate approval | [Live plan](VOICE_LIVE_VERIFICATION.md) |
-| O. Documents and submission | PASS as drafts | [Submission](SUBMISSION_READY.md), [walkthrough](WALKTHROUGH_PREPARATION.md), [matrix](COMPETITION_REQUIREMENTS_MATRIX.md) | Deploy, deadline conflict | Owner confirms the deadline |
-| P. Final regression | PASS | 527 tests, console build, production image | None | CI after the push |
+| O. Documents and submission | PASS as drafts | [Submission](SUBMISSION_READY.md), [walkthrough](WALKTHROUGH_PREPARATION.md), [matrix](COMPETITION_REQUIREMENTS_MATRIX.md) | Deadline conflict | Owner confirms the deadline |
+| P. Final regression | PASS | 528 tests, console build, production image, GitHub CI | None | None |
 
 ## Commands
 
@@ -35,7 +35,7 @@ The owner's remaining steps are in [one checklist](OWNER_CHECKLIST.md). Verdicts
 
 ## Owner decisions
 
-1. Deploy Phase 8.
+1. Phase 8 deploy: approved and done on 25 December.
 2. Disposable sandbox shipments: approved on 25 December.
 3. Turn on `TMS_RETRY_WRITES`, or leave it off.
 4. Later, and separately: one call to the owner's own phone.

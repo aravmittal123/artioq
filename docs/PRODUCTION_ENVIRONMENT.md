@@ -63,7 +63,7 @@ cron-job.org sends `POST https://artioq.onrender.com/internal/run-jobs` with the
 
 ## Deploy
 
-GitHub `main` appears to deploy automatically: on 24 December the live page changed about two minutes after a push. The container runs `alembic upgrade head` before it starts.
+A push to `main` may not deploy by itself. On 25 December it did not, and the owner used **Manual Deploy → Deploy latest commit** in Render. The container runs `alembic upgrade head` before it starts.
 
 1. In Neon, create a branch named `before-phase-8`. This is the restore point.
 2. Push the approved commit to `main`.
