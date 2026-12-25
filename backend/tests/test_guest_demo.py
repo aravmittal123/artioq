@@ -1,6 +1,7 @@
 """Guest workspaces: isolation, limits, the simulated courier and read models."""
 import asyncio
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
@@ -435,3 +436,33 @@ def test_a_slow_sync_visit_ends_as_progress(client, owner, monkeypatch):
     monkeypatch.setattr(tms_sync, 'time', SimpleNamespace(monotonic=lambda: next(ticks)))
     result = asyncio.run(tms_sync.sync(Gateway(), owner['tenant'], 10, seconds=7))
     assert result == {'pages': 2, 'new_events': 2} and tms_sync.checkpoint(owner['tenant']) == 3
+
+
+def test_messages_saved_together_keep_their_order():
+    from app.models import now
+    times = [now() for _ in range(2000)]
+    assert times == sorted(set(times))
+
+
+def test_evidence_file_holds_totals_only(client):
+    evidence = client.get('/api/v1/system/evidence').json()
+    assert {row['mode'] for row in evidence['suites']} == {'live', 'simulated', 'local'} and evidence['limitations']
+    for row in evidence['suites']:
+        if row['cases'] is None:
+            assert row['passed'] is None and row['at'] is None
+        else:
+            assert row['cases'] == row['passed'] + row['failed'] + row['skipped']
+    assert not re.search(r'[\u0900-\u097f\u0b80-\u0bff]|\d{10}|AWB', str(evidence))
+
+
+def test_an_unsettled_change_stays_visible_after_a_takeover(client):
+    guest = Guest(client)
+    record = guest.start('lost_response')
+    for words in record['suggestions']:
+        guest.say(record['conversation_id'], words)
+    ownership = f'{guest.base}/conversations/{record["conversation_id"]}/ownership/'
+    assert guest.post(ownership + 'takeover', {'reason': 'customer_request'}).json()['owner'] == 'HUMAN'
+    rows = [next(row for row in guest.get(f'{guest.base}/operations/{path}').json()['items'] if row['event_id'] == record['event_id'])
+            for path in ('queue', 'inbox')]
+    assert all(row['uncertain'] for row in rows) and not rows[0]['verified']
+    assert guest.get(f'{guest.base}/operations/cases/{record["event_id"]}').json()['uncertain']

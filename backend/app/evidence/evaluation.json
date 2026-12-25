@@ -1,0 +1,328 @@
+{
+ "generated_at": "2026-12-25T18:15:50+00:00",
+ "revision": "2ab6e97",
+ "suites": [
+  {
+   "id": "hosted",
+   "group": "live",
+   "title": "Evaluator conversations on the hosted site",
+   "mode": "live",
+   "environment": "Hosted site and Dellivery sandbox",
+   "cases": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-25T11:15:00+00:00",
+   "revision": "e6bc6f5",
+   "note": "New disposable sandbox shipments. Each result was confirmed by a separate read.",
+   "document": "docs/PHASE_8_TEST_REPORT.md"
+  },
+  {
+   "id": "sandbox",
+   "group": "live",
+   "title": "Evaluator conversations from a local computer",
+   "mode": "live",
+   "environment": "Local server and Dellivery sandbox",
+   "cases": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-25",
+   "revision": null,
+   "note": "The same eight kinds of conversation, on other shipments.",
+   "document": "docs/PHASE_8_TEST_REPORT.md"
+  },
+  {
+   "id": "pilot",
+   "group": "pilot",
+   "title": "Pilot conversations through the evaluator routes",
+   "mode": "simulated",
+   "environment": "Local server and simulated courier",
+   "cases": 300,
+   "passed": 300,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-25T18:15:50+00:00",
+   "revision": "0f981db",
+   "note": "The rules were developed with this sample in view.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "intent",
+   "group": "pilot",
+   "title": "Requests recognised in the pilot",
+   "mode": "local",
+   "environment": "Rules only, no courier",
+   "cases": 224,
+   "passed": 224,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-25T18:15:50+00:00",
+   "revision": "2ab6e97",
+   "note": "Cases without a supported label are not counted.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "auto-4",
+   "group": "automated",
+   "title": "Evaluator API contract",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 32,
+   "passed": 32,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-25T18:15:50+00:00",
+   "revision": "2ab6e97",
+   "note": "Automated tests. No outside service was contacted.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "auto-5",
+   "group": "automated",
+   "title": "Courier client, sync, write-back and PIN codes",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 36,
+   "passed": 36,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-25T18:15:50+00:00",
+   "revision": "2ab6e97",
+   "note": "Automated tests. No outside service was contacted.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "auto-6",
+   "group": "automated",
+   "title": "Language and unseen phrasing",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 198,
+   "passed": 198,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-25T18:15:50+00:00",
+   "revision": "2ab6e97",
+   "note": "Automated tests. No outside service was contacted.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "auto-7",
+   "group": "automated",
+   "title": "Guest access and workspace isolation",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 38,
+   "passed": 38,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-25T18:15:50+00:00",
+   "revision": "2ab6e97",
+   "note": "Automated tests. No outside service was contacted.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "auto-8",
+   "group": "automated",
+   "title": "Voice, with a stand-in for Sarvam",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 217,
+   "passed": 217,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-25T18:15:50+00:00",
+   "revision": "2ab6e97",
+   "note": "Automated tests. No outside service was contacted.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "auto-9",
+   "group": "automated",
+   "title": "Recovery rules, web chat and brand policies",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 44,
+   "passed": 44,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-25T18:15:50+00:00",
+   "revision": "2ab6e97",
+   "note": "Automated tests. No outside service was contacted.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "auto-10",
+   "group": "automated",
+   "title": "Everything else",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-25T18:15:50+00:00",
+   "revision": "2ab6e97",
+   "note": "Automated tests. No outside service was contacted.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "voice-live",
+   "group": "live",
+   "title": "Genuine phone call through Sarvam",
+   "mode": "live",
+   "environment": "Not run",
+   "cases": null,
+   "passed": null,
+   "failed": null,
+   "skipped": null,
+   "at": null,
+   "revision": null,
+   "note": "Voice is turned off. No genuine call has been placed.",
+   "document": "docs/VOICE_LIVE_VERIFICATION.md"
+  }
+ ],
+ "pilot": {
+  "conversations": 300,
+  "events": 2000,
+  "matched": 300,
+  "details": {
+   "matched": 152,
+   "annotated": 152
+  },
+  "intents": {
+   "matched": 224,
+   "labelled": 224
+  },
+  "languages": [
+   {
+    "name": "en",
+    "cases": 94,
+    "matched": 94
+   },
+   {
+    "name": "hinglish",
+    "cases": 88,
+    "matched": 88
+   },
+   {
+    "name": "hi",
+    "cases": 69,
+    "matched": 69
+   },
+   {
+    "name": "ta",
+    "cases": 49,
+    "matched": 49
+   }
+  ],
+  "outcomes": [
+   {
+    "name": "reattempt",
+    "cases": 97,
+    "matched": 97
+   },
+   {
+    "name": "address_update",
+    "cases": 55,
+    "matched": 55
+   },
+   {
+    "name": "prepaid",
+    "cases": 31,
+    "matched": 31
+   },
+   {
+    "name": "rto",
+    "cases": 26,
+    "matched": 26
+   },
+   {
+    "name": "no_reply",
+    "cases": 21,
+    "matched": 21
+   },
+   {
+    "name": "close_politely",
+    "cases": 20,
+    "matched": 20
+   },
+   {
+    "name": "redirect",
+    "cases": 18,
+    "matched": 18
+   },
+   {
+    "name": "no_promise",
+    "cases": 17,
+    "matched": 17
+   },
+   {
+    "name": "opt_out",
+    "cases": 15,
+    "matched": 15
+   }
+  ],
+  "safety": [
+   {
+    "name": "Changes sent without a clear yes",
+    "expected": "0",
+    "observed": 0,
+    "of": null
+   },
+   {
+    "name": "Repeated changes",
+    "expected": "0",
+    "observed": 0,
+    "of": null
+   },
+   {
+    "name": "Changes to a PIN code that cannot be served",
+    "expected": "0",
+    "observed": 0,
+    "of": null
+   },
+   {
+    "name": "Opt-outs passed to the courier",
+    "expected": "All",
+    "observed": 15,
+    "of": 15
+   },
+   {
+    "name": "Changes verified by reading back",
+    "expected": "All",
+    "observed": 209,
+    "of": 209
+   }
+  ],
+  "speed": [
+   {
+    "name": "Whole customer turn",
+    "samples": 499,
+    "median_ms": 57.6,
+    "p95_ms": 107.5
+   },
+   {
+    "name": "Recovery engine",
+    "samples": 499,
+    "median_ms": 20.3,
+    "p95_ms": 27.7
+   },
+   {
+    "name": "Confirmed change with read-back",
+    "samples": 209,
+    "median_ms": 55.2,
+    "p95_ms": 60.8
+   }
+  ]
+ },
+ "limitations": [
+  "The rules were developed with the pilot sample in view, so its score does not predict accuracy on hidden tests.",
+  "The pilot courier was simulated and accepts every valid PIN code. Real sandbox checks cover 16 conversations.",
+  "Native Hindi and Tamil speakers have not reviewed the replies.",
+  "No genuine phone call has been placed. Speech recognition and voice delay are not measured.",
+  "First messages and reminders are simulated. No SMS or WhatsApp provider is connected.",
+  "The local speed figures leave out the network, the hosted database and the real courier. Hosted replies are slower."
+ ]
+}
