@@ -182,7 +182,10 @@ def inbox(tenant_id: str, q: str = Query('', max_length=100), view: str = Query(
             c.state, c.owner, c.language, m.actor AS last_actor, m.protected_text AS last_text,
             coalesce(m.created_at, e.occurred_at) AS last_at,
             (c.state IN ('NEEDS_REVIEW', 'HUMAN_OWNED') OR (c.state IN ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION')
-                AND EXISTS (SELECT 1 FROM outcomes o WHERE o.conversation_id = c.id AND o.resolution = 'human_request'))) AS attention
+                AND EXISTS (SELECT 1 FROM outcomes o WHERE o.conversation_id = c.id AND o.resolution = 'human_request'))) AS attention,
+            EXISTS (SELECT 1 FROM proposals p LEFT JOIN tms_reattempts r ON r.operation_id::text = p.id AND r.tenant_id = p.tenant_id
+                LEFT JOIN tms_operations o ON o.proposal_id = p.id AND o.tenant_id = p.tenant_id
+                WHERE p.conversation_id = c.id AND p.tenant_id = :tenant AND 'uncertain' IN (r.status, o.status)) AS uncertain
         FROM conversations c JOIN ndr_events e ON e.id = c.ndr_event_id AND e.tenant_id = :tenant
         JOIN shipments s ON s.id = e.shipment_id AND s.tenant_id = :tenant
         LEFT JOIN brands b ON b.id = s.brand_id AND b.tenant_id = :tenant
@@ -293,6 +296,11 @@ def case(db, tenant_id, event_id, message_offset=0):
     record['stages'] = stages(record, record['timeline'], operation)
     record['checks'] = checks(db, tenant_id, record, operation)
     record['human_requested'] = any(event['type'] == 'human_requested' for event in record['timeline'])
+    record['uncertain'] = db.scalar(text("""SELECT EXISTS (SELECT 1 FROM proposals p
+        LEFT JOIN tms_reattempts r ON r.operation_id::text = p.id AND r.tenant_id = p.tenant_id
+        LEFT JOIN tms_operations o ON o.proposal_id = p.id AND o.tenant_id = p.tenant_id
+        WHERE p.tenant_id = :tenant AND p.conversation_id = :conversation AND 'uncertain' IN (r.status, o.status))"""),
+        {'tenant': tenant_id, 'conversation': record['conversation_id']})
     record['simulated_courier'] = None
     if is_demo(db, tenant_id):
         courier = db.get(DemoCourierShipment, (tenant_id, record['awb']), populate_existing=True)

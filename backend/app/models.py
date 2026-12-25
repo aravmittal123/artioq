@@ -1,12 +1,22 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from threading import Lock
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
 
 
 def uid(): return str(uuid.uuid4())
-def now(): return datetime.now(timezone.utc)
+_last = datetime.min.replace(tzinfo=timezone.utc)
+_clock = Lock()
+
+
+def now():
+    """The current time, never the same twice in one process, so rows saved together keep their order."""
+    global _last
+    with _clock:
+        _last = max(datetime.now(timezone.utc), _last + timedelta(microseconds=1))
+        return _last
 
 
 class Tenant(Base):

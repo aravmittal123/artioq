@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import Literal
 from datetime import date, datetime, time, timedelta
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, exists, func, or_, select, text
+from sqlalchemy import and_, bindparam, exists, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -102,15 +102,21 @@ def summary(event, shipment, conversation, brand):
 OPEN = ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION')
 
 
-def verified_change(tenant_id):
-    """The courier's record shows a change for this conversation."""
+def courier_change(tenant_id, *statuses):
+    """A courier change for this conversation has one of these results."""
     return or_(
         exists(select(TMSOperation.id).join(Proposal, Proposal.id == TMSOperation.proposal_id).where(
             TMSOperation.tenant_id == tenant_id, Proposal.conversation_id == Conversation.id,
-            TMSOperation.status.in_(('verified', 'observed_match'))).correlate(Conversation)),
+            TMSOperation.status.in_(statuses)).correlate(Conversation)),
         text("""EXISTS (SELECT 1 FROM tms_reattempts r JOIN proposals p ON p.id = r.operation_id::text
             WHERE r.tenant_id = ndr_events.tenant_id AND p.conversation_id = conversations.id
-              AND r.status IN ('verified', 'observed_match'))"""))
+              AND r.status = ANY(:change_statuses))""").bindparams(
+            bindparam('change_statuses', list(statuses), unique=True)))
+
+
+def verified_change(tenant_id):
+    """The courier's record shows a change for this conversation."""
+    return courier_change(tenant_id, 'verified', 'observed_match')
 
 
 def attention(tenant_id):
@@ -170,9 +176,11 @@ def queue(tenant_id: str, q: str = Query('', max_length=100), state: str = Query
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     order = (NDREvent.occurred_at.desc(), NDREvent.id.desc()) if sort == 'newest' else (
         NDREvent.occurred_at, NDREvent.id)
-    rows = db.execute(query.add_columns(verified_change(tenant_id).label('verified'), attention(tenant_id).label('attention'))
+    rows = db.execute(query.add_columns(verified_change(tenant_id).label('verified'), attention(tenant_id).label('attention'),
+                                        courier_change(tenant_id, 'uncertain').label('uncertain'))
                       .order_by(*order).offset(offset).limit(limit))
-    return {'total': total, 'items': [{**summary(*row[:4]), 'verified': row.verified, 'attention': bool(row.attention)}
+    return {'total': total, 'items': [{**summary(*row[:4]), 'verified': row.verified, 'attention': bool(row.attention),
+                                       'uncertain': row.uncertain}
                                       for row in rows]}
 
 
