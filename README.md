@@ -1,32 +1,112 @@
-# Artioq
+<p align="center"><img src="docs/brand/artioq-logo.png" alt="Artioq" width="220"></p>
 
-Artioq rescues failed cash-on-delivery parcels in India. It reads failed deliveries from Dellivery, talks to the customer in English, Hindi, Hinglish or Tamil, and turns the reply into one exact change: a new slot, a corrected address, prepaid payment or a return.
+# Artioq: Intelligent Delivery Recovery
 
-- Nothing is sent without a clear yes to the offer just shown.
-- Artioq reads the courier's record before telling the customer a change is done.
-- STOP ends contact and is passed to the courier.
-- Operators see every case, take over when needed, and track rescues, time and cost.
+Artioq turns failed cash-on-delivery parcels into second chances. It reads failed deliveries from the Dellivery TMS, talks to the customer in English, Hindi, Hinglish or Tamil, and turns the reply into one exact, confirmed change. It then reads the courier's own record before calling the change done.
 
-**Status, 25 December 2026.** The hosted site runs Phase 8, and its evaluator passed 8 of 8 conversations on disposable sandbox shipments. Genuine outbound calling has never been used. See [the tracker](docs/PHASE_8_EXECUTION_TRACKER.md) and [test report](docs/PHASE_8_TEST_REPORT.md).
+**[Open the live site](https://artioq.onrender.com)** · **[Judge guide](docs/JUDGE_GUIDE.md)** · **[Architecture](ARCHITECTURE.md)** · **[Test evidence](docs/PRODUCT_OVERHAUL_REPORT.md)**
 
-## Run it
+![Landing page](docs/screenshots/landing.png)
+
+## Try it in three minutes
+
+1. Open <https://artioq.onrender.com> and choose **Explore live demo**, then **Continue as guest**. No password or key is needed. The free server can take up to a minute to wake.
+2. In **Customer demo lab**, pick a problem and a language. Reply in your own words, then say yes.
+3. Try **Lost courier response**. The courier saves the change but its answer never arrives. Artioq settles it by reading, and the courier receives one change, not two.
+4. Take over a chat in **Conversations**, then read the metrics in **Command center**.
+
+Every guest gets a private workspace with made-up parcels, deleted after three hours. The recovery engine is the real one. The courier is simulated inside Artioq.
+
+## The problem
+
+About 18% of cash-on-delivery orders fail at first, and each return costs ₹150 to ₹200. These figures come from the competition brief. They are not Artioq results. Many failures can be fixed with one short exchange, but calling by hand is slow, needs several languages, and leaves no proof that the courier saved the change.
+
+## What it does
+
+| Area | What works | How it was checked |
+| --- | --- | --- |
+| Ingestion | Reads pages of 50, saves a checkpoint with each page, ignores repeats | Real sandbox and tests |
+| Conversations | English, Hindi, Hinglish and Tamil, with corrections and combined requests | Real sandbox and tests. Native speakers have not reviewed the replies. |
+| Courier changes | New slot, address, prepaid link, return and opt-out, each confirmed by a separate read | Real sandbox |
+| Lost responses | Settled by reading. The change is not sent again. | Simulated faults |
+| Safety | Clear yes to the current offer, brand rules, STOP, no promise of refund or discount | Tests and pilot replay |
+| Console | Metrics, queue, timelines, takeover, policies, integration health, evidence | Tests and browser checks |
+| Outreach | First message and one reminder | Simulated. No SMS or WhatsApp provider is connected. |
+| Voice | Built for Sarvam with consent, credit limits and human review | Tests with a stand-in. **No genuine call has been made.** Turned off. |
+
+## Screenshots
+
+All data shown is synthetic.
+
+| | |
+| --- | --- |
+| ![Command center](docs/screenshots/command-center-light.png) Command center | ![Lost response in the demo lab](docs/screenshots/demo-lost-response.png) Lost courier response |
+| ![Tamil recovery](docs/screenshots/demo-tamil.png) Recovery in Tamil | ![Shipment journey](docs/screenshots/shipment-journey.png) Shipment journey |
+| ![Conversations](docs/screenshots/conversations.png) Conversations and takeover | ![Call simulator](docs/screenshots/voice-simulator.png) Call simulator |
+| ![Evaluation lab](docs/screenshots/evaluation-lab.png) Evaluation lab | ![Analytics](docs/screenshots/analytics.png) Analytics |
+
+## How it works
+
+```mermaid
+flowchart LR
+  TMS[Dellivery TMS] -->|failed deliveries| Sync[Sync and deduplicate]
+  Sync --> DB[(PostgreSQL)]
+  DB --> Engine[Recovery engine]
+  Customer[Web chat, evaluator API, voice when enabled] <--> Engine
+  Engine --> Policy[Policy and clear yes]
+  Policy --> Write[Saved, sent once, read back]
+  Write --> TMS
+  Write --> DB
+  DB --> Console[Operations console]
+```
+
+- **Rules read the request.** NVIDIA may suggest which question to ask when a reply is unclear. It sees labels only and cannot confirm or change anything.
+- **A correction cancels the earlier offer**, so an old yes cannot approve a new change.
+- **Writes are saved before they are sent**, carry an idempotency key, and count only after a matching read.
+- **PostgreSQL is also the job queue.** There is no Redis, Kafka or separate service.
+
+More in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Evidence
+
+| Check | Result | Kind |
+| --- | --- | --- |
+| Automated tests | 570 passed, 0 failed, 0 skipped | Local PostgreSQL with stand-ins |
+| Pilot replay | 300 of 300 conversations, 152 of 152 change details | **Simulated courier** |
+| Evaluator on the hosted site | 8 of 8, at an earlier revision (`e6bc6f5`) | Real Dellivery sandbox |
+| Genuine phone call | Not run | |
+
+The rules were developed with the pilot sample in view. Its score does not predict accuracy on hidden tests. Details and dates are in [the report](docs/PRODUCT_OVERHAUL_REPORT.md) and in the console's Evaluation lab.
+
+## Evaluator API
+
+| Step | Request |
+| --- | --- |
+| Start | `POST /api/eval/conversations` with `{"awb": "…", "tms_api_key": "…"}` |
+| Each turn | `POST /api/eval/conversations/{id}/messages` with `{"text": "…"}` |
+
+These use the Dellivery key you send and change real sandbox shipments. They need no sign-in and never use the simulated courier. The server must have `ENABLE_EVAL_API=true`. See the [judge guide](docs/JUDGE_GUIDE.md#evaluator-api) for a full example.
+
+## Run it locally
+
+You need Docker, or Python 3.12, Node 22 and PostgreSQL 16.
 
 ```powershell
 Copy-Item .env.example .env
 docker compose up --build
 ```
 
-Set `DATABASE_URL` and `APP_SECRET_KEY` in `.env`. The console opens at `http://localhost:8080`.
-
-There are no default users. For a local demo, set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`, then run:
+Set `DATABASE_URL` and `APP_SECRET_KEY` in `.env`. The site opens at `http://localhost:8080`, and the guest demo works without any key. There are no default users. To create an administrator, set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`, then run:
 
 ```powershell
 $env:PYTHONPATH = "backend"; python backend/scripts/bootstrap.py
 ```
 
+Every setting and its default is in [`.env.example`](.env.example).
+
 ## Test it
 
-Use a new, empty local PostgreSQL database.
+Use a new, empty local PostgreSQL database. Never use a hosted one.
 
 ```powershell
 $env:ARTIOQ_POSTGRES_TESTS = "1"; $env:PYTHONPATH = "backend"; $env:DATABASE_URL = "<local URL>"
@@ -36,23 +116,35 @@ npm --prefix frontend ci
 npm --prefix frontend run build
 ```
 
-## Evaluator API
+## Deployment
 
-| Step | Request |
+One free Render service runs the API and the site. Neon holds the data. cron-job.org calls the job endpoint. Steps, settings and rollback are in [the production guide](docs/PRODUCTION_ENVIRONMENT.md).
+
+## Security and privacy
+
+- Guests are limited on the server to their own synthetic workspace. See [demo security](docs/DEMO_SECURITY.md).
+- Customer names and phone numbers from Dellivery are dropped on arrival. Outside the demo, customer messages are stored as decisions, not words.
+- Evaluator keys are encrypted and never logged or returned.
+- Voice rules are in [voice security](docs/VOICE_SECURITY.md).
+
+## Repository
+
+| Path | Content |
 | --- | --- |
-| Start | `POST /api/eval/conversations` with `{"awb": "…", "tms_api_key": "…"}` |
-| Each turn | `POST /api/eval/conversations/{id}/messages` with `{"text": "…"}` |
+| `backend/app` | FastAPI application, recovery engine, courier client, jobs |
+| `backend/migrations`, `backend/tests`, `backend/scripts` | Schema, tests, evaluation and operations scripts |
+| `frontend/src` | React site: `pages`, `ui` components, `lib`, `styles` |
+| `docs` | Guides, reports and screenshots |
 
-It needs `ENABLE_EVAL_API=true`. The [requirements matrix](docs/COMPETITION_REQUIREMENTS_MATRIX.md#evaluator-contract) shows the replies.
+Built with FastAPI, SQLAlchemy, PostgreSQL, React, TypeScript and Vite. Charts and routing are written in the project. Fonts are self-hosted.
 
-## Documentation
+## Known limits
 
-| Topic | Document |
-| --- | --- |
-| Problem, users and scope | [Discovery note](docs/discovery.md) |
-| Design | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| Hosting, settings, deploy and rollback | [Production environment](docs/PRODUCTION_ENVIRONMENT.md) |
-| Limits and cost | [Uptime and cost](docs/UPTIME_AND_COST_PLAN.md) |
-| Courier API as observed | [api-contract.md](docs/api-contract.md) |
-| Outbound calling | [Setup](docs/SARVAM_ACCOUNT_SETUP.md), [contract](docs/SARVAM_INTEGRATION.md), [security](docs/VOICE_SECURITY.md) |
-| Use of AI | [AI_USAGE.md](docs/AI_USAGE.md) |
+- The free server sleeps when idle, and hosted replies are slower than local ones. The last hosted measurement was a median of 6.46 s for an evaluator turn.
+- `TMS_RETRY_WRITES` is off, so a courier error on a write is read back and left for a person instead of being resent.
+- No SMS or WhatsApp provider is connected.
+- A rescued parcel means a verified courier change. Artioq has not observed final deliveries.
+
+## More documents
+
+[Discovery note](docs/discovery.md) · [Requirements and evidence](docs/COMPETITION_REQUIREMENTS_MATRIX.md) · [Design system](docs/FRONTEND_DESIGN_SYSTEM.md) · [Uptime and cost](docs/UPTIME_AND_COST_PLAN.md) · [Courier API as observed](docs/api-contract.md) · [Sarvam setup](docs/SARVAM_ACCOUNT_SETUP.md) · [Use of AI](docs/AI_USAGE.md)
