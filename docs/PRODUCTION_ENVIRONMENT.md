@@ -14,6 +14,7 @@ Set these in **Render → artioq → Environment**. `render.yaml` holds the valu
 | `CRON_JOB_TOKEN` | Yes | 32 or more random characters. **Rotate it**, see below. |
 | `PUBLIC_BASE_URL`, `ALLOWED_ORIGINS` | No | `https://artioq.onrender.com` |
 | `ENABLE_EVAL_API` | No | `true`. Without it, the evaluator answers 404 and the entry cannot be judged. |
+| `ENABLE_GUEST_DEMO` | No | Optional. On by default. `false` closes the [guest demo](DEMO_SECURITY.md). |
 | `EVAL_CREDENTIAL_KEY` | Yes | Optional. Blank or any other text also works, because a key is then derived from `APP_SECRET_KEY`. |
 | `ENABLE_TMS_RECONCILIATION` | No | `true`. Checks unclear courier writes and finishes opt-outs. |
 | `TMS_TENANT_ID` | No | **Workspace ID** from the console's Integration health page. This is not the Dellivery tenant ID. |
@@ -65,19 +66,21 @@ cron-job.org sends `POST https://artioq.onrender.com/internal/run-jobs` with the
 
 A push to `main` may not deploy by itself. On 25 December it did not, and the owner used **Manual Deploy → Deploy latest commit** in Render. The container runs `alembic upgrade head` before it starts.
 
-1. In Neon, create a branch named `before-phase-8`. This is the restore point.
+1. In Neon, create a branch, such as `before-overhaul`. This is the restore point.
 2. Push the approved commit to `main`.
 3. Wait for `/api/v1/system/info` to show `"phase": 8` and the new revision.
 4. Run the checks below.
 
-The hosted revision expects migration `0009`. A database built by that exact revision was upgraded locally to `0012`. Rows were kept, and the schema matched a fresh install.
+Migration `0013` only adds: two demo tables, three indexes, one function and an empty column on `proposals`. It was applied, removed and applied again locally.
+
+Earlier, the hosted revision expected migration `0009`. A database built by that exact revision was upgraded locally to `0012`. Rows were kept, and the schema matched a fresh install.
 
 ## Roll back
 
-**Redeploying the old revision alone will not start.** Its Alembic does not know migration `0012`. Either fix forward, or:
+**Redeploying an older revision alone will not start.** Its Alembic does not know the newest migration. To close only the guest demo, set `ENABLE_GUEST_DEMO=false`. To undo `0013`, run `python -m alembic -c backend/alembic.ini downgrade 0012_preferred_language` from this revision against the hosted database, then redeploy `0f981db`. For anything older, fix forward or:
 
 1. Suspend the service.
-2. Point `DATABASE_URL` at the Neon branch `before-phase-8`. Data written since the deploy stays on the other branch.
+2. Point `DATABASE_URL` at the Neon restore branch. Data written since the deploy stays on the other branch.
 3. Redeploy the old revision.
 
 ## Checks after a deploy
@@ -90,6 +93,9 @@ The hosted revision expects migration `0009`. A database built by that exact rev
 | `POST /internal/run-jobs` without a token | 401 |
 | `POST /api/eval/conversations` with `{}` | 422, not 404 |
 | `POST /api/v1/voice/sarvam/begin` with `{}` | 404 while voice is off |
+| `GET /`, `GET /start`, `GET /app` | 200 |
+| `GET /api/v1/system/status` | 200, with no workspace ID |
+| Continue as guest | A demo workspace opens |
 | Console sign-in, Integration health | Workspace ID shown, a completed scan after a few scheduler visits |
 
 These need no courier write. The full check creates eight disposable sandbox shipments and changes only those. Set `TMS_API_KEY` in the shell, then run:

@@ -1,6 +1,19 @@
 # Phase 8 execution tracker
 
-Updated 25 December 2026. GitHub `main` is `6ed1441`. The hosted site ran `e6bc6f5` when last checked. Results and evidence are in [the test report](PHASE_8_TEST_REPORT.md).
+Updated 26 December 2026. Phase 8 results are in [the test report](PHASE_8_TEST_REPORT.md). The table below is the Phase 8 record from 25 December.
+
+## Product overhaul
+
+| Part | Status | Evidence | Next action |
+| --- | --- | --- | --- |
+| Audit | PASS | [Audit](PRODUCT_EXPERIENCE_AUDIT.md) | None |
+| Guest access | PASS locally | [Demo security](DEMO_SECURITY.md), `test_guest_demo.py` | Check on the hosted site |
+| Landing page, console, demo lab | PASS locally | [Report](PRODUCT_OVERHAUL_REPORT.md), [screenshots](screenshots) | Check on the hosted site |
+| Sync speed | PASS locally | `tms_sync.py` | Watch Integration health for a completed scan |
+| Regression | PASS | 570 tests, replay 300 of 300 with a simulated courier | None |
+| Voice | BLOCKED | No call placed. Settings unchanged. | Owner's Sarvam setup |
+
+## Phase 8
 
 | Milestone | Status | Evidence and files | Blocker | Next action |
 | --- | --- | --- | --- | --- |
@@ -10,7 +23,7 @@ Updated 25 December 2026. GitHub `main` is `6ed1441`. The hosted site ran `e6bc6
 | D. Production settings | PARTIAL | [Environment](PRODUCTION_ENVIRONMENT.md), `render.yaml`, `.env.example` | Saved values not seen | Owner checks Integration health |
 | E. Secrets | PARTIAL | No known secret in Git history, the built site or test output | `CRON_JOB_TOKEN` rotation not verified | Owner rotates it |
 | F. Render and Neon | PARTIAL | `e6bc6f5` is live and its database is ready | Automatic deploys did not run. Dashboards not opened. | Owner deploys `6ed1441` by hand |
-| G. Backend, worker and console | PASS | `courier_opt_out.py`, `worker.py`, `recovery.py`, `operations.tsx` | None | None |
+| G. Backend, worker and console | PASS | `courier_opt_out.py`, `worker.py`, `recovery.py`, `operations.py` | None | None |
 | H. Evaluator | PASS | `evaluator.py`, `backend/scripts/acceptance.py`: 8 of 8 on the hosted site and the real sandbox | None | None |
 | I. Security and privacy | PARTIAL | `web_security.py`, `test_web_security.py`, [voice security](VOICE_SECURITY.md) | Token rotation not confirmed | Owner confirms |
 | J. Observability | PASS locally | Integration health, job runner status, timeline, JSON logs | None | Watch after deploy |

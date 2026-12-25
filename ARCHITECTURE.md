@@ -6,14 +6,16 @@ flowchart LR
   Judge[Evaluator API] --> API
   Sarvam[Sarvam voice agent, off] --> API
   Operator[Operations console] --> API
+  Guest[Guest demo] --> API
   API[FastAPI] --> Engine[Recovery engine]
   Engine --> DB[(PostgreSQL)]
   Engine --> TMS[Dellivery TMS]
+  Engine --> Sim[Simulated courier, guests only]
   Jobs[Worker or scheduler] --> DB
   Jobs --> TMS
 ```
 
-FastAPI serves the API and the React console from one origin. PostgreSQL holds all state, including the job queue. Alembic owns the schema.
+FastAPI serves the API and the React site from one origin: a public landing page, the guest entry, the console and the customer chat. PostgreSQL holds all state, including the job queue. Alembic owns the schema.
 
 ## A customer turn
 
@@ -36,11 +38,32 @@ STOP works the same way through `courier_opt_out.py`. Local contact ends first, 
 
 `TMS_RETRY_WRITES` allows the same request to be resent with the same key. It is off by default.
 
+```mermaid
+sequenceDiagram
+  participant C as Customer
+  participant A as Artioq
+  participant D as PostgreSQL
+  participant T as Dellivery
+  C->>A: Yes to the current offer
+  A->>D: Save the change and a follow-up job
+  A->>T: Send once, with an idempotency key
+  alt Answer arrives
+    A->>T: Read the shipment
+    A->>D: Verified if it matches
+  else Answer is lost
+    A->>D: Uncertain
+    A->>T: Later, read only
+    A->>D: Verified, or ask a person
+  end
+```
+
 ## Jobs
 
 Local Docker runs `app.worker` continuously. The free hosted plan has no worker, so cron-job.org calls `/internal/run-jobs`, which finishes due jobs and ingests a few pages of failed deliveries. Jobs are claimed with `FOR UPDATE SKIP LOCKED` and a lease, so two runners never take the same one.
 
-`tms.py` limits requests through a shared PostgreSQL budget: 30 a minute for each key, with 5 kept free for customer turns.
+`tms.py` limits requests through a shared PostgreSQL budget: 30 a minute for each key, with 5 kept free for customer turns. One call to the `tms_reserve` function claims a slot.
+
+Sync saves each page and its checkpoint together, with one statement for each table. A visit stops between pages when its time is up, and the next one continues.
 
 ## Data and access
 
@@ -49,6 +72,18 @@ Local Docker runs `app.worker` continuously. The free hosted plan has no worker,
 - An evaluator's courier key is encrypted. Each evaluation has its own workspace.
 - Customer names and phone numbers from Dellivery are dropped on arrival. Only the preferred language is kept.
 - Customer messages are stored as decisions, not words.
+
+## Guest demo
+
+A guest gets a real tenant with the role `guest` and a row in `demo_workspaces`. The same recovery engine runs, but `demo_courier.py` replaces the network layer of the courier client. It can lose an answer after saving a change, which is how the demo shows reconciliation. [Demo security](docs/DEMO_SECURITY.md) lists the limits.
+
+## Site and read models
+
+- `frontend/src/pages` loads each page on demand. `lib/api.ts` shares, cancels and refreshes reads.
+- `insights.py` builds the metrics, activity, inbox and shipment journey from saved events. It writes nothing.
+- Metrics count parcels by the day the delivery failed, in IST. "Rescued" means a verified change other than a return.
+- `system_status.py` reports what was last observed. Configured is never shown as healthy.
+- The evaluation lab reads `app/evidence/evaluation.json`, built from saved test output by `backend/scripts/build_evidence.py`. It holds totals only.
 
 ## Outbound voice
 

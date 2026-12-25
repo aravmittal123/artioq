@@ -6,6 +6,7 @@
 | --- | --- |
 | Live link | <https://artioq.onrender.com> |
 | Repository | <https://github.com/aravmittal123/artioq> |
+| Judge guide | [docs/JUDGE_GUIDE.md](JUDGE_GUIDE.md) |
 | Evaluator | `https://artioq.onrender.com/api/eval/conversations` |
 | Discovery note | [docs/discovery.md](discovery.md) |
 | Architecture | [ARCHITECTURE.md](../ARCHITECTURE.md) |
@@ -22,7 +23,7 @@
 - [ ] Integration health shows a completed scan
 - [x] One evaluator conversation on a disposable sandbox shipment ends in a verified change
 - [ ] Scheduler token rotated and a scheduled run seen
-- [ ] A judge account works, if the form asks for one. Never put its password in the repository.
+- [ ] Guest demo opens on the live site. If the form asks for an account, say none is needed and link the [judge guide](JUDGE_GUIDE.md).
 - [ ] Repository shows the deployed revision and CI is green
 - [ ] Repository description and links open in a private browser window
 - [ ] Owner approves the submission
