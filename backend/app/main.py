@@ -10,13 +10,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.models import Conversation, Membership, NDREvent, Shipment, User
 from app.security import current_user, issue_token, passwords, require_membership
 from app.worker import run_scheduled_jobs, run_scheduled_sync
+from app.reconciliation_jobs import courier_linked
 from app.tms import TMSError
 from app.tms_health import integration_state
 from app.tms_writes import recover_confirmed_reattempt
@@ -28,6 +29,10 @@ from app.voice_live import router as voice_live_router
 from app.voice_tools import router as voice_tools_router
 
 from app.brand_policy import router as brand_router
+from app.demo import purge_expired, router as demo_router
+from app.insights import router as insights_router
+from app.models import DemoWorkspace
+from app.system_status import courier_report, router as status_router
 from app.web_security import Throttle, WebSecurity
 
 production = settings().app_env == 'production'
@@ -40,6 +45,9 @@ app.include_router(voice_simulator_router)
 app.include_router(voice_live_router)
 app.include_router(voice_tools_router)
 app.include_router(brand_router)
+app.include_router(insights_router)
+app.include_router(demo_router)
+app.include_router(status_router)
 
 
 @app.exception_handler(RequestValidationError)
@@ -85,6 +93,7 @@ def scheduled_jobs(authorization: str = Header(default='')):
     if not compare_digest(authorization.encode(), f'Bearer {token}'.encode()):
         raise HTTPException(401, 'Invalid scheduler credentials')
     result = run_scheduled_jobs()
+    purge_expired()
     result['sync'] = run_scheduled_sync()
     if result['failed']:
         raise HTTPException(503, detail=result)
@@ -107,7 +116,8 @@ def login(data: Login, db: Session = Depends(get_db)):
     email = data.email.strip().lower()
     if sign_in_failures.blocked(email):
         raise HTTPException(429, 'Too many attempts. Try again in a few minutes.')
-    user = db.scalar(select(User).where(User.email == email))
+    # Guest accounts have no password and cannot use this form.
+    user = None if email.endswith('@guest.invalid') else db.scalar(select(User).where(User.email == email))
     correct = passwords.verify(data.password, user.password_hash if user else UNKNOWN_USER_HASH)
     if not user or not user.active or not correct:
         sign_in_failures.hit(email)
@@ -119,7 +129,10 @@ def login(data: Login, db: Session = Depends(get_db)):
 @app.get('/api/v1/auth/me')
 def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
     memberships = db.scalars(select(Membership).where(Membership.user_id == user.id)).all()
-    return {'id': user.id, 'email': user.email, 'memberships': [{'tenant_id': m.tenant_id, 'role': m.role} for m in memberships]}
+    workspace = db.scalar(select(DemoWorkspace).where(DemoWorkspace.user_id == user.id))
+    return {'id': user.id, 'email': None if workspace else user.email,
+            'guest': {'name': workspace.display_name, 'expires_at': workspace.expires_at} if workspace else None,
+            'memberships': [{'tenant_id': m.tenant_id, 'role': m.role} for m in memberships]}
 
 
 @app.get('/api/v1/tenants/{tenant_id}/integrations/tms')
@@ -140,6 +153,8 @@ def tms_status(tenant_id: str, user: User = Depends(current_user), db: Session =
         'status': integration_state(metrics),
         'uncertain_writes': writes.get('uncertain', 0),
         'reconciled_operations': writes.get('observed_match', 0),
+        'report': courier_report(db, tenant_id, courier_linked(tenant_id)),
+        'events_stored': db.scalar(select(func.count()).select_from(NDREvent).where(NDREvent.tenant_id == tenant_id)),
     }
 
 
@@ -172,7 +187,11 @@ def conversations(tenant_id: str, user: User = Depends(current_user), db: Sessio
 web_root = Path(__file__).resolve().parents[2] / 'frontend' / 'dist'
 if web_root.is_dir():
     @app.get('/recovery', include_in_schema=False)
-    def recovery_page():
+    @app.get('/signin', include_in_schema=False)
+    @app.get('/start', include_in_schema=False)
+    @app.get('/app', include_in_schema=False)
+    @app.get('/app/{page:path}', include_in_schema=False)
+    def console_page(page: str = ''):
         return FileResponse(web_root / 'index.html', headers={'Cache-Control': 'no-store'})
 
     app.mount('/', StaticFiles(directory=web_root, html=True), name='frontend')

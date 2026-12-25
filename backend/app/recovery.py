@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, get_db
 from app.config import settings
+from app.demo_courier import DemoKey, is_demo
 from app.brand_policy import shipment_policy
 from app.models import Conversation, Job, Message, NDREvent, OptOut, Outcome, Proposal, Shipment, TimelineEvent, TMSOperation, User
 from app.recovery_copy import outcome
@@ -20,7 +21,7 @@ from app.recovery_intent import Intent, interpret
 from app.recovery_language import is_neutral, is_rejection, resolve_day
 from app.recovery_policy import TurnDecision, decide_turn, nonwrite_outcome
 from app.reconciliation_jobs import courier_linked, queue_opt_out
-from app.security import bearer, current_user, require_membership
+from app.security import CONSOLE, bearer, current_user, require_membership
 from app.state import transition
 from app.tms import Attempt
 
@@ -68,7 +69,7 @@ def blocked(db, tenant_id, shipment_id):
 def set_recovery_owner(tenant_id: str, conversation_id: str, action: Literal['takeover', 'release'],
                        data: OwnershipRequest | None = None,
                        user: User = Depends(current_user), db: Session = Depends(get_db)):
-    require_membership(tenant_id, user, db)
+    require_membership(tenant_id, user, db, CONSOLE)
     row = db.execute(select(Conversation, NDREvent).join(NDREvent, NDREvent.id == Conversation.ndr_event_id)
         .where(Conversation.id == conversation_id, Conversation.tenant_id == tenant_id,
                NDREvent.tenant_id == tenant_id).with_for_update(of=Conversation)).one_or_none()
@@ -108,7 +109,7 @@ def set_recovery_owner(tenant_id: str, conversation_id: str, action: Literal['ta
 @router.get('/api/v1/tenants/{tenant_id}/shipments/{shipment_id}/timeline')
 def shipment_timeline(tenant_id: str, shipment_id: str, user: User = Depends(current_user),
                       db: Session = Depends(get_db)):
-    require_membership(tenant_id, user, db)
+    require_membership(tenant_id, user, db, CONSOLE)
     if not db.scalar(select(Shipment.id).where(Shipment.id == shipment_id, Shipment.tenant_id == tenant_id)):
         raise HTTPException(404, 'Shipment not found')
     events = db.scalars(select(TimelineEvent).where(
@@ -232,7 +233,11 @@ async def customer_turn(conversation_id: str, data: Turn,
                         db: Session = Depends(get_db)):
     # Never await while the conversation lock is held: another request waiting for it would stop the event loop.
     conversation, event = customer_episode(db, conversation_id, credentials.credentials)
-    if not courier_linked(conversation.tenant_id):
+    if courier_linked(conversation.tenant_id):
+        key = settings().tms_api_key.get_secret_value()
+    elif is_demo(db, conversation.tenant_id):
+        key = DemoKey(conversation.tenant_id)
+    else:
         return process_turn(db, conversation, event, data)
     from app.evaluator import record_reply, recover_turn
 
@@ -244,7 +249,7 @@ async def customer_turn(conversation_id: str, data: Turn,
     shipment = db.scalar(select(Shipment).where(
         Shipment.id == event.shipment_id, Shipment.tenant_id == conversation.tenant_id))
     current = pending()
-    result = await recover_turn(db, conversation, event, shipment, settings().tms_api_key.get_secret_value(), data.text,
+    result = await recover_turn(db, conversation, event, shipment, key, data.text,
                                 channel='chat', confirmable=bool(current and current.id == str(data.proposal_id)))
     if not result.recorded:
         record_reply(db, conversation, result.reply, 'chat')
@@ -339,6 +344,9 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
             if current:
                 current.confirmation_status = 'superseded'
                 conversation.revision += 1
+            if local_policy == 'human_request':
+                db.add(TimelineEvent(tenant_id=conversation.tenant_id, shipment_id=event.shipment_id,
+                                     event_type='human_requested', metadata_json={'conversation_id': conversation.id}))
             if local_policy == 'close_politely':
                 conversation.state = transition(conversation.state, 'NEEDS_REVIEW')
             elif conversation.state == 'AWAITING_CONFIRMATION' and current:

@@ -3,21 +3,21 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import Literal
 from datetime import date, datetime, time, timedelta
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, select, text
+from sqlalchemy import and_, exists, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.config import settings
-from app.models import Brand, Conversation, Message, NDREvent, Proposal, Shipment, TimelineEvent, TMSOperation, User
+from app.models import Brand, Conversation, Message, NDREvent, Outcome, Proposal, Shipment, TimelineEvent, TMSOperation, User
 from app.recovery import INDIA_TIME, blocked
-from app.security import current_user, require_membership
+from app.security import CONSOLE, current_user, require_membership
 
 router = APIRouter(prefix='/api/v1/tenants/{tenant_id}/operations')
 
 
 @router.get('/overview')
 def overview(tenant_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    require_membership(tenant_id, user, db)
+    require_membership(tenant_id, user, db, CONSOLE)
     counts = dict(db.execute(select(Conversation.state, func.count()).where(
         Conversation.tenant_id == tenant_id).group_by(Conversation.state)).all())
     total = db.scalar(select(func.count()).select_from(NDREvent).where(NDREvent.tenant_id == tenant_id))
@@ -67,7 +67,7 @@ def overview(tenant_id: str, user: User = Depends(current_user), db: Session = D
 
 @router.get('/capabilities')
 def capabilities(tenant_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    require_membership(tenant_id, user, db)
+    require_membership(tenant_id, user, db, CONSOLE)
     from app.voice_simulator import enabled as voice_simulator_enabled
 
     config = settings()
@@ -99,6 +99,36 @@ def summary(event, shipment, conversation, brand):
             'language': conversation.language if conversation else None}
 
 
+OPEN = ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION')
+
+
+def verified_change(tenant_id):
+    """The courier's record shows a change for this conversation."""
+    return or_(
+        exists(select(TMSOperation.id).join(Proposal, Proposal.id == TMSOperation.proposal_id).where(
+            TMSOperation.tenant_id == tenant_id, Proposal.conversation_id == Conversation.id,
+            TMSOperation.status.in_(('verified', 'observed_match'))).correlate(Conversation)),
+        text("""EXISTS (SELECT 1 FROM tms_reattempts r JOIN proposals p ON p.id = r.operation_id::text
+            WHERE r.tenant_id = ndr_events.tenant_id AND p.conversation_id = conversations.id
+              AND r.status IN ('verified', 'observed_match'))"""))
+
+
+def attention(tenant_id):
+    return or_(Conversation.state.in_(('NEEDS_REVIEW', 'HUMAN_OWNED')), and_(
+        Conversation.state.in_(OPEN), exists(select(Outcome.id).where(
+            Outcome.tenant_id == tenant_id, Outcome.conversation_id == Conversation.id,
+            Outcome.resolution == 'human_request').correlate(Conversation))))
+
+
+VIEWS = {
+    'new': lambda tenant_id: Conversation.id.is_(None),
+    'awaiting': lambda tenant_id: and_(Conversation.owner == 'AI', Conversation.state.in_(OPEN)),
+    'attention': attention,
+    'verified': verified_change,
+    'closed': lambda tenant_id: Conversation.state.in_(('RESOLVED', 'OPTED_OUT', 'CLOSED_REFUSED')),
+}
+
+
 @router.get('/queue')
 def queue(tenant_id: str, q: str = Query('', max_length=100), state: str = Query('', max_length=40),
           reason: str = Query('', max_length=80), offset: int = Query(0, ge=0), limit: int = Query(25, ge=1, le=100),
@@ -107,13 +137,17 @@ def queue(tenant_id: str, q: str = Query('', max_length=100), state: str = Query
           channel: Literal['', 'chat', 'voice', 'simulator', 'evaluator'] = '',
           language: Literal['', 'en', 'hi', 'hinglish', 'ta'] = '',
           from_date: date | None = None, to_date: date | None = None,
+          view: Literal['', 'new', 'awaiting', 'attention', 'verified', 'closed'] = '',
           user: User = Depends(current_user), db: Session = Depends(get_db)):
-    require_membership(tenant_id, user, db)
+    require_membership(tenant_id, user, db, CONSOLE)
     query = event_rows(tenant_id)
     if conversations:
         query = query.where(Conversation.id.is_not(None))
     if q.strip():
-        query = query.where(Shipment.awb.icontains(q.strip(), autoescape=True))
+        query = query.where(or_(Shipment.awb.icontains(q.strip(), autoescape=True),
+                                Brand.name.icontains(q.strip(), autoescape=True)))
+    if view:
+        query = query.where(VIEWS[view](tenant_id))
     if state:
         query = query.where(func.coalesce(Conversation.state, 'NEW') == state)
     if reason:
@@ -136,14 +170,20 @@ def queue(tenant_id: str, q: str = Query('', max_length=100), state: str = Query
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     order = (NDREvent.occurred_at.desc(), NDREvent.id.desc()) if sort == 'newest' else (
         NDREvent.occurred_at, NDREvent.id)
-    rows = db.execute(query.order_by(*order).offset(offset).limit(limit))
-    return {'total': total, 'items': [summary(*row) for row in rows]}
+    rows = db.execute(query.add_columns(verified_change(tenant_id).label('verified'), attention(tenant_id).label('attention'))
+                      .order_by(*order).offset(offset).limit(limit))
+    return {'total': total, 'items': [{**summary(*row[:4]), 'verified': row.verified, 'attention': bool(row.attention)}
+                                      for row in rows]}
 
 
 @router.get('/queue/{event_id}')
-def detail(tenant_id: str, event_id: str, message_offset: int = Query(0, ge=0),
-           user: User = Depends(current_user), db: Session = Depends(get_db)):
-    require_membership(tenant_id, user, db)
+def read_detail(tenant_id: str, event_id: str, message_offset: int = Query(0, ge=0),
+                user: User = Depends(current_user), db: Session = Depends(get_db)):
+    require_membership(tenant_id, user, db, CONSOLE)
+    return detail(db, tenant_id, event_id, message_offset)
+
+
+def detail(db, tenant_id, event_id, message_offset=0):
     row = db.execute(event_rows(tenant_id).where(NDREvent.id == event_id)).one_or_none()
     if not row:
         raise HTTPException(404, 'NDR event not found')
@@ -180,7 +220,7 @@ class OperatorMessage(BaseModel):
 @router.post('/conversations/{conversation_id}/messages', status_code=201)
 def message(tenant_id: str, conversation_id: str, data: OperatorMessage,
             user: User = Depends(current_user), db: Session = Depends(get_db)):
-    require_membership(tenant_id, user, db)
+    require_membership(tenant_id, user, db, CONSOLE)
     row = db.execute(select(Conversation, NDREvent).join(
         NDREvent, and_(NDREvent.id == Conversation.ndr_event_id, NDREvent.tenant_id == tenant_id)
     ).where(Conversation.id == conversation_id, Conversation.tenant_id == tenant_id)

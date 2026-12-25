@@ -5,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 
 from app.config import settings
+from app.demo_courier import is_demo
 from app.models import Job
 
 
@@ -27,7 +28,7 @@ def opt_out_key(shipment_id):
 
 def queue_opt_out(db, conversation, shipment_id):
     """Commit the courier notice with the local opt-out when a courier account owns this shipment."""
-    if not courier_linked(conversation.tenant_id) and not db.scalar(
+    if not courier_linked(conversation.tenant_id) and not is_demo(db, conversation.tenant_id) and not db.scalar(
             text('SELECT 1 FROM eval_sessions WHERE conversation_id=:id'), {'id': conversation.id}):
         return
     db.execute(insert(Job).values(

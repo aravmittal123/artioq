@@ -46,7 +46,8 @@ router = APIRouter(prefix='/api/v1/tenants/{tenant_id}/brands')
 @router.post('/{brand_id}/policy', response_model=BrandPolicy)
 def update_policy(tenant_id: str, brand_id: str, policy: BrandPolicy,
                   user: User = Depends(current_user), db: Session = Depends(get_db)):
-    require_membership(tenant_id, user, db, roles=('admin',))
+    # A guest can only belong to their own synthetic workspace.
+    require_membership(tenant_id, user, db, roles=('admin', 'guest'))
     brand = db.scalar(select(Brand).where(
         Brand.id == brand_id, Brand.tenant_id == tenant_id,
     ).with_for_update())

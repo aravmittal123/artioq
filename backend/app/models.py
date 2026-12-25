@@ -98,6 +98,8 @@ class Proposal(Base):
     action: Mapped[str] = mapped_column(String(40))
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     confirmation_status: Mapped[str] = mapped_column(String(20), default='pending')
+    # Unknown for proposals made before migration 0013.
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class Outcome(Base):
@@ -150,6 +152,27 @@ class OptOut(Base):
     customer_ref: Mapped[str] = mapped_column(String(120))
     scope: Mapped[str] = mapped_column(String(40))
     blocked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class DemoWorkspace(Base):
+    """Marks a tenant as a synthetic guest workspace. Only these tenants can use the simulated courier or be purged."""
+    __tablename__ = 'demo_workspaces'
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey('users.id'), unique=True)
+    display_name: Mapped[str] = mapped_column(String(60))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DemoCourierShipment(Base):
+    __tablename__ = 'demo_courier'
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('demo_workspaces.tenant_id'), primary_key=True)
+    awb: Mapped[str] = mapped_column(String(100), primary_key=True)
+    state: Mapped[dict] = mapped_column(JSON)
+    fault: Mapped[str | None] = mapped_column(String(24))
+    writes: Mapped[int] = mapped_column(Integer, default=0)
+    operation_keys: Mapped[list] = mapped_column(JSON, default=list)
 
 
 class ProviderUsage(Base):

@@ -232,7 +232,7 @@ def test_courier_contact_details_are_dropped_at_the_boundary():
 def test_scheduler_runs_sync_only_when_it_is_due(monkeypatch, client):
     world, pages = World(monkeypatch), []
 
-    async def sync(max_pages):
+    async def sync(max_pages, seconds=None):
         pages.append(max_pages)
         return {'pages': 1, 'new_events': 0}
 
@@ -248,7 +248,7 @@ def test_scheduler_runs_sync_only_when_it_is_due(monkeypatch, client):
         db.execute(text('UPDATE tms_checkpoints SET next_page=3 WHERE tenant_id=:t'), {'t': world.tenant})
     assert worker.run_scheduled_sync() == 'success' and pages == [10, 10]
 
-    async def fail(_):
+    async def fail(*_):
         raise TMSError('transient', 503)
 
     monkeypatch.setattr(worker, 'sync_configured_tenant', fail)

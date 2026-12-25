@@ -39,6 +39,13 @@ NONWRITE_PATTERNS = {
         r'\b(?:cricket score|match (?:score|kaun jeeta)|recommend (?:a )?(?:good )?phone|phone batao|'
         r'weather|mausam|tell me a joke|joke sunao|who won|who is the (?:prime minister|president))\b'
         r'|मैच कौन जीता|மேட்ச் யார் ஜெயித்தார்', re.I),
+    'human_request': re.compile(
+        r'\b(?:talk|speak|connect me|transfer me|put me through) (?:to|with) (?:a |an |the |some |your )?(?:real )?'
+        r'(?:human|person|agent|executive|representative|someone|operator|manager)\b'
+        r'|\bhuman (?:agent|please)\b|\bcustomer care se baat\b'
+        r'|\bkisi (?:insaan|aadmi|agent|executive) se baat\b'
+        r'|किसी (?:इंसान|आदमी|व्यक्ति|एजेंट|अधिकारी) से बात|कस्टमर केयर से बात'
+        r'|(?:மனிதரிடம்|ஊழியரிடம்|அதிகாரியிடம்|ஏஜெண்டிடம்) பேச', re.I),
 }
 
 

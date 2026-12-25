@@ -6,6 +6,7 @@ from sqlalchemy import select, text, update
 
 from app.config import settings
 from app.db import SessionLocal
+from app.demo_courier import DemoKey, demo_gateway
 from app.models import Conversation, Job, NDREvent, Shipment, TimelineEvent
 from app.reconciliation_jobs import opt_out_key
 from app.tms import Gateway, TMSError
@@ -107,7 +108,8 @@ async def run_opt_out_job(tenant_id, payload) -> bool:
         shipment, conversation_id = row
         sealed = db.scalar(text('SELECT sealed_key FROM eval_sessions WHERE conversation_id=:id'), {'id': conversation_id})
     key = credential_for(ReconciliationTarget(shipment, 'opt-out', {}, sealed, conversation_id))
-    async with Gateway(key, PostgresBudget(key, settings().app_secret_key)) as gateway:
+    async with (demo_gateway(key) if isinstance(key, DemoKey)
+                else Gateway(key, PostgresBudget(key, settings().app_secret_key))) as gateway:
         return await send_opt_out(gateway, tenant_id, shipment.id, shipment.awb)
 
 

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.courier_opt_out import notify_courier
 from app.db import get_db
+from app.demo_courier import DemoKey, demo_gateway
 from app.eval_credentials import credential_cipher
 from app.evaluator_actions import FIELDS, address_edits, execute, normalize_message, prepare, requested_action
 from app.brand_policy import shipment_policy
@@ -79,7 +80,9 @@ def credential_store() -> Fernet:
         raise HTTPException(503, 'Evaluator credential storage unavailable') from None
 
 
-def gateway_for(key: str) -> Gateway:
+def gateway_for(key: str | DemoKey) -> Gateway:
+    if isinstance(key, DemoKey):
+        return demo_gateway(key)
     return Gateway(key, PostgresBudget(key, settings().app_secret_key))
 
 
@@ -297,7 +300,8 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
     else:
         reply = outcome('ask_slot', conversation.language)
     config = settings()
-    if (config.enable_nvidia_clarification and proposal is None and decision == TurnDecision.CONTINUE
+    # Guests never spend the owner's model allowance.
+    if (config.enable_nvidia_clarification and not isinstance(key, DemoKey) and proposal is None and decision == TurnDecision.CONTINUE
             and not result.get('reply') and result['interpretation']['needs_clarification']
             and result['interpretation']['secondary']):
         provider = NvidiaProvider(config.nvidia_api_key.get_secret_value(), config.nvidia_model)

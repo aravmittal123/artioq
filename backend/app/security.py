@@ -11,10 +11,12 @@ from app.models import Membership, User
 
 passwords = PasswordHash.recommended()
 bearer = HTTPBearer()
+# Guests are left out of the default roles, so a route refuses them unless it opts in with CONSOLE.
+CONSOLE = ('admin', 'operator', 'guest')
 
 
-def issue_token(user_id: str) -> str:
-    return jwt.encode({'sub': user_id, 'exp': datetime.now(timezone.utc) + timedelta(hours=8)}, settings().app_secret_key, algorithm='HS256')
+def issue_token(user_id: str, expires_at: datetime | None = None) -> str:
+    return jwt.encode({'sub': user_id, 'exp': expires_at or datetime.now(timezone.utc) + timedelta(hours=8)}, settings().app_secret_key, algorithm='HS256')
 
 
 def current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer), db: Session = Depends(get_db)) -> User:

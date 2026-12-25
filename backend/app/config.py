@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     app_secret_key: str = 'development-only-change-this-secret'
     allowed_origins: str = 'http://localhost:5173'
     enable_eval_api: bool = False
+    # Isolated synthetic workspaces for evaluators. They use a simulated courier and cannot place calls.
+    enable_guest_demo: bool = True
     eval_credential_key: SecretStr = SecretStr('')
     enable_voice: bool = False
     enable_voice_simulator: bool = False

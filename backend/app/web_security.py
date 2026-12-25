@@ -51,6 +51,8 @@ class WebSecurity:
                 if self.production:  # Local API documentation loads its assets from a CDN.
                     headers.setdefault('Content-Security-Policy', CONTENT_POLICY)
                     headers.setdefault('Strict-Transport-Security', 'max-age=31536000')
+                if scope['path'].startswith('/assets/') and message['status'] == 200:
+                    headers.setdefault('Cache-Control', 'public, max-age=31536000, immutable')  # Names carry a content hash.
                 if scope['path'].startswith(('/api/', '/internal/')):
                     headers.setdefault('Cache-Control', 'no-store')
             await send(message)

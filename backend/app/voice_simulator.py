@@ -202,6 +202,11 @@ def apply_event(tenant_id: str, call_id: UUID, data: Event,
     if not enabled():
         raise HTTPException(404, 'Voice simulator disabled')
     require_membership(tenant_id, user, db, roles=('admin',))
+    return advance_call(db, tenant_id, call_id, data)
+
+
+def advance_call(db, tenant_id, call_id, data):
+    """Apply one simulated call event. It never dials, and a simulated yes cannot reach a courier."""
     scope = select(VoiceCall).where(VoiceCall.id == str(call_id), VoiceCall.tenant_id == tenant_id,
                                     VoiceCall.mode == 'simulator')
     call_ref = db.scalar(scope)

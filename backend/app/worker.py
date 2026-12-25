@@ -119,7 +119,8 @@ def run_tms_batch(max_pages=10, seconds=None):
     fields = {'event': 'tms_sync_batch'}
     started = time.monotonic()
     try:
-        fields.update(asyncio.run(asyncio.wait_for(sync_configured_tenant(max_pages), seconds)), status='success')
+        fields.update(asyncio.run(asyncio.wait_for(
+            sync_configured_tenant(max_pages, seconds and seconds / 2), seconds)), status='success')
     except TMSError as error:
         fields.update(status='failed', category=error.category)
     except TimeoutError:
