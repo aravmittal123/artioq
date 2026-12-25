@@ -21,7 +21,8 @@ def test_tool_contract_matches_the_endpoint(tool):
     path = tool['url'].removeprefix('https://artioq.onrender.com')
     assert 'post' in app.openapi()['paths'][path]
     schema = MODELS[path.rsplit('/', 1)[1]].model_json_schema()
-    assert set(tool['body']) == set(schema['properties'])
+    # Sarvam's variable menu has no call transcript, so the optional field must not be asked for.
+    assert set(tool['body']) == set(schema['properties']) - {'transcript'} == set(tool['example_request'])
     assert {name for name, field in tool['body'].items() if field['required']} == set(schema['required'])
     for name, field in tool['body'].items():
         if 'allowed_values' in field:

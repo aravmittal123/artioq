@@ -176,7 +176,8 @@ class Handset:
     def post(self, tool, **body):
         transcript = [dict(turn) for turn in self.turns] if self.structured else None
         return self.client.post(f'/api/v1/voice/sarvam/{tool}', headers=TOOL_AUTH, json={
-            'session': self.session, 'interaction_id': self.interaction, 'transcript': transcript, **body})
+            'session': self.session, 'interaction_id': self.interaction,
+            **({} if transcript is None else {'transcript': transcript}), **body})
 
     def hear(self, response):
         assert response.status_code == 200, response.text

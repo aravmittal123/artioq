@@ -1,5 +1,5 @@
 {
-  "note": "Reference contract for the four tools. Sarvam has no import for this file. Unknown fields are rejected with HTTP 422, a missing or wrong secret with 401, and all four URLs return 404 while voice is disabled.",
+  "note": "Reference contract for the four tools. Sarvam has no import for this file. Unknown fields are rejected with HTTP 422, a missing or wrong secret with 401, and all four URLs return 404 while voice is disabled. Sarvam offers no call transcript variable, so no tool sends one.",
   "tools": [
     {
       "name": "begin_call",
@@ -27,11 +27,6 @@
           "required": true,
           "value": "@Interaction ID"
         },
-        "transcript": {
-          "type": "string",
-          "required": false,
-          "value": "@Call Transcript"
-        },
         "answer": {
           "type": "string",
           "required": true,
@@ -53,7 +48,6 @@
       "example_request": {
         "session": "synthetic-session-token-0001",
         "interaction_id": "20261225/synthetic",
-        "transcript": "[]",
         "answer": "available"
       },
       "example_response": {
@@ -88,11 +82,6 @@
           "required": true,
           "value": "@Interaction ID"
         },
-        "transcript": {
-          "type": "string",
-          "required": false,
-          "value": "@Call Transcript"
-        },
         "utterance": {
           "type": "string",
           "required": true,
@@ -110,7 +99,6 @@
       "example_request": {
         "session": "synthetic-session-token-0001",
         "interaction_id": "20261225/synthetic",
-        "transcript": "[]",
         "utterance": "Please come tomorrow evening"
       },
       "example_response": {
@@ -145,11 +133,6 @@
           "required": true,
           "value": "@Interaction ID"
         },
-        "transcript": {
-          "type": "string",
-          "required": false,
-          "value": "@Call Transcript"
-        },
         "kind": {
           "type": "string",
           "required": true,
@@ -170,7 +153,6 @@
       "example_request": {
         "session": "synthetic-session-token-0001",
         "interaction_id": "20261225/synthetic",
-        "transcript": "[]",
         "kind": "opt_out"
       },
       "example_response": {
@@ -204,11 +186,6 @@
           "type": "string",
           "required": true,
           "value": "@Interaction ID"
-        },
-        "transcript": {
-          "type": "string",
-          "required": false,
-          "value": "@Call Transcript"
         }
       },
       "response": {
@@ -219,8 +196,7 @@
       "if_it_fails": "Say that you cannot check right now and the delivery team will look into it, then end the call. Do not retry.",
       "example_request": {
         "session": "synthetic-session-token-0001",
-        "interaction_id": "20261225/synthetic",
-        "transcript": "[]"
+        "interaction_id": "20261225/synthetic"
       },
       "example_response": {
         "say": "The courier confirmed the new delivery slot.",

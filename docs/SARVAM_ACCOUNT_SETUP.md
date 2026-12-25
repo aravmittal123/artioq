@@ -44,13 +44,23 @@ Create four tools. Each is a POST request that runs **During conversation**, wit
 | `end_contact` | `https://artioq.onrender.com/api/v1/voice/sarvam/signal` | `kind`: `opt_out` or `human` |
 | `check_result` | `https://artioq.onrender.com/api/v1/voice/sarvam/result` | none |
 
-Every body also contains these three fields. Pick the values from the `@` menu.
+Every body also contains these two fields. Pick the values from the `@` menu.
 
 | Field | Value |
 | --- | --- |
 | `session` | `@artioq_session` |
 | `interaction_id` | `@Interaction ID` |
-| `transcript` | `@Call Transcript` |
+
+The complete bodies, with nothing else in them:
+
+| Tool | Agent variable or fixed value | Filled in by the agent |
+| --- | --- | --- |
+| `begin_call` | `session`, `interaction_id` | `answer` |
+| `customer_turn` | `session`, `interaction_id` | `utterance` |
+| `end_contact` | `session`, `interaction_id` | `kind` |
+| `check_result` | `session`, `interaction_id` | none |
+
+Every field is required text. **Do not add a `transcript` field.** The dashboard offers no Call Transcript variable, as the owner found on 25 December, and Artioq does not need one. Never let the agent fill it in, because a transcript written by the agent is not proof of what the customer said. Any other extra field is rejected with 422.
 
 Copy descriptions, failure wording and examples from [tool_contracts.json](../artifacts/sarvam/tool_contracts.json). Give the agent the whole JSON reply, or a response template holding `{{say}}`, `{{end_call}}` and `{{state}}`.
 

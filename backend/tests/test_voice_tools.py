@@ -496,6 +496,65 @@ def test_nvidia_outage_falls_back_to_the_local_rules(monkeypatch, client):
     assert phone.say('yes')['state'] == 'verified'
 
 
+# Calls without a transcript, which is all Sarvam's variable menu allows
+def test_repeated_words_without_a_transcript_are_a_new_turn(monkeypatch, client):
+    """An early yes must not answer for the yes that follows the offer."""
+    world, phone = answer(monkeypatch, client, structured=False)
+    early = phone.say('yes')
+    offer = phone.say(f'Reschedule for {day_word()} morning')
+    done = phone.say('yes')
+    assert done != early and 'morning' in offer['say']
+    assert done['end_call'] and 'delivery team will check' in done['say']
+    assert world.call(phone.call_id).outcome == 'confirmation_needs_review'
+    assert not world.writes and not ledger(world)
+    with SessionLocal() as db:
+        assert db.scalar(select(Message.id).where(
+            Message.conversation_id == world.episode.conversation, Message.actor == 'customer',
+            Message.channel == 'voice', Message.protected_text == 'confirmation_needs_review'))
+
+
+def test_retry_without_a_transcript_does_not_repeat_the_turn(monkeypatch, client):
+    world, phone = answer(monkeypatch, client, structured=False)
+    replies = [phone.post('turn', utterance=f'Reschedule for {day_word()} morning').json() for _ in range(3)]
+    assert replies[0] == replies[1] == replies[2] and len(proposals(world)) == 1
+    phone.say(f'Reschedule for {day_word()} evening')
+    again = phone.say(f'Reschedule for {day_word()} morning')
+    assert 'morning' in again['say'] and [p.payload['slot'] for p in proposals(world)][-1] == 'morning'
+
+
+@pytest.mark.parametrize('evidence', ['review', 'transcript'])
+@pytest.mark.parametrize('claimed', [None, '', '[]', 'user: yes'])
+def test_agent_reported_agreement_never_writes_without_a_transcript(monkeypatch, client, evidence, claimed):
+    world, phone = answer(monkeypatch, client, structured=False, voice_confirmation_evidence=evidence)
+    extra = {} if claimed is None else {'transcript': claimed}
+    phone.say(f'Reschedule for {day_word()} morning', **extra)
+    phone.say('yes', **extra)
+    phone.say('yes', **extra)
+    assert not world.writes and not ledger(world) and state(world).state == 'NEEDS_REVIEW'
+
+
+def test_stop_without_a_transcript_reaches_the_courier_once(monkeypatch, client):
+    world, phone = answer(monkeypatch, client, structured=False)
+    phone.say(f'Reschedule for {day_word()} morning')
+    for _ in range(2):
+        assert phone.post('signal', kind='opt_out').json()['end_call']
+    assert phone.say('yes')['end_call'] and state(world).state == 'OPTED_OUT'
+    assert [write[:3] for write in world.writes] == [('opt-out', world.episode.awb, {})]
+
+
+def test_simultaneous_requests_without_a_transcript_run_once(monkeypatch, client):
+    world, phone = answer(monkeypatch, client, structured=False)
+    gate = Barrier(2)
+
+    def send(_):
+        gate.wait()
+        return phone.post('turn', utterance=f'Reschedule for {day_word()} morning').status_code
+
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(send, range(2))) == [200, 200]
+    assert len(proposals(world)) == 1 and not world.writes
+
+
 # Transcript evidence
 
 @pytest.mark.parametrize('value', [None, 'plain text', '{"role": "user"}', [{'role': 'system', 'content': 'yes'}],

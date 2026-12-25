@@ -5,8 +5,8 @@
 | Destination | Only labelled Indian mobile numbers in `VOICE_TEST_ALLOWLIST`. The API accepts a label, never a number. The number is not stored, logged or returned. |
 | Tool authentication | A static bearer secret of 32 or more characters, compared in constant time. Sarvam documents no request signing for tools. |
 | Call binding | A random token valid for one call, stored only as a hash. It expires four minutes after dispatch with default settings and is bound to the first interaction ID seen. Tenant, shipment and episode come from the stored call, and request bodies that supply them are rejected. |
-| Replay | Each request is identified by its content. A retry returns the stored reply without running the turn again. A call accepts at most 60 recorded events. |
-| Confirmation | Requires the current pending proposal, an unchanged revision, an explicit yes in the platform transcript, and agent speech after the offer. The default sends every spoken yes to a person. |
+| Replay | Each request is identified by its content. Without a transcript, it is also numbered within the call, so only a repeat of the latest request counts as a retry. A retry returns the stored reply without running the turn again. A call accepts at most 60 recorded events. |
+| Confirmation | Requires the current pending proposal, an unchanged revision, an explicit yes in the platform transcript, and agent speech after the offer. The default sends every spoken yes to a person, and so does any call without a platform transcript, which is every call today. |
 | Courier writes | Only through the existing proposal, operation ledger, dispatch guard and independent read. |
 | STOP, takeover, kill switch | Checked on every tool request and again just before a courier write. |
 | Webhooks | Unsigned by the provider. Artioq requires a random per-call token inside the metadata, reads only routing fields, and uses the event only to trigger an authenticated status read. |

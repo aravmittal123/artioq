@@ -17,7 +17,7 @@
 
 > One English call to your approved phone (masked in the console), 60 seconds at most, costing up to ₹7.80 in credit. You will ask for a new delivery slot on a disposable sandbox shipment. With the default setting your yes is sent for review and nothing is written to Dellivery. Shall I place this one call?
 
-A second call, approved separately, can test the courier update after the transcript format is verified and `VOICE_CONFIRMATION_EVIDENCE=transcript` is set.
+A courier update from a call cannot be tested yet, because Sarvam's dashboard offers no transcript variable. See [confirmation evidence](SARVAM_INTEGRATION.md#confirmation-evidence).
 
 ## Record for each call
 
@@ -25,7 +25,7 @@ A second call, approved separately, can test the courier update after the transc
 | --- | --- | --- |
 | Handset rang and was answered | | |
 | Automated identity stated | | |
-| `voice_transcript_shape` | | |
+| `voice_transcript_shape` (expect `NoneType`) | | |
 | Offer read back and explicit yes | | |
 | Courier operation and independent Dellivery read | Not expected | |
 | Provider attempt ID, duration and status | | |

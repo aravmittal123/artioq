@@ -16,7 +16,7 @@ from app.brand_policy import shipment_policy
 from app.config import settings
 from app.db import get_db
 from app.evaluator import VERIFIED, offer_text, record_reply, recover_turn, tell_courier
-from app.models import Proposal, TMSOperation, VoiceCall, VoiceCallEvent, VoiceControl
+from app.models import Message, Proposal, TMSOperation, VoiceCall, VoiceCallEvent, VoiceControl
 from app.recovery import Turn, blocked, process_turn
 from app.reconciliation_jobs import courier_linked
 from app.recovery_copy import OUTCOMES, opening, outcome
@@ -167,9 +167,18 @@ class ToolCall:
         elif self.call.interaction_id != data.interaction_id:
             raise HTTPException(401, 'Invalid session')
         content = data.model_dump(mode='json', exclude={'session'})
-        self.key = sha256(json.dumps([action, content], sort_keys=True).encode()).hexdigest()
+        identity = [action, content]
+        self.key = self.request_key(identity)
+        repeated = self.key
+        if not parse_transcript(data.transcript):
+            # Nothing in the body separates a retry from a customer who says the same words again later.
+            # Number the requests: only a repeat of the latest one is a retry.
+            earlier = db.scalar(select(func.count()).select_from(VoiceCallEvent).where(
+                VoiceCallEvent.call_id == self.call.id, VoiceCallEvent.kind == f'tool_{action}'))
+            self.key = self.request_key([*identity, earlier])
+            repeated = self.request_key([*identity, earlier - 1])
         self.entry = db.scalar(select(VoiceCallEvent).where(
-            VoiceCallEvent.call_id == self.call.id, VoiceCallEvent.event_key == self.key))
+            VoiceCallEvent.call_id == self.call.id, VoiceCallEvent.event_key == repeated))
         self.replay = self.entry is not None
         if self.replay:
             return
@@ -179,6 +188,10 @@ class ToolCall:
         self.entry = VoiceCallEvent(call_id=self.call.id, event_key=self.key, kind=f'tool_{action}')
         db.add(self.entry)
         db.flush()
+
+    @staticmethod
+    def request_key(identity):
+        return sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
     def replayed(self):
         """Answer a provider retry from the stored result without running the turn again."""
@@ -285,6 +298,9 @@ async def customer_turn(data: CustomerTurn, db: Session = Depends(get_db)):
     if agreed and offered and not confirmable and (evidence or not turns):
         # The agent reports agreement but Artioq has no approved proof of the customer's words.
         tool.hand_off('confirmation_needs_review')
+        db.add(Message(tenant_id=call.tenant_id, conversation_id=conversation.id, actor='customer',
+                       channel='voice', protected_text='confirmation_needs_review'))
+        record_reply(db, conversation, REVIEW[tool.language], 'voice')
         return tool.answer(REVIEW[tool.language], end=True)
     if agreed and current and not confirmable:
         call.presented_proposal_id, call.presented_turns = current.id, len(turns) if turns else None
