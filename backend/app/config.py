@@ -5,7 +5,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file='.env', extra='ignore')
+    model_config = SettingsConfigDict(env_file='.env', extra='ignore',
+                                      env_ignore_empty=True)  # A blank dashboard value means the default.
     app_name: str = 'Artioq'
     app_env: str = 'development'
     database_url: str = 'postgresql+psycopg://artioq:change-me@localhost:5432/artioq'

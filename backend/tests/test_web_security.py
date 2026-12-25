@@ -107,3 +107,11 @@ def test_throttle_forgets_old_hits_and_bounds_its_memory(monkeypatch):
     for key in range(50):
         throttle.hit(key)
     assert len(throttle.hits) == 3
+
+
+def test_blank_dashboard_values_fall_back_to_defaults(monkeypatch):
+    from app.config import Settings
+    for name in ('VOICE_MAX_CALL_SECONDS', 'SARVAM_APP_VERSION', 'TMS_SYNC_INTERVAL_SECONDS', 'ENABLE_VOICE', 'VOICE_PROVIDER'):
+        monkeypatch.setenv(name, '')
+    value = Settings(_env_file=None)
+    assert (value.voice_max_call_seconds, value.tms_sync_interval_seconds, value.enable_voice) == (60, 0, False)

@@ -103,7 +103,7 @@ def address_edits(message, *, contextual=False):
     if not match and contextual:
         match = FREE_ADDRESS.fullmatch('address: ' + message)
         if match and not any(char.isdecimal() for char in match['line1']):
-            match = None  # "Sorry, it is 400021" gives a PIN code, not a street.
+            match = None  # A message like "oh, it is 560095" gives a PIN code, not a street.
     if match:
         return {field: value.strip() for field, value in match.groupdict().items()}
     notice = ADDRESS_NOTICE.fullmatch(message)
