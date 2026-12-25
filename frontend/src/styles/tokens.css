@@ -1,0 +1,29 @@
+@import '@fontsource-variable/geist/wght.css';
+@import '@fontsource-variable/noto-sans-devanagari/wght.css';
+@import '@fontsource-variable/noto-sans-tamil/wght.css';
+
+:root {
+  --font: 'Geist Variable', 'Noto Sans Devanagari Variable', 'Noto Sans Tamil Variable', system-ui, sans-serif;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px; --space-8: 72px;
+  --radius: 10px; --radius-small: 7px;
+  --fast: 160ms cubic-bezier(.2, .7, .3, 1); --medium: 240ms cubic-bezier(.2, .7, .3, 1);
+  --sidebar: 236px;
+}
+:root, [data-theme='dark'] {
+  color-scheme: dark;
+  --page: #0b1220; --nav: #0d1828; --surface: #111e30; --raised: #17263a; --hover: #1b2c43; --border: #26364a; --border-strong: #3b4f69;
+  --text: #f1f5f9; --muted: #9fb0c5; --brand: #14b8a6; --brand-strong: #2dd4bf; --on-brand: #04211e; --ai: #22d3ee;
+  --good: #34d399; --warn: #fbbf24; --bad: #fb7185; --info: #7ab4fb;
+  --brand-soft: #14b8a61f; --good-soft: #34d3991f; --warn-soft: #fbbf241f; --bad-soft: #fb71851f; --info-soft: #60a5fa24; --neutral-soft: #94a3b81f;
+  --chart-1: #0fa896; --chart-2: #3987e5; --chart-3: #c98500; --chart-4: #d55181; --chart-5: #9085e9; --chart-off: #5d7089;
+  --shadow: 0 1px 2px #0005; --shadow-high: 0 16px 48px #0009; --veil: #060b14b8; --logo: #f1f5f9;
+}
+[data-theme='light'] {
+  color-scheme: light;
+  --page: #f3f6f9; --nav: #fbfcfd; --surface: #ffffff; --raised: #f5f8fa; --hover: #ecf1f5; --border: #dbe3ea; --border-strong: #aebccb;
+  --text: #0f1b2d; --muted: #506178; --brand: #0c766c; --brand-strong: #0a665d; --on-brand: #ffffff; --ai: #0a7285;
+  --good: #0a7050; --warn: #8a5300; --bad: #b91c44; --info: #1d5fb8;
+  --brand-soft: #0d94881a; --good-soft: #0596691a; --warn-soft: #d977061f; --bad-soft: #e11d4814; --info-soft: #2563eb14; --neutral-soft: #47556914;
+  --chart-1: #0d9488; --chart-2: #2a78d6; --chart-3: #b87400; --chart-4: #d6458b; --chart-5: #4a3aa7; --chart-off: #8696a8;
+  --shadow: 0 1px 2px #0f1b2d12; --shadow-high: 0 16px 48px #0f1b2d2e; --veil: #0f1b2d66; --logo: #10192d;
+}
