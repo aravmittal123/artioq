@@ -30,7 +30,7 @@ from app.voice_simulator import TERMINAL, append, lock_episode
 router = APIRouter(prefix='/api/v1/voice/sarvam')
 MAX_TOOL_REQUESTS = 60
 OPEN_STATES = {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}
-SPOKEN = (('Reply yes', 'Say yes'), ('हाँ लिखें', 'हाँ कहें'), ('ஆம் என்று பதிலளியுங்கள்', 'ஆம் என்று சொல்லுங்கள்'))
+SPOKEN = (('Reply yes', 'Say yes'), ('हाँ लिखें', 'हाँ कहें'), ('haan likhein', 'haan kahein'), ('ஆம் என்று பதிலளியுங்கள்', 'ஆம் என்று சொல்லுங்கள்'))
 CLOSING = {
     'en': 'I can’t continue on this call. The delivery team can help. Goodbye.',
     'hi': 'इस कॉल पर आगे मदद नहीं हो पाएगी। डिलीवरी टीम मदद कर सकती है। नमस्ते।',

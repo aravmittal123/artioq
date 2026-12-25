@@ -25,7 +25,7 @@ def clarification_hint(local: Interpretation) -> str:
         'possible_intents': [local.primary.value, *(item.value for item in local.secondary)],
         'negated_intents': [item.value for item in local.negated],
         'has_slot': local.slot is not None,
-        'has_date': local.day_offset is not None,
+        'has_date': any(value is not None for value in (local.day_offset, local.weekday, local.day_month)),
         'has_pincode': local.pincode is not None,
     }, ensure_ascii=True)
 

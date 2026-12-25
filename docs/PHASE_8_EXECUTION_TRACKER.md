@@ -11,7 +11,7 @@ Updated 25 December 2026. Branch `claude/project-thread-pownbf`, not pushed or d
 | E. Secrets | PARTIAL | No known secret in Git history, the built site or test output | `CRON_JOB_TOKEN` rotation not verified | Owner rotates it |
 | F. Render and Neon | PARTIAL | Read-only checks. Upgrade from the hosted schema tested on a local copy. | Approval. Dashboards not opened. | Deploy |
 | G. Backend, worker and console | PASS | `courier_opt_out.py`, `worker.py`, `recovery.py`, `operations.tsx` | None | None |
-| H. Evaluator | PASS locally, BLOCKED hosted | `evaluator.py`, `test_evaluator.py`, `test_unseen_phrasing.py` | Disabled on the hosted site | Deploy |
+| H. Evaluator | PASS locally, BLOCKED hosted | `evaluator.py`, `backend/scripts/acceptance.py`: 8 of 8 on the real sandbox | Hosted revision answers 503 | Deploy |
 | I. Security and privacy | PARTIAL | `web_security.py`, `test_web_security.py`, [voice security](VOICE_SECURITY.md) | Token rotation, hosted check | Check after deploy |
 | J. Observability | PASS locally | Integration health, job runner status, timeline, JSON logs | None | Watch after deploy |
 | K. Speed | PARTIAL | Local figures with sample sizes | Hosted figures need a deploy | Measure after deploy |
@@ -19,7 +19,7 @@ Updated 25 December 2026. Branch `claude/project-thread-pownbf`, not pushed or d
 | M. Hosted acceptance | BLOCKED | None | Deploy, and approval for a sandbox write | Run the post-deploy checks |
 | N. Genuine call | BLOCKED | None. No call has been placed. | KYC, API access, credentials, credit, separate approval | [Live plan](VOICE_LIVE_VERIFICATION.md) |
 | O. Documents and submission | PASS as drafts | [Submission](SUBMISSION_READY.md), [walkthrough](WALKTHROUGH_PREPARATION.md), [matrix](COMPETITION_REQUIREMENTS_MATRIX.md) | Deploy, deadline conflict | Owner confirms the deadline |
-| P. Final regression | PASS | 526 tests, console build, production image | None | CI after the push |
+| P. Final regression | PASS | 527 tests, console build, production image | None | CI after the push |
 
 ## Commands
 
@@ -36,6 +36,6 @@ The owner's remaining steps are in [one checklist](OWNER_CHECKLIST.md). Verdicts
 ## Owner decisions
 
 1. Deploy Phase 8.
-2. Allow one disposable sandbox shipment and one evaluator conversation on the hosted site.
+2. Disposable sandbox shipments: approved on 25 December.
 3. Turn on `TMS_RETRY_WRITES`, or leave it off.
 4. Later, and separately: one call to the owner's own phone.

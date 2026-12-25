@@ -9,7 +9,7 @@ Dellivery and Sarvam were replaced by in-memory stand-ins.
 | Check | Result |
 | --- | --- |
 | Inherited suite at `211c298` | 315 passed |
-| Full suite after this work | 526 passed, 0 failed, 0 skipped |
+| Full suite after this work | 527 passed, 0 failed, 0 skipped |
 | Frontend production build | Passed |
 | Production image from `Dockerfile.render` | Built. Started with production settings and answered every probe correctly. |
 | Upgrade from the hosted revision's schema (`0009`) to `0012` | Rows kept. Schema identical to a fresh install. |
@@ -17,6 +17,24 @@ Dellivery and Sarvam were replaced by in-memory stand-ins.
 | Console in a browser | Overview with new metrics. Sign-in page loads under the production content policy with no errors. |
 | npm audit | 0 vulnerabilities |
 | Python packages against OSV | Known advisories in Starlette, PyJWT, cryptography and pytest. All four upgraded. A second check of the 44 installed packages found none. |
+
+## Real Dellivery sandbox, from this computer
+
+The Phase 8 code ran locally with the project's own sandbox key. This is live courier evidence, but not hosted evidence.
+
+| Check | Result |
+| --- | --- |
+| Read-only sync | 2,013 failed deliveries in 41 pages. One run hit its time limit and the next continued from the same page. No duplicates. |
+| Evaluator conversations on 8 new disposable shipments | 8 of 8 passed, each confirmed by a separate read of the shipment |
+| Covered | English correction, Hindi and Tamil slots, address, Hinglish prepaid, Tamil return, STOP, refused discount |
+| Invalid courier key | Refused with 401 |
+| Time for each request | 27 requests, median 1.78 s, P95 3.51 s |
+
+The check showed that most Hinglish replies fell back to English. They are now written in Hinglish, and a test requires every message in all four languages.
+
+## NVIDIA
+
+Two synthetic requests succeeded, taking 2.6 s and 2.1 s and using 280 tokens in total. Only intent labels were sent. The key and `nvidia/nemotron-3.5-super-vl-120b-a12b` both work.
 
 ## Pilot replay
 
@@ -50,7 +68,7 @@ Speech latency has not been measured.
 
 ## Hosted, read only
 
-`/health` and `/health/ready` answered 200. The site reports phase 5, the evaluator answers 404 because it is disabled, there are no voice routes, and `/openapi.json` is public. None of this work is deployed.
+Checked again on 25 December, after the owner set the Render values. `/health` and `/health/ready` answered 200. The site still runs `95287a1` (phase 5). The evaluator is now switched on but answers 503, because that revision requires a valid `EVAL_CREDENTIAL_KEY`. Its scheduler endpoint has no Dellivery sync, so the console cannot show a completed scan. None of this work is deployed.
 
 ## Found and fixed
 
@@ -72,4 +90,4 @@ While the opt-out code was being written, one test lacked a stand-in and probabl
 
 ## Not tested
 
-Anything hosted in this revision, a real opt-out from a conversation, a genuine call, the Sarvam agent, real speech, provider billing, load beyond a few simultaneous requests, and native-speaker review.
+Anything hosted in this revision, a genuine call, the Sarvam agent, real speech, provider billing, load beyond a few simultaneous requests, and native-speaker review.

@@ -9,10 +9,10 @@ Source: the owner's Round 2 blueprint and client pack, plus the [public page](ht
 | M1 | 10 | Discovery note, at most two pages | Done | [discovery.md](discovery.md) |
 | M2 | 15 | Dellivery client: pages, 30 requests a minute, retries, no duplicates | Ready | `tms.py`, `tms_sync.py`, `test_tms.py`, `test_tms_postgres.py`. Reads retry. Write retries wait for the owner's decision. |
 | M3 | 20 | Conversation by failure reason, four languages, structured outcome, confirmation, one reminder, refusal and abuse | Ready. Native review pending. | `recovery.py`, `recovery_language.py`, `test_unseen_phrasing.py` |
-| M4 | 15 | Real courier updates and a timeline for each AWB | Verified earlier on disposable sandbox shipments. Opt-out from a conversation is new and tested only locally. | [api-contract.md](api-contract.md), `test_customer_chat_recovery.py` |
+| M4 | 15 | Real courier updates and a timeline for each AWB | Verified on 25 December with 8 disposable sandbox shipments, including opt-out, from this computer. Hosted check pending. | [api-contract.md](api-contract.md), `test_customer_chat_recovery.py` |
 | M5 | 15 | Live console with filters, detail, takeover, contacted, resolved, rescued % and time | Ready | `operations.py`, `operations.tsx` |
 | M6 | 10 | PII masking, STOP, no refund or discount | Ready | [VOICE_SECURITY.md](VOICE_SECURITY.md), `test_web_security.py` |
-| Engineering | 15 | Deployed, exact evaluator contract, docs, tests | Blocked on deploy. The hosted evaluator is off. | [PHASE_8_TEST_REPORT.md](PHASE_8_TEST_REPORT.md) |
+| Engineering | 15 | Deployed, exact evaluator contract, docs, tests | Blocked on deploy. The hosted evaluator answers 503. | [PHASE_8_TEST_REPORT.md](PHASE_8_TEST_REPORT.md) |
 | G1 | | 300-conversation harness with accuracy and cost | Done locally | `backend/scripts/benchmark_recovery.py` |
 | G2 | | Brand configuration | Done | `brand_policy.py` |
 | Bonus | up to 30 | Native Hindi and Tamil script | Ready. Native review pending. | `recovery_copy.py` |

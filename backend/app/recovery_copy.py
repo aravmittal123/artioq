@@ -179,12 +179,56 @@ for key, english, hindi, tamil in (
     OUTCOMES[key] = {'en': english, 'hi': hindi, 'ta': tamil}
 
 
+HINGLISH = {
+    'courier_unavailable': 'Courier service abhi available nahi hai. Koi change nahi bheja gaya.',
+    'pincode_unserviceable': 'Courier is PIN code par delivery nahi kar sakta. Address change nahi bheja gaya.',
+    'address_prompt': 'Yeh delivery address confirm karein: ',
+    'address_confirm_instruction': '. Confirm karne ke liye haan likhein.',
+    'address_missing': 'Poora address bhejein: ghar aur gali, city, aur 6 digit ka PIN code.',
+    'address_fields': 'Address mein kya badalna hai? Ghar aur gali, landmark, city ya PIN code likhein.',
+    'ask_slot': 'Nayi delivery ke liye din aur time batayein, jaise “kal subah bhej do”.',
+    'confirm_return': 'Kya aap yeh parcel nahi lena chahte aur ise sender ko wapas bhejna hai? Confirm karne ke liye haan likhein.',
+    'confirm_prepaid': 'Kya aapko online payment ka link chahiye? Confirm karne ke liye haan likhein.',
+    'address_verified': 'Courier ne naya delivery address confirm kar diya hai.',
+    'return_verified': 'Courier ne confirm kiya hai ki parcel sender ko wapas jaayega.',
+    'already_opted_out': 'Is delivery ke messages pehle hi band hain.',
+    'cod_only': 'Naya payment link sirf cash on delivery parcel ke liye mil sakta hai.',
+    'invalid_proposal': 'Is request ki details sahi nahi hain. Delivery team madad kar sakti hai.',
+    'write_rejected': 'Courier update nahi ho saka. Delivery team madad kar sakti hai.',
+    'shipment_changed': 'Aapki request se pehle parcel ki details badal gayi. Delivery team se baat karein.',
+    'conversation_changed': 'Is baatcheet mein kuch badal gaya hai. Koi naya change nahi kiya gaya.',
+    'already_confirmed': 'Ek request pehle hi confirm ho chuki hai. Delivery team madad kar sakti hai.',
+    'human_owned': 'Ab delivery team aapse baat kar rahi hai.',
+    'support': 'Delivery team is mein madad kar sakti hai.',
+    'date_expired': 'Woh delivery date ab available nahi hai. Naya din aur time batayein.',
+    'slot_rejected': 'Courier ne woh time accept nahi kiya. Delivery team madad kar sakti hai.',
+    'prepaid_verified': 'Courier ne online payment ki request darj kar li hai. Payment abhi confirm nahi hua hai.',
+    'advisory_instructions': ' Apne shabdon mein batayein ki aap kya chahte hain.',
+    'advisory_address_update': 'Kya aap pehle address theek karna chahte hain?',
+    'advisory_prepaid': 'Kya aap pehle online payment ka link chahte hain?',
+    'advisory_rto': 'Kya aap pehle parcel wapas bhejne ki baat karna chahte hain?',
+    'advisory_reattempt': 'Kya aap pehle nayi delivery ka time tay karna chahte hain?',
+    'pincode_unknown': 'Yeh PIN code postal directory mein nahi mila. Ek baar check karein.',
+    'postal_unavailable': 'Postal directory check nahi ho saki. Address change nahi bheja gaya.',
+    'payment_link': ' Payment link: ',
+}
+for _kind, _text in HINGLISH.items():
+    OUTCOMES[_kind].setdefault('hinglish', _text)
+
+
 def outcome(kind: str, language: str) -> str:
     variants = OUTCOMES[kind]
     return variants.get(language, variants['en'])
 
 
 LOCAL_OPENINGS = {
+    'hinglish': {
+        'CUSTOMER_NOT_REACHABLE': 'Delivery ke time aapse contact nahi ho paaya. Dobara kis din aur kis time aayein?',
+        'ADDRESS_ISSUE': 'Courier ko aapka address nahi mila. Address theek karna hai ya naya delivery time chahiye?',
+        'FUTURE_DELIVERY_REQUESTED': 'Aapne baad mein delivery maangi thi. Kaunsa din aur time theek rahega?',
+        'CUSTOMER_REFUSED': 'Courier ke hisaab se parcel lene se mana kiya gaya tha. Kya delivery team ki madad chahiye?',
+        'COD_NOT_READY': 'Delivery par payment nahi ho paaya. Naya time chahiye ya online payment mein madad?',
+    },
     'hi': {
         'CUSTOMER_NOT_REACHABLE': 'डिलीवरी के समय आपसे संपर्क नहीं हो सका। दोबारा किस दिन और समय पर आएँ?',
         'ADDRESS_ISSUE': 'कूरियर को आपका पता नहीं मिला। क्या आप पता ठीक करना चाहते हैं या नया समय चुनना चाहते हैं?',

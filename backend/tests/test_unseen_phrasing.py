@@ -122,6 +122,14 @@ def test_plain_no_is_a_rejection(text):
     assert is_rejection(text) and not is_agreement(text)
 
 
+def test_every_customer_message_exists_in_all_four_languages():
+    from app.recovery_copy import LOCAL_OPENINGS, OPENINGS, OUTCOMES
+    for kind, variants in OUTCOMES.items():
+        assert set(variants) == {'en', 'hi', 'hinglish', 'ta'}, kind
+    for language in ('hi', 'hinglish', 'ta'):
+        assert set(LOCAL_OPENINGS[language]) == set(OPENINGS)
+
+
 # End to end
 
 postgres = pytest.mark.skipif(os.getenv('ARTIOQ_POSTGRES_TESTS') != '1' or engine.dialect.name != 'postgresql',

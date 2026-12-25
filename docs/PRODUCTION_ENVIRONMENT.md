@@ -14,14 +14,15 @@ Set these in **Render → artioq → Environment**. `render.yaml` holds the valu
 | `CRON_JOB_TOKEN` | Yes | 32 or more random characters. **Rotate it**, see below. |
 | `PUBLIC_BASE_URL`, `ALLOWED_ORIGINS` | No | `https://artioq.onrender.com` |
 | `ENABLE_EVAL_API` | No | `true`. Without it, the evaluator answers 404 and the entry cannot be judged. |
-| `EVAL_CREDENTIAL_KEY` | Yes | Optional Fernet key. When blank, a separate key is derived from `APP_SECRET_KEY`. |
+| `EVAL_CREDENTIAL_KEY` | Yes | Optional. Blank or any other text also works, because a key is then derived from `APP_SECRET_KEY`. |
 | `ENABLE_TMS_RECONCILIATION` | No | `true`. Checks unclear courier writes and finishes opt-outs. |
 | `TMS_TENANT_ID` | No | **Workspace ID** from the console's Integration health page. This is not the Dellivery tenant ID. |
 | `TMS_API_KEY` | Yes | Dellivery sandbox key from `%LOCALAPPDATA%\Artioq\tms-tenant.json` |
 | `TMS_SYNC_INTERVAL_SECONDS` | No | `900` |
 | `ENABLE_OUTREACH_SIMULATOR` | No | `true`. Records simulated messages in the console and contacts nobody. |
 | `TMS_RETRY_WRITES` | No | Leave unset until the owner decides. See below. |
-| `ENABLE_NVIDIA_CLARIFICATION` | No | Leave unset. The local rules need no model. |
+| `ENABLE_NVIDIA_CLARIFICATION`, `NVIDIA_MODEL` | No | Optional. `true` and `nvidia/nemotron-3.5-super-vl-120b-a12b`. Both, plus the key, are needed or the console shows AI clarification as Disabled. |
+| `NVIDIA_API_KEY` | Yes | Same line in the local `.env` file |
 
 Every other name and its default is in [`.env.example`](../.env.example).
 
@@ -58,7 +59,7 @@ If any other secret is exposed: reset the Neon password and update `DATABASE_URL
 
 ## Scheduler
 
-cron-job.org sends `POST https://artioq.onrender.com/internal/run-jobs` with the bearer token, every 15 minutes. Each visit works through due jobs for about 10 seconds, then ingests up to five pages of failed deliveries if a scan is due. A visit can take 30 seconds. During a voice test, run it every minute.
+cron-job.org sends `POST https://artioq.onrender.com/internal/run-jobs` with the bearer token, every 15 minutes. Each visit works through due jobs for about 10 seconds, then ingests up to ten pages of failed deliveries if a scan is due. A visit can take 30 seconds. During a voice test, run it every minute.
 
 ## Deploy
 
@@ -91,4 +92,10 @@ The hosted revision expects migration `0009`. A database built by that exact rev
 | `POST /api/v1/voice/sarvam/begin` with `{}` | 404 while voice is off |
 | Console sign-in, Integration health | Workspace ID shown, a completed scan after a few scheduler visits |
 
-These need no courier write. A full evaluator conversation changes a sandbox shipment, so it needs approval first.
+These need no courier write. The full check creates eight disposable sandbox shipments and changes only those. Set `TMS_API_KEY` in the shell, then run:
+
+```powershell
+python backend/scripts/acceptance.py https://artioq.onrender.com
+```
+
+The first full scan covers about 2,000 records in 41 pages, so it takes about five scheduler visits, or 75 minutes at one visit every 15 minutes. Run the job by hand to finish sooner.

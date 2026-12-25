@@ -9,10 +9,13 @@ from app.config import settings
 
 
 def credential_cipher() -> Fernet:
-    """Use EVAL_CREDENTIAL_KEY, or derive a separate key from APP_SECRET_KEY when it is blank."""
+    """Use EVAL_CREDENTIAL_KEY. A value that is not a Fernet key, or a blank one, still yields a safe derived key."""
     config = settings()
     configured = config.eval_credential_key.get_secret_value()
     if configured:
-        return Fernet(configured.encode())
-    derived = hmac.new(config.app_secret_key.encode(), b'artioq:evaluator-credentials:v1', hashlib.sha256).digest()
+        try:
+            return Fernet(configured.encode())
+        except ValueError:
+            pass
+    derived = hmac.new((config.app_secret_key + configured).encode(), b'artioq:evaluator-credentials:v1', hashlib.sha256).digest()
     return Fernet(base64.urlsafe_b64encode(derived))

@@ -17,6 +17,7 @@ Do these in order. Nothing needs a source code change. Never paste a secret into
 | 9 | Same page | `TMS_API_KEY` | `%LOCALAPPDATA%\Artioq\tms-tenant.json` | **Yes** | After two scheduler visits, Integration health shows requests and no failure | No | Part of 3 |
 | 10 | Same page | `CRON_JOB_TOKEN` | New random value: `python -c "import secrets; print(secrets.token_urlsafe(48))"` | **Yes** | Service restarts | No | Part of 3 |
 | 11 | cron-job.org → the Artioq job | Header and schedule | `Authorization: Bearer <value from step 10>`, POST, every 15 minutes | **Yes** | A manual run returns 200 | No | No |
+| 11a | Render → Environment | `ENABLE_NVIDIA_CLARIFICATION`, `NVIDIA_MODEL`, `NVIDIA_API_KEY` | Optional: `true`, `nvidia/nemotron-3.5-super-vl-120b-a12b`, and the key from the local `.env` | Key: **Yes** | Integration health shows AI clarification as Configured | Free allowance | No |
 
 ## B. Configure Sarvam
 

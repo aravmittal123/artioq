@@ -246,7 +246,7 @@ def test_scheduler_runs_sync_only_when_it_is_due(monkeypatch, client):
     assert worker.run_scheduled_sync() == 'current'
     with SessionLocal.begin() as db:
         db.execute(text('UPDATE tms_checkpoints SET next_page=3 WHERE tenant_id=:t'), {'t': world.tenant})
-    assert worker.run_scheduled_sync() == 'success' and pages == [5, 5]
+    assert worker.run_scheduled_sync() == 'success' and pages == [10, 10]
 
     async def fail(_):
         raise TMSError('transient', 503)
@@ -265,6 +265,9 @@ def test_evaluator_credentials_work_without_a_dedicated_key(monkeypatch):
     monkeypatch.setattr(settings(), 'app_secret_key', 'another-secret')
     with pytest.raises(Exception):
         credential_cipher().decrypt(sealed)
+    # A pasted value that is not a Fernet key must not switch the evaluator off.
+    monkeypatch.setattr(settings(), 'eval_credential_key', SecretStr('not-a-fernet-key'))
+    assert credential_cipher().decrypt(credential_cipher().encrypt(b'value')) == b'value'
 
 
 @postgres

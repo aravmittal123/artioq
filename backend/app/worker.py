@@ -111,7 +111,7 @@ def run_scheduled_sync():
         return 'disabled'
     if not sync_due(config.tms_tenant_id, config.tms_sync_interval_seconds):
         return 'current'
-    return run_tms_batch(max_pages=5, seconds=15)
+    return run_tms_batch(max_pages=10, seconds=15)
 
 
 def run_tms_batch(max_pages=10, seconds=None):
