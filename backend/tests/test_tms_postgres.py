@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from app.db import SessionLocal, engine
 from app.models import Shipment, Tenant
 from app.tms import Attempt, Event, Page, ShipmentState, UncertainWrite
-from app.tms_sync import checkpoint, persist_page
+from app.tms_sync import checkpoint, persist_page, sync
 from app.tms_health import integration_state, record_health
 from app.tms_writes import reconcile_reattempt, submit_reattempt
 
@@ -251,6 +251,28 @@ def test_concurrent_write_loss_then_read_only_recovery():
     assert courier.writes == 1
 
 
+def test_each_visit_reads_the_newest_failures_without_moving_the_scan():
+    tenant, asked = make_tenant(), []
+
+    class Feed:
+        newest = 1
+
+        async def list_events(self, number):
+            asked.append(number)
+            names = [f'{tenant}-{number}'] if number < 9 else [f'{tenant}-9-{n}' for n in range(self.newest)]
+            return Page.model_validate({'page': number, 'per_page': 50, 'total': 400 + self.newest,
+                'next_page': number + 1 if number < 9 else None, 'data': [dict(
+                    ndr_id=name, awb=name, brand='Test', reason_code='test', attempt_no=1,
+                    attempted_at='2026-12-23T00:00:00Z') for name in names]})
+
+    feed = Feed()
+    assert checkpoint(tenant) == 1
+    assert asyncio.run(sync(feed, tenant, 2)) == {'pages': 2, 'new_events': 3}
+    feed.newest = 3  # Two more deliveries fail, far ahead of the scan.
+    assert asyncio.run(sync(feed, tenant, 2)) == {'pages': 2, 'new_events': 4}
+    assert asked == [1, 9, 2, 3, 9, 4] and checkpoint(tenant) == 5
+
+
 def test_worker_second_interval_and_graceful_restart():
     tenant = make_tenant()
     worker_code = """
@@ -303,7 +325,7 @@ worker.run()
             WHERE scope=:scope"""), {'scope': scope})
     run_until(31)
     with SessionLocal() as db:
-        assert db.scalar(text('SELECT count(*) FROM ndr_events WHERE tenant_id=:t'), {'t': tenant}) == 30
+        assert db.scalar(text('SELECT count(*) FROM ndr_events WHERE tenant_id=:t'), {'t': tenant}) == 31  # And the newest page.
 
 
 def test_hard_exit_before_page_commit_and_after_write_dispatch():

@@ -435,7 +435,8 @@ def test_a_slow_sync_visit_ends_as_progress(client, owner, monkeypatch):
     ticks = iter(range(0, 1000, 4))
     monkeypatch.setattr(tms_sync, 'time', SimpleNamespace(monotonic=lambda: next(ticks)))
     result = asyncio.run(tms_sync.sync(Gateway(), owner['tenant'], 10, seconds=7))
-    assert result == {'pages': 2, 'new_events': 2} and tms_sync.checkpoint(owner['tenant']) == 3
+    # Two pages of the scan, and one event from the newest page.
+    assert result == {'pages': 2, 'new_events': 3} and tms_sync.checkpoint(owner['tenant']) == 3
 
 
 def test_messages_saved_together_keep_their_order():

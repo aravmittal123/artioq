@@ -60,10 +60,11 @@ def checkpoint(tenant_id: str) -> int:
 
 
 def persist_page(tenant_id, page, expected_page):
+    """Save one page. `expected_page` is the checkpoint to move on, or None to leave it where it is."""
     params = {'tenant': tenant_id}
     with SessionLocal.begin() as db:
         current = db.scalar(text('SELECT next_page FROM tms_checkpoints WHERE tenant_id=:tenant FOR UPDATE'), params)
-        if current != expected_page:
+        if expected_page is not None and current != expected_page:
             return None
         # One statement for each table. A statement for each record took longer than a scheduler visit on a distant database.
         names = {event.brand for event in page.data}
@@ -89,10 +90,11 @@ def persist_page(tenant_id, page, expected_page):
             db.add_all(Job(tenant_id=tenant_id, kind='ndr_recovery', idempotency_key=event_id,
                            payload={'event_id': event_id}, due_at=now(), status='deferred') for event_id in event_ids)
             created = len(event_ids)
-        db.execute(text("""UPDATE tms_checkpoints SET next_page=:next,
-            last_success=CASE WHEN :complete THEN clock_timestamp() ELSE last_success END
-            WHERE tenant_id=:tenant"""),
-            {**params, 'next': page.next_page or 1, 'complete': page.next_page is None})
+        if expected_page is not None:
+            db.execute(text("""UPDATE tms_checkpoints SET next_page=:next,
+                last_success=CASE WHEN :complete THEN clock_timestamp() ELSE last_success END
+                WHERE tenant_id=:tenant"""),
+                {**params, 'next': page.next_page or 1, 'complete': page.next_page is None})
         duplicates = len(page.data) - created
         if duplicates:
             db.execute(text("""INSERT INTO tms_health(tenant_id,duplicates) VALUES (:tenant,:duplicates)
@@ -118,4 +120,7 @@ async def sync(gateway, tenant_id: str, max_pages: int = 10, seconds: float | No
         if page.next_page is None:
             break
         page_number = page.next_page
+        if pages == 1 and (newest := -(-page.total // page.per_page)) > page.page:
+            # Dellivery adds new failures to the end of the list. Reading it on each visit finds them long before the scan does.
+            count += await asyncio.to_thread(persist_page, tenant_id, await gateway.list_events(newest), None)
     return {'pages': pages, 'new_events': count}

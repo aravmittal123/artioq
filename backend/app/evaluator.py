@@ -1,4 +1,5 @@
 """Competition evaluator contract backed by the shared recovery state machine."""
+import asyncio
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated
@@ -91,18 +92,22 @@ new_sessions = Throttle(limit=120, seconds=60)
 
 
 @router.post('/conversations', response_model=Started)
-async def create_evaluation(data: CreateEvaluation, store: Fernet = Depends(credential_store),
-                            db: Session = Depends(get_db)):
+def create_evaluation(data: CreateEvaluation, store: Fernet = Depends(credential_store),
+                      db: Session = Depends(get_db)):
+    # Plain routes run in a worker thread, so a slow database does not stop every other request.
     if new_sessions.blocked('all'):
         raise HTTPException(429, 'Too many new conversations. Try again in a minute.')
     new_sessions.hit('all')
     key = data.tms_api_key.get_secret_value()
     if not key.isascii() or any(not 33 <= ord(char) <= 126 for char in key):
         raise HTTPException(422, 'Invalid evaluator credentials')
-    try:
+
+    async def load():
         async with gateway_for(key) as gateway:
-            shipment = await gateway.get_shipment(data.awb)
-            events = await gateway.find_open_events(data.awb)
+            return await gateway.get_shipment(data.awb), await gateway.find_open_events(data.awb)
+
+    try:
+        shipment, events = asyncio.run(load())
     except TMSError as error:
         code = {'authentication': 401, 'authorization': 403, 'not_found': 404}.get(error.category, 503)
         raise HTTPException(code, 'Unable to load the sandbox shipment') from None
@@ -150,8 +155,8 @@ async def create_evaluation(data: CreateEvaluation, store: Fernet = Depends(cred
 
 
 @router.post('/conversations/{id}/messages', response_model=Replies)
-async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Depends(credential_store),
-                             db: Session = Depends(get_db)):
+def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Depends(credential_store),
+                       db: Session = Depends(get_db)):
     session = db.execute(text('SELECT sealed_key FROM eval_sessions WHERE conversation_id=:id'),
                          {'id': str(id)}).one_or_none()
     conversation = db.scalar(select(Conversation).where(Conversation.id == str(id)).with_for_update()) if session else None
@@ -169,7 +174,7 @@ async def evaluation_message(id: UUID, data: EvaluationTurn, store: Fernet = Dep
             raise ValueError
     except (InvalidToken, ValueError):
         raise HTTPException(503, 'Evaluator credentials unavailable') from None
-    result = await recover_turn(db, conversation, event, shipment, key, data.text, channel='evaluator')
+    result = asyncio.run(recover_turn(db, conversation, event, shipment, key, data.text, channel='evaluator'))
     if not result.recorded:
         record_reply(db, conversation, result.reply, 'evaluator')
         db.commit()
