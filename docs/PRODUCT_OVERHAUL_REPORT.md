@@ -51,13 +51,23 @@ The guest demo's courier, first messages, reminders and calls are simulated.
 
 Before this work, on 25 December, revision `e6bc6f5` passed 8 of 8 evaluator conversations on disposable sandbox shipments (median 6.46 s, P95 16.88 s). See [the Phase 8 report](PHASE_8_TEST_REPORT.md#hosted).
 
-<!-- live -->
-Checks of this revision on the hosted site had not been made when this was written.
-<!-- /live -->
+### This revision, `9d20b08`, on 26 December at about 8:30 to 8:50 AM IST
+
+| Check | Result |
+| --- | --- |
+| Landing page, guest entry and all ten console pages | Worked. No browser errors. Guest entry took 6.2 s, and pages 3.6 to 7.5 s from a fresh load. |
+| Guest journeys | English lost response, Hindi slot, Tamil address, takeover and return, call simulator, policy change |
+| Health, status, evidence | 200. Status names no workspace. |
+| API description, voice tool address, scheduler without a token | 404, 404, 401 |
+| Evaluator with an empty body and with an invalid key | 422 and 401 |
+| Courier sync | Healthy on the first visit after the deploy, which saved 3 pages. A full scan had finished earlier that morning. |
+| **Evaluator with a real change** | **Not confirmed. The Dellivery sandbox answered every change tried with a 500, including requests sent to it without Artioq. Reads worked. Artioq told the customer that the change was not verified.** |
+
+The last confirmed evaluator changes on a hosted site are therefore those at `e6bc6f5`.
 
 ## Implemented but not externally verified
 
-- The faster sync and its effect on the hosted database
+- Evaluator changes at this revision, because the sandbox refused them
 - Hindi and Tamil wording, which needs native speakers
 - Sarvam voice
 
@@ -68,6 +78,7 @@ Checks of this revision on the hosted site had not been made when this was writt
 | Genuine phone call | Sarvam setup, credit and the owner's separate approval |
 | Render region and hosted speed | The owner's Render dashboard |
 | Scheduler token rotation | The owner |
+| Confirmed sandbox changes at this revision | Dellivery's sandbox accepting changes again |
 
 ## Problems found and fixed
 
@@ -86,13 +97,13 @@ Checks of this revision on the hosted site had not been made when this was writt
 | Requirement | Implementation | Where in the site | Test evidence | Live status | Limits |
 | --- | --- | --- | --- | --- | --- |
 | M1 Discovery | [discovery.md](discovery.md) | Linked from the README | Two pages | Public | None |
-| M2 Courier client | `tms.py`, `tms_sync.py` | Integration health | `test_tms.py`, `test_tms_postgres.py` | Evaluator reads and writes seen. Full sync not seen. | Write retries off |
+| M2 Courier client | `tms.py`, `tms_sync.py` | Integration health | `test_tms.py`, `test_tms_postgres.py` | Full scan and healthy sync seen. Changes seen on `e6bc6f5`. | Write retries off |
 | M3 Recovery conversation | `recovery.py`, `recovery_policy.py`, `recovery_copy.py` | Demo lab, Conversations | `test_unseen_phrasing.py`, `test_guest_demo.py`, replay | 8 of 8 on `e6bc6f5` | Native review pending |
 | M4 Writeback and timeline | `tms_writes.py`, `tms_reconciliation.py`, `insights.py` | Shipment details | `test_customer_chat_recovery.py`, lost-response test | Writes seen on `e6bc6f5` | None |
-| M5 Console | `operations.py`, `insights.py`, `frontend/src/pages` | All console pages | Analytics test with known rows, browser checks | Old console only | Final delivery not observed |
+| M5 Console | `operations.py`, `insights.py`, `frontend/src/pages` | All console pages | Analytics test with known rows, browser checks | Seen as a guest | Final delivery not observed |
 | M6 Privacy and safety | `web_security.py`, `courier_opt_out.py` | Demo lab, STOP | `test_web_security.py`, `test_evaluator.py` | STOP and refusals seen | None |
 | G1 Evaluation harness | `benchmark_recovery.py`, `build_evidence.py` | Evaluation lab | 300 of 300, simulated | Not applicable | Known sample |
-| G2 Brand configuration | `brand_policy.py` | Brand policies | `test_brand_policy.py` | Not seen | None |
+| G2 Brand configuration | `brand_policy.py` | Brand policies | `test_brand_policy.py` | Seen as a guest | None |
 | Bonus: Hindi and Tamil script | `recovery_copy.py` | Demo lab | All scenarios in both | Seen on `e6bc6f5` | Native review pending |
 | Bonus: PIN serviceability | `serviceability.py` | Demo lab, wrong address | `test_serviceability.py` | Seen for sample PINs | Postal list not loaded |
 | Bonus: voice call | `voice_live.py`, `sarvam.py` | Voice recovery | 217 tests with a stand-in | **None** | Turned off |

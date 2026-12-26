@@ -7,9 +7,10 @@ Updated 26 December 2026. Phase 8 results are in [the test report](PHASE_8_TEST_
 | Part | Status | Evidence | Next action |
 | --- | --- | --- | --- |
 | Audit | PASS | [Audit](PRODUCT_EXPERIENCE_AUDIT.md) | None |
-| Guest access | PASS locally | [Demo security](DEMO_SECURITY.md), `test_guest_demo.py` | Check on the hosted site |
-| Landing page, console, demo lab | PASS locally | [Report](PRODUCT_OVERHAUL_REPORT.md), [screenshots](screenshots) | Check on the hosted site |
-| Sync speed | PASS locally | `tms_sync.py` | Watch Integration health for a completed scan |
+| Guest access | PASS, live | [Demo security](DEMO_SECURITY.md), `test_guest_demo.py` | None |
+| Landing page, console, demo lab | PASS, live | [Report](PRODUCT_OVERHAUL_REPORT.md), [screenshots](screenshots) | None |
+| Sync speed | PASS, first live visit healthy | `tms_sync.py` | None |
+| Evaluator changes on the hosted site | WAITING | [Report](PRODUCT_OVERHAUL_REPORT.md#deployed-and-observed-live) | Repeat `acceptance.py` when the sandbox accepts changes |
 | Regression | PASS | 570 tests, replay 300 of 300 with a simulated courier | None |
 | Voice | BLOCKED | No call placed. Settings unchanged. | Owner's Sarvam setup |
 
