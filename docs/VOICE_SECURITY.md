@@ -8,12 +8,14 @@
 | Replay | Each request is identified by its content. Without a transcript, it is also numbered within the call, so only a repeat of the latest request counts as a retry. A retry returns the stored reply without running the turn again. A call accepts at most 60 recorded events. |
 | Confirmation | Requires the current pending proposal, an unchanged revision, an explicit yes in the platform transcript, and agent speech after the offer. The default sends every spoken yes to a person, and so does any call without a platform transcript, which is every call today. |
 | Courier writes | Only through the existing proposal, operation ledger, dispatch guard and independent read. |
-| STOP, takeover, kill switch | Checked on every tool request and again just before a courier write. |
+| STOP, takeover, kill switch | Checked on every tool request and again just before a courier write. STOP itself is accepted before consent, after a refusal, while calling is paused and after a takeover. |
 | Webhooks | Unsigned by the provider. Artioq requires a random per-call token inside the metadata, reads only routing fields, and uses the event only to trigger an authenticated status read. |
 | Simulator | Separate mode in the database and API. Simulated confirmation still cannot authorise a write. |
 
 ## Residual risks
 
+- The agent chooses the tool. If it reports a first-reply "stop calling me" as `declined`, the call ends but no opt-out is stored. The instructions now forbid this, which takes effect only once they are committed in Sarvam.
+- The owner reported that the tool secret was exposed. Its replacement is **not verified**, because the tools answer 404 while voice is off. See [the setup guide](SARVAM_ACCOUNT_SETUP.md#3-secret).
 - Sarvam documents no hang-up API. After STOP or takeover the line may stay open until the agent ends it, but no further action is accepted.
 - Sarvam stores the agent variables, including the short-lived session token, and its own transcripts and recordings. Review its retention settings before calling anyone.
 - A customer reply or STOP that arrives in the instant between the final check and the provider request cannot recall the call. The tools still refuse every action.

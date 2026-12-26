@@ -4,7 +4,7 @@
     {
       "name": "begin_call",
       "description": "Record who answered. Returns the first thing to say about the delivery.",
-      "when_to_call": "Once, straight after the first reply to the greeting.",
+      "when_to_call": "Once, straight after the first reply to the greeting, unless that reply asks for no more contact or for a person.",
       "runs": "During conversation",
       "method": "POST",
       "url": "https://artioq.onrender.com/api/v1/voice/sarvam/begin",
@@ -110,7 +110,7 @@
     {
       "name": "end_contact",
       "description": "Record that the customer wants no more contact, or wants a person.",
-      "when_to_call": "As soon as the customer asks for either.",
+      "when_to_call": "As soon as the customer asks for either, even in the first reply and before begin_call.",
       "runs": "During conversation",
       "method": "POST",
       "url": "https://artioq.onrender.com/api/v1/voice/sarvam/signal",
@@ -156,7 +156,7 @@
         "kind": "opt_out"
       },
       "example_response": {
-        "say": "You will not receive further messages about this delivery.",
+        "say": "You have opted out of messages for this delivery.",
         "end_call": true,
         "state": "ending"
       }

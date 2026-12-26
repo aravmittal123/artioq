@@ -1,12 +1,12 @@
 # Sarvam Voice Agents integration
 
-Contract read from official documentation on 24 December 2026. "Documented" means Sarvam publishes it. Nothing here has been exercised against the owner's account, and no Sarvam request has been sent.
+Contract read from official documentation on 24 December 2026. Call creation, webhook payload, analytics and API tool pages read again on 26 December with no difference. "Documented" means Sarvam publishes it. Nothing here has been exercised against the owner's account, and no Sarvam request has been sent.
 
 ## Verified contract
 
 | Topic | Documented behaviour | Source |
 | --- | --- | --- |
-| Create a call | `POST https://apps.sarvam.ai/api/outbounds/v1/orgs/{org_id}/workspaces/{workspace_id}/outbounds` with `X-API-Key`. Body: `app_config` (`app_id`, `app_version`, `connection_config`, optional `agent_variables` and `app_overrides`), `user_config.user_phone_number`, optional `webhook_config` (`url`, `metadata`). Returns `attempt_id`. | [Create outbound call](https://docs.sarvam.ai/api-reference/instant-outbound/create) |
+| Create a call | `POST https://apps.sarvam.ai/api/outbounds/v1/orgs/{org_id}/workspaces/{workspace_id}/outbounds` with `X-API-Key`. Body: `app_config` (`app_id`, `app_version`, `connection_config`, optional `agent_variables` and `app_overrides`), `user_config.user_phone_number`, optional `webhook_config` (`url`, `metadata`). `app_version` is an integer. Returns `attempt_id`. | [Create outbound call](https://docs.sarvam.ai/api-reference/instant-outbound/create) |
 | Status and duration | `GET https://apps.sarvam.ai/api/analytics/v1/{org}/{workspace}/{app}/attempts`, cached for 60 seconds. Filters include `attempt_id` and `initial_agent_variables.<key>`. Returns `connectivity_status`, `duration_in_seconds`, `end_datetime` and an unmasked phone number. | [Analytics](https://docs.sarvam.ai/voice-agents/api/analytics/overview) |
 | Outcome webhook | One POST after each attempt, with status `connected`, `no_answer`, `busy` or `failed`. The transcript in it is English text only. | [Webhook payload](https://docs.sarvam.ai/api-reference/instant-outbound/webhook-payload) |
 | Webhook signature | HMAC-SHA256 exists only for a stored webhook referenced by `webhook_id`. The instant outbound schema accepts only `url`, so these deliveries are **unsigned**. | [Webhook configs](https://docs.sarvam.ai/api-reference/webhook-configs/overview) |
@@ -48,7 +48,7 @@ A courier update needs proof that the customer accepted the offer Artioq returne
 
 **Without a transcript, both settings behave like `review`.** Offers, corrections, STOP and handover all work, but a spoken yes always goes to a person and Artioq never updates the courier from a call. Keep `review`. The stored conversation cannot replace the transcript, because its record of a call comes from the same agent-written `utterance`.
 
-The tools therefore send no `transcript`. The field stays optional in the API. Requests without one are numbered within the call: a repeat of the latest request is treated as a retry, and the same words later in the call are a new turn.
+The tools therefore send no `transcript`. The field stays optional in the API. An opt-out is accepted through `end_contact` or `customer_turn` at any moment, including before `begin_call`. Requests without a transcript are numbered within the call: a repeat of the latest request is treated as a retry, and the same words later in the call are a new turn.
 
 ## Transcript API
 

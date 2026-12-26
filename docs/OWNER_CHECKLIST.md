@@ -34,7 +34,7 @@ The entry can be judged without this. Open `Artioq NDR Rescue` at <https://indus
 | 18 | Greeting | English, Hindi, Tamil | [greetings.json](../artifacts/sarvam/greetings.json) | No | Three languages saved | No | No |
 | 19 | Settings | Languages, voice, 1 minute limit, voicemail off | [Guide, section 6](SARVAM_ACCOUNT_SETUP.md#6-settings) | No | Saved | No | No |
 | 20 | Tests | 11 cases, one run each | [automated_test_cases.json](../artifacts/sarvam/automated_test_cases.json) | No | Tool choice and wording as listed | **Yes** | **Yes** |
-| 21 | Top bar | Commit agent | | No | Version number shown. Cannot be undone. | No | No |
+| 21 | Top bar | Commit agent | After any change to steps 14 to 19 | No | Version number shown. Cannot be undone. Put it in `SARVAM_APP_VERSION`. | No | No |
 | 22 | Settings, `···` menu | Organisation, workspace and agent IDs | Copy | No | Three IDs | No | No |
 | 23 | Settings → API Key | New key | Put straight into Render | **Yes** | Listed | No | No |
 
@@ -47,7 +47,7 @@ Number assignment: nothing to do. Artioq names the connection and number in each
 | 24 | Render → Environment | The names under [Voice](PRODUCTION_ENVIRONMENT.md#voice) | Steps 12, 15, 22 and 23 | Some | Tool **Test** now gives 401 `Invalid session` | No | **Yes**, turns voice on |
 | 25 | Same page | `VOICE_TEST_ALLOWLIST` | `owner=+91…`, your own phone only | Private | The console shows a masked number | No | Part of 24 |
 | 26 | Same page | `VOICE_DAILY_BUDGET_PAISE`, `VOICE_TOTAL_BUDGET_PAISE` | `780` | No | One 60 second call fits | No | Part of 24 |
-| 27 | Console → Voice calls | Balance and renewal date | Steps 12 and 13, read the same day | No | No blockers listed | No | No |
+| 27 | Console → Voice calls | Balance and renewal date, then **Allow calling** | Steps 12 and 13, read the same day. At least ₹166.80. | No | No blockers listed | No | No |
 | 28 | cron-job.org | Schedule | Every minute during the test, then back to 15 | No | Runs return 200 | No | No |
 | 29 | Project thread | One call to your own phone | [Live plan](VOICE_LIVE_VERIFICATION.md) | No | Handset rings, and the record is filled in | **Up to ₹7.80** before GST | **Yes**, for that call alone |
 

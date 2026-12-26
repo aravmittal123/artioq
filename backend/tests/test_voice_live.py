@@ -117,6 +117,69 @@ def test_credit_gates_fail_closed(monkeypatch, client, values, reason):
     assert schedule(world, client).json()['detail']['blockers'] == [reason]
 
 
+def owner_limits(**changes):
+    """The values set for the first live call: Rs 7.80 a day and in total, with Rs 159 kept for the number."""
+    return dict(voice_daily_budget_paise=780, voice_total_budget_paise=780, voice_renewal_reserve_paise=15_900,
+                voice_confirmation_evidence='review', **changes)
+
+
+@pytest.mark.parametrize('balance,blockers', [
+    (4_100, ['renewal_reserve']), (16_679, ['renewal_reserve']), (16_680, None)])
+def test_first_call_needs_the_renewal_reserve_and_one_call(monkeypatch, client, balance, blockers):
+    world = World(monkeypatch, balance=balance, **owner_limits())
+    edit(world, renewal_at=datetime.now(timezone.utc) + timedelta(days=28))
+    response = schedule(world, client)
+    assert (response.json()['detail']['blockers'] if blockers else response.status_code) == (blockers or 201)
+    run_batch()
+    assert len(world.created) == (0 if blockers else 1)
+
+
+def test_owner_budget_allows_exactly_one_connected_call(monkeypatch, client):
+    world = World(monkeypatch, **owner_limits())
+    call_id = dispatched(world, client)
+    world.attempt(call_id)
+    reconcile(world)
+    assert world.call(call_id).settled_paise == 390
+    with SessionLocal.begin() as db:
+        other = add_episode(db, world.tenant, world.brand)
+    assert {'total_budget', 'daily_budget'} <= set(schedule(world, client, other).json()['detail']['blockers'])
+    run_batch()
+    assert len(world.created) == 1
+
+
+def test_agent_version_from_the_environment_reaches_the_request_as_an_integer(monkeypatch, client):
+    monkeypatch.setenv('SARVAM_APP_VERSION', '2')
+    world = World(monkeypatch, sarvam_app_version=type(settings())().sarvam_app_version)
+    dispatched(world, client)
+    version = world.created[0]['app_config']['app_version']
+    assert version == 2 and type(version) is int
+
+
+def test_a_guest_cannot_place_or_pay_for_a_call_even_with_voice_on(monkeypatch, client):
+    """The guest is refused by role, even if its own workspace were named as the calling workspace."""
+    world = World(monkeypatch)
+    guest = client.post('/api/v1/demo/session', json={}).json()
+    headers = {'Authorization': 'Bearer ' + guest['access_token']}
+    tenant = client.get('/api/v1/auth/me', headers=headers).json()['memberships'][0]['tenant_id']
+    case = client.post('/api/v1/demo/scenarios', headers=headers, json={'scenario': 'unreachable'}).json()
+    monkeypatch.setattr(settings(), 'voice_tenant_id', tenant)
+    monkeypatch.setattr(settings(), 'tms_tenant_id', tenant)
+    for root, conversation in ((world.root, world.episode.conversation),
+                               (f'/api/v1/tenants/{tenant}/voice', case['conversation_id'])):
+        assert client.post(root + '/calls', headers=headers, json={
+            'conversation_id': conversation, 'recipient': 'owner'}).status_code == 403
+        assert client.post(root + '/control', headers=headers, json={
+            'paused': False, 'balance_paise': 100_000}).status_code == 403
+    started = client.post('/api/v1/demo/voice/calls', headers=headers, json={'language': 'en'})
+    assert started.status_code == 201 and started.json()['mode'] == 'simulator'
+    run_batch()
+    with SessionLocal() as db:
+        assert not db.scalar(select(VoiceCall.id).where(VoiceCall.tenant_id == tenant, VoiceCall.mode == 'live'))
+        assert not db.scalar(select(Job.id).where(Job.tenant_id == tenant, Job.kind.in_(('voice_dispatch', 'voice_reconcile'))))
+        assert db.get(VoiceControl, tenant) is None
+    assert not world.created
+
+
 def change_episode(world, reason):
     with SessionLocal.begin() as db:
         conversation = db.get(Conversation, world.episode.conversation)

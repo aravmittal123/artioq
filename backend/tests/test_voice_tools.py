@@ -18,6 +18,7 @@ from app.db import SessionLocal
 from app.main import app
 from app.models import Conversation, Message, OptOut, Proposal, TMSOperation, VoiceCall
 from app.recovery import INDIA_TIME
+from app.recovery_copy import outcome
 from app.voice_tools import latest_customer_words, offer_was_spoken, parse_transcript, spoken, transcript_shape
 from app.worker import run_batch
 from voice_fixtures import PHONE, TOOL_AUTH, Handset, World, day_word
@@ -207,6 +208,43 @@ def test_turn_before_introduction_is_refused(monkeypatch, client):
     world, phone = answer(monkeypatch, client, begin=False)
     assert phone.post('turn', utterance='Reschedule for today morning').status_code == 409
     assert not proposals(world)
+
+
+@pytest.mark.parametrize('language,words', [('en', 'please stop calling me'), ('hi', 'मैसेज मत करो'), ('hinglish', 'message mat karo'),
+                                            ('ta', 'செய்தி அனுப்ப வேண்டாம்'), ('hi', 'agent_signal')])
+@pytest.mark.parametrize('moment', ['before_consent', 'after_declining', 'while_paused', 'after_takeover'])
+def test_stop_counts_whenever_it_is_said(monkeypatch, client, language, words, moment):
+    """An opt-out needs no consent and survives every state that ends the other actions."""
+    world, phone = answer(monkeypatch, client, language=language, structured=False, begin=False)
+    if moment == 'after_declining':
+        phone.begin('declined')
+    elif moment == 'while_paused':
+        client.post(world.root + '/control', headers=world.admin, json={'paused': True})
+    elif moment == 'after_takeover':
+        client.post(f'/api/v1/tenants/{world.tenant}/conversations/{world.episode.conversation}/ownership/takeover',
+                    headers=world.operator)
+        assert state(world).owner == 'HUMAN'
+    signal = words == 'agent_signal'
+    for _ in range(2):
+        done = phone.post('signal', kind='opt_out') if signal else phone.post('turn', utterance=words)
+        assert done.status_code == 200 and done.json()['end_call']
+        assert done.json()['say'] == outcome('stop', language)
+    assert state(world).state == 'OPTED_OUT' and world.call(phone.call_id).outcome == 'opted_out'
+    assert world.call(phone.call_id).consented_at is None
+    assert [write[:3] for write in world.writes] == [('opt-out', world.episode.awb, {})]
+
+
+@pytest.mark.parametrize('begin', [False, True])
+def test_request_for_a_person_hands_over_without_a_write(monkeypatch, client, begin):
+    world, phone = answer(monkeypatch, client, structured=False, begin=begin)
+    if begin:
+        phone.say(f'Reschedule for {day_word()} morning')
+    done = phone.hear(phone.post('signal', kind='human'))
+    assert done['end_call'] and world.call(phone.call_id).outcome == 'handed_off'
+    assert state(world).state == 'NEEDS_REVIEW' and not world.writes
+    phone.say('yes')
+    assert not world.writes and not ledger(world)
+    assert not any(item.confirmation_status in {'pending', 'confirmed'} for item in proposals(world))
 
 
 def test_provider_retry_returns_the_same_reply_without_repeating_the_turn(monkeypatch, client):

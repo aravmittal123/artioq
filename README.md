@@ -41,7 +41,7 @@ About 18% of cash-on-delivery orders fail at first, and each return costs ₹150
 | Console | Metrics, queue, timelines, takeover, policies, integration health, evidence | Tests and browser checks |
 | Outreach | First message and one reminder | Simulated. No SMS or WhatsApp provider is connected. |
 | Brand settings | Tone, languages and allowed actions for each brand | Tests and live guest demo |
-| Voice | Built for Sarvam with consent, credit limits and human review | Tests with a stand-in. **No genuine call has been made.** Turned off. |
+| Voice | Built for Sarvam with consent, credit limits, STOP at any moment, and a person checking every spoken yes | Tests with a stand-in and Sarvam's published contract. **No genuine call has been made.** Turned off. [Status](docs/VOICE_LIVE_VERIFICATION.md) |
 
 ## Screenshots
 

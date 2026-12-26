@@ -266,6 +266,16 @@ def begin(data: Begin, db: Session = Depends(get_db)):
     return tool.answer(opening(tool.event.reason, tool.language, policy.tone))
 
 
+async def opt_out(tool):
+    """Stop contact for the shipment and tell the courier once. This needs no consent and no open call state."""
+    process_turn(tool.db, tool.conversation, tool.event, Turn(text='stop'), channel='voice', commit=False)
+    tool.call.outcome = 'opted_out'
+    answer = tool.answer(outcome('stop', tool.language), end=True)
+    if courier_linked(tool.call.tenant_id):
+        await tell_courier(settings().tms_api_key.get_secret_value(), tool.shipment)
+    return answer
+
+
 @router.post('/turn', response_model=ToolReply, dependencies=[Depends(authenticate)])
 async def customer_turn(data: CustomerTurn, db: Session = Depends(get_db)):
     """Run a finished customer turn through the shared recovery engine."""
@@ -273,13 +283,18 @@ async def customer_turn(data: CustomerTurn, db: Session = Depends(get_db)):
     if tool.replay:
         return tool.replayed()
     call, conversation = tool.call, tool.conversation
-    if reply := tool.closed():
+    reported = normalize_transcript(data.utterance)
+    reply = tool.closed()
+    introduced = call.consented_at is not None and call.status == 'active'
+    if (reply or not introduced) and decide_turn(
+            reported, state=conversation.state, current_revision=0, presented_revision=None) == TurnDecision.STOP_CONTACT:
+        return await opt_out(tool)
+    if reply:
         return tool.answer(reply, end=True)
-    if call.consented_at is None or call.status != 'active':
+    if not introduced:
         raise HTTPException(409, 'The call has not been introduced')
     turns = parse_transcript(data.transcript)
     words, start = latest_customer_words(turns) if turns else ('', 0)
-    reported = normalize_transcript(data.utterance)
     message = normalize_transcript(words) if words else reported
     current = db.scalar(select(Proposal).where(
         Proposal.conversation_id == conversation.id, Proposal.tenant_id == call.tenant_id,
@@ -344,12 +359,7 @@ async def signal(data: Signal, db: Session = Depends(get_db)):
     if tool.replay:
         return tool.replayed()
     if data.kind == 'opt_out':
-        process_turn(db, tool.conversation, tool.event, Turn(text='stop'), channel='voice', commit=False)
-        tool.call.outcome = 'opted_out'
-        answer = tool.answer(outcome('stop', tool.language), end=True)
-        if courier_linked(tool.call.tenant_id):
-            await tell_courier(settings().tms_api_key.get_secret_value(), tool.shipment)
-        return answer
+        return await opt_out(tool)
     if not tool.closed():
         tool.hand_off('handed_off')
     return tool.answer(outcome('support', tool.language), end=True)

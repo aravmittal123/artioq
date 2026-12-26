@@ -7,6 +7,7 @@ import pytest
 
 from app import voice_tools
 from app.main import app
+from app.recovery_copy import outcome
 from app.sarvam import CALL_REFERENCE
 from app.voice_live import SESSION_VARIABLE
 
@@ -36,3 +37,11 @@ def test_instructions_name_every_tool_and_no_secret_variable():
     assert set(re.findall(r'@(\w+)', instructions)) == {tool['name'] for tool in TOOLS}
     names = {item['name'] for item in json.loads((ROOT / 'variables.json').read_text(encoding='utf-8'))['variables']}
     assert names == {CALL_REFERENCE, SESSION_VARIABLE} and not any(name in instructions for name in names)
+
+
+def test_opt_out_is_allowed_before_begin_call_and_shows_the_real_reply():
+    instructions = (ROOT / 'agent_instructions.txt').read_text(encoding='utf-8')
+    first, second = re.search(r'^1\. (.*)\n2\. (.*)$', instructions, re.M).groups()
+    assert 'do not call @begin_call' in first and 'before anything else' not in second
+    [tool] = [item for item in TOOLS if item['name'] == 'end_contact']
+    assert tool['example_response']['say'] == outcome('stop', 'en') and tool['example_response']['end_call']

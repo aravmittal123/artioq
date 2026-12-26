@@ -11,8 +11,8 @@ Updated 26 December 2026. Phase 8 results are in [the test report](PHASE_8_TEST_
 | Landing page, console, demo lab | PASS, live | [Report](PRODUCT_OVERHAUL_REPORT.md), [screenshots](screenshots) | None |
 | Sync speed | PASS, first live visit healthy | `tms_sync.py` | None |
 | Evaluator changes on the hosted site | WAITING | [Report](PRODUCT_OVERHAUL_REPORT.md#deployed-and-observed-live) | Repeat `acceptance.py` when the sandbox accepts changes |
-| Regression | PASS | 585 tests, replay 300 of 300 with a simulated courier | None |
-| Voice | BLOCKED | No call placed. Settings unchanged. | Owner's Sarvam setup |
+| Regression | PASS | 614 tests on 26 December. The replay, 300 of 300 with a simulated courier, was not repeated after the last voice change. | None |
+| Voice | BLOCKED | No call placed. [Status](VOICE_LIVE_VERIFICATION.md). Owner reports agent version 2. | Commit the revised instructions, recharge, then ask for one call |
 
 ## Phase 8
 

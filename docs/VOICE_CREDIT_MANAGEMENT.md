@@ -28,7 +28,8 @@ The owner has bought one number. Its price, renewal date and the remaining balan
 
 1. Read **Credits Left** and **Renews At** in Sarvam, and enter both on the console's Voice calls page on the day of a call.
 2. Set `VOICE_RENEWAL_RESERVE_PAISE` to the number's renewal price, or to 0 only if the owner decides to let the number lapse.
-3. Money available for calls is the balance minus that reserve. A 60 second call reserves ₹7.80 of it.
+3. Money available for calls is the balance minus that reserve. A 60 second call reserves ₹7.80 of it. With ₹159 reserved, the recorded balance must be at least **₹166.80**. At ₹166.79 Artioq refuses the call with `renewal_reserve`.
+4. With both budgets at 780 paise, one connected call uses up the allowance. The next one is refused with `total_budget` until the owner raises it.
 
 The number renews every 30 days from the same credits, with no grace period. A number bought in late December renews in late January, before the 31 January deadline. If the owner wants to keep it, the renewal credit must still be there on that date.
 

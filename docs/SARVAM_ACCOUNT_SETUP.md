@@ -2,7 +2,9 @@
 
 Written from Sarvam's official documentation on 25 December 2026. The signed-in dashboard has not been inspected, so a label may differ slightly. Where it does, follow the dashboard and note the difference.
 
-**State.** The owner has a draft agent named `Artioq NDR Rescue` and has bought one number. The KYC result, number assignment, outbound API entitlement, balance and renewal date have not been verified. No call has been placed.
+**State on 26 December 2026, as reported by the owner.** The dashboard setup of `Artioq NDR Rescue` is complete, version 2 is committed, and `SARVAM_APP_VERSION` is `2` in Render. None of this has been inspected from here. No call has been placed.
+
+**The instructions changed after version 2.** A customer can now opt out in their very first reply. Paste the new [agent_instructions.txt](../artifacts/sarvam/agent_instructions.txt), and the new "when to call" text of `begin_call` and `end_contact`, then commit version 3 and set `SARVAM_APP_VERSION=3`.
 
 Do not create another agent, buy another number, open a Vobiz account or add a SIP trunk. Keep automatic top-ups off.
 
@@ -32,6 +34,8 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
 Do not paste it into chat, a document or a screenshot.
+
+If the value was ever exposed, replace it in Render and in Sarvam. Artioq cannot show from outside that this was done, because every tool answers 404 while voice is off. Once voice is on, a request with the old value must get 401 `Invalid credentials`, and the tool **Test** button must get 401 `Invalid session`.
 
 ## 4. Tools
 
@@ -69,7 +73,7 @@ What the tool **Test** button should show:
 | Artioq state | Reply |
 | --- | --- |
 | Voice disabled, or this revision not deployed | 404 |
-| Voice enabled, wrong secret | 401 |
+| Voice enabled, wrong secret | 401 `Invalid credentials` |
 | Voice enabled, right secret, synthetic session | 401 `Invalid session` |
 
 The last result is correct. Only a real call has a valid session.
@@ -90,7 +94,7 @@ The last result is correct. Only a real call has a valid session.
 | Temperature | 0.1 to 0.3 |
 | Let callers interrupt | On |
 | Nudge quiet callers | On, then hang up after two unanswered nudges |
-| Max call length | 1 minute, matching `VOICE_MAX_CALL_SECONDS=60` |
+| Max call length | 1 minute, matching `VOICE_MAX_CALL_SECONDS=60`. Only this setting ends the call. Artioq cannot hang up. |
 | Voicemail | Off, or hang up. An answered voicemail is billed. |
 | Background sound | Off |
 | Protect sensitive info | On |
