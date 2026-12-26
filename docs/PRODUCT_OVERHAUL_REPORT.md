@@ -47,6 +47,31 @@ The rules were developed with this sample in view, and its courier accepts every
 
 The guest demo's courier, first messages, reminders and calls are simulated.
 
+### Replay with an unreliable courier
+
+Run on 26 December at `2430c5e`. The simulated courier saved 20% of changes without answering, refused another 20% with a server error, and failed 10% of reads. A repeated idempotency key changed nothing, as Dellivery's documentation suggests.
+
+| Measure | `TMS_RETRY_WRITES` off (today's setting) | On |
+| --- | ---: | ---: |
+| Expected outcome reached | 251 of 300 | 300 of 300 |
+| Verified changes | 164 | 209 |
+| Opt-outs passed on at once | 11 of 15 | 15 of 15 |
+| Changes sent but answer lost | 44, all settled by reading | 63, all settled |
+| Duplicate changes, or changes without a clear yes | 0 | 0 |
+
+With the setting off, every miss is a change that the courier refused once. Artioq told the customer it was not verified and left it for a person. The setting resends the same request with the same key. How the real sandbox treats a repeated key has not been tested.
+
+At the same revision, 585 automated tests passed and the replay with a reliable courier again reached 300 of 300, with 152 of 152 details.
+
+### Cost for each rescue
+
+| Channel | Cost for each rescued parcel | Basis |
+| --- | --- | --- |
+| Chat, in the pilot replay | ₹0 in model fees | 209 verified changes and no model request. Hosting is on free plans. |
+| One-minute call | About ₹3.90 for each call, so ₹7.80 if every second call rescues a parcel | **Estimate.** Uses the call rates in `.env.example`. No call has been made, and the success rate is an assumption. |
+
+The brief's target is under ₹10. SMS or WhatsApp fees would be added once a provider is connected.
+
 ## Deployed and observed live
 
 Before this work, on 25 December, revision `e6bc6f5` passed 8 of 8 evaluator conversations on disposable sandbox shipments (median 6.46 s, P95 16.88 s). See [the Phase 8 report](PHASE_8_TEST_REPORT.md#hosted).
@@ -64,6 +89,23 @@ Before this work, on 25 December, revision `e6bc6f5` passed 8 of 8 evaluator con
 | **Evaluator with a real change** | **Not confirmed. The Dellivery sandbox answered every change tried with a 500, including requests sent to it without Artioq. Reads worked. Artioq told the customer that the change was not verified.** |
 
 The last confirmed evaluator changes on a hosted site are therefore those at `e6bc6f5`.
+
+### Conversation rules on the live site, 26 December, afternoon IST
+
+Run as a guest at `9d20b08`, with the simulated courier.
+
+| Case | Result |
+| --- | --- |
+| Landmark added | Offered, confirmed and verified. The word "opposite" was lost. Fixed in `2430c5e`, not yet deployed. |
+| PIN that the courier does not serve, and an invalid PIN | No change sent. Artioq asked again. |
+| Sunday slot in Hinglish | Refused, with the allowed days |
+| Prepaid in Tamil | Confirmed, and the payment link was shown |
+| Permanent refusal | Asked for confirmation, then returned to sender |
+| Abuse | One polite reply, then a person takes over |
+| Discount and refund | Refused |
+| STOP in a Tamil chat | Contact ended. A later request changed nothing. |
+
+The Dellivery sandbox was tried again that afternoon and still answered the creation of a test shipment with a 500.
 
 ## Implemented but not externally verified
 

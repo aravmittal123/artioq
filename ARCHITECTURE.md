@@ -65,6 +65,37 @@ Local Docker runs `app.worker` continuously. The free hosted plan has no worker,
 
 Sync saves each page and its checkpoint together, with one statement for each table. A visit stops between pages when its time is up, and the next one continues.
 
+## Data model
+
+```mermaid
+erDiagram
+  TENANT ||--o{ MEMBERSHIP : "staff access"
+  USER ||--o{ MEMBERSHIP : has
+  TENANT ||--o{ BRAND : owns
+  BRAND |o--o{ SHIPMENT : "sells"
+  SHIPMENT ||--o{ NDR_EVENT : "failed delivery"
+  NDR_EVENT ||--o| CONVERSATION : opens
+  CONVERSATION ||--o{ MESSAGE : holds
+  CONVERSATION ||--o{ PROPOSAL : "one per revision"
+  PROPOSAL ||--o| TMS_OPERATION : "confirmed change"
+  CONVERSATION ||--o{ OUTCOME : "ends in"
+  SHIPMENT ||--o{ TIMELINE_EVENT : "history"
+  TENANT ||--o{ JOB : queues
+  TENANT ||--o{ OPT_OUT : records
+```
+
+| Table | Rule that matters |
+| --- | --- |
+| `ndr_events` | Unique for each tenant and Dellivery event, so reading a page again adds nothing |
+| `conversations` | One for each failed delivery. Holds the state, the owner (AI or person) and the revision. |
+| `proposals` | The exact offer, tied to one revision |
+| `tms_operations` | At most one for each proposal, with a unique idempotency key |
+| `timeline_events` | The history shown for each AWB |
+| `jobs` | Unique key for each tenant, a due time and a lease |
+| `opt_outs` | Checked before every contact and every write |
+
+Voice calls, evaluator sessions, guest workspaces and sync checkpoints have their own tables in `models.py` and `backend/migrations`.
+
 ## Data and access
 
 - Every business row has a tenant ID, and staff access is checked through membership.
@@ -99,3 +130,14 @@ Sarvam would run the phone line and speech. Artioq makes every decision.
 ## Lock order
 
 Conversation, `voice_control`, job, then `voice_calls`. Async routes never await while holding a lock.
+
+## Trade-offs
+
+| Choice | Gained | Given up |
+| --- | --- | --- |
+| Rules read customer replies, not a model | Every confirmation can be explained, costs nothing and keeps personal data inside Artioq | Unusual phrasing leads to a question or a person |
+| PostgreSQL is also the job queue | A job is saved with the change that caused it, and there is one service to run | Less throughput than a dedicated queue |
+| Read back after every write | "Done" always means the courier's record matches | One more request against 30 a minute, and a slower reply |
+| Write retries are off by default | A courier error can never cause a second attempt that nobody approved | Changes that fail once wait for a person. The [replay with faults](docs/PRODUCT_OVERHAUL_REPORT.md#replay-with-an-unreliable-courier) shows the cost. |
+| Free hosting with an outside scheduler | No monthly cost | The first visit after a quiet period is slow, and sync runs about every 15 minutes |
+| Messages stored as decisions, not words | Less personal data to protect | An operator cannot read the customer's exact words later |

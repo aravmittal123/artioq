@@ -38,6 +38,42 @@ The walkthrough is 20 minutes and half of the round's marks. Practise it on the 
 
 **Did you make a real call?** Answer from [the live record](VOICE_LIVE_VERIFICATION.md). As of 25 December 2026, no.
 
+## Role-play: a wrong reschedule
+
+The head of operations asks why a parcel was moved to a slot the customer did not want.
+
+1. **Own it first.** "The customer got the wrong slot. I am sorry. Here is what happened and what we are doing for them now."
+2. **Fix the parcel.** Take over the conversation, ask the customer for the right slot and confirm it. The courier's record is read again before anyone says it is done.
+3. **Show the record.** Open the AWB timeline: the offer shown, the customer's yes, the change sent and the courier's answer. This separates a misread reply, a customer who changed their mind, and a courier change.
+4. **Say how far it goes.** Count other cases with the same wording. If the rule is at fault, turn that action off for the brand in Brand policies while it is fixed.
+5. **Prevent it.** Add the phrase as a test, fix the rule, replay the 300 conversations, then release.
+
+Do not promise that it can never happen again. Say that a change needs a yes to an exact offer, and that a wrong one can be traced and corrected.
+
+## Scoping trade-offs
+
+| Chosen | Left out | Why |
+| --- | --- | --- |
+| Web chat and the evaluator API | Real SMS and WhatsApp | They need a provider, templates and approval. The recovery logic is the same. |
+| Rules for understanding | A model that talks freely | A wrong change costs money, and customer details stay inside Artioq |
+| Voice built but turned off | A live call | Consent, cost and evidence of a spoken yes need a supervised test first |
+| Person review after an unclear courier answer | Automatic resending | Safe by default. The [replay with faults](PRODUCT_OVERHAUL_REPORT.md#replay-with-an-unreliable-courier) shows what it costs. |
+
+## Week-1 metrics
+
+| Measure | Watch for | Act when |
+| --- | --- | --- |
+| Customers contacted within 30 minutes of the failure | The brief's target | Most are later than 30 minutes |
+| Replies, by language and failure reason | Wording that does not work | One language is far below the others |
+| Rescued %, meaning verified changes other than returns | The trend against the desk's own cases | It falls for two days |
+| Wrong changes, from complaints and a daily sample of 50 | Safety | Any confirmed case. Stop that action for the brand. |
+| Handed to a person, and time waiting | Load on the desk | The queue grows from day to day |
+| Unverified courier changes | Courier errors | More than 5% in a day |
+| STOP rate | Unwanted contact | It rises after a wording change |
+| Return rate and re-attempt success | The real business result | Needs delivery outcomes, so compare at the end of the week |
+
+The limits for acting are starting suggestions. Agree them with the operations head.
+
 ## Say plainly
 
 - SMS and WhatsApp are simulated. Web chat is real.

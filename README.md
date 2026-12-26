@@ -17,11 +17,19 @@ Artioq turns failed cash-on-delivery parcels into second chances. It reads faile
 
 Every guest gets a private workspace with made-up parcels, deleted after three hours. The recovery engine is the real one. The courier is simulated inside Artioq.
 
+## Test logins
+
+| Who | How |
+| --- | --- |
+| Judge or guest | **Continue as guest** on the live site. No account is needed. |
+| Evaluator API | No login. Send your own Dellivery sandbox key. |
+| Administrator | Not published, because this repository is public. Create one [locally](#run-it-locally). |
+
 ## The problem
 
 About 18% of cash-on-delivery orders fail at first, and each return costs ₹150 to ₹200. These figures come from the competition brief. They are not Artioq results. Many failures can be fixed with one short exchange, but calling by hand is slow, needs several languages, and leaves no proof that the courier saved the change.
 
-## What it does
+## Feature status
 
 | Area | What works | How it was checked |
 | --- | --- | --- |
@@ -32,6 +40,7 @@ About 18% of cash-on-delivery orders fail at first, and each return costs ₹150
 | Safety | Clear yes to the current offer, brand rules, STOP, no promise of refund or discount | Tests and pilot replay |
 | Console | Metrics, queue, timelines, takeover, policies, integration health, evidence | Tests and browser checks |
 | Outreach | First message and one reminder | Simulated. No SMS or WhatsApp provider is connected. |
+| Brand settings | Tone, languages and allowed actions for each brand | Tests and live guest demo |
 | Voice | Built for Sarvam with consent, credit limits and human review | Tests with a stand-in. **No genuine call has been made.** Turned off. |
 
 ## Screenshots
@@ -71,8 +80,9 @@ More in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | Check | Result | Kind |
 | --- | --- | --- |
-| Automated tests | 570 passed, 0 failed, 0 skipped | Local PostgreSQL with stand-ins |
+| Automated tests | 585 passed, 0 failed, 0 skipped | Local PostgreSQL with stand-ins |
 | Pilot replay | 300 of 300 conversations, 152 of 152 change details | **Simulated courier** |
+| Pilot replay with a courier that fails at random | 251 of 300 with write retries off, 300 of 300 with them on. No duplicate changes. | **Simulated courier** |
 | Evaluator on the hosted site | 8 of 8, at an earlier revision (`e6bc6f5`) | Real Dellivery sandbox |
 | Genuine phone call | Not run | |
 
@@ -137,6 +147,10 @@ One free Render service runs the API and the site. Neon holds the data. cron-job
 | `docs` | Guides, reports and screenshots |
 
 Built with FastAPI, SQLAlchemy, PostgreSQL, React, TypeScript and Vite. Charts and routing are written in the project. Fonts are self-hosted.
+
+## AI usage log
+
+The product understands customers with its own rules. AI coding assistants, including Codex and Claude Code, helped write the code, tests and documents under the owner's direction. [The log](docs/AI_USAGE.md) says what was used, for what, and how it was checked.
 
 ## Known limits
 

@@ -11,7 +11,7 @@ Updated 26 December 2026. Phase 8 results are in [the test report](PHASE_8_TEST_
 | Landing page, console, demo lab | PASS, live | [Report](PRODUCT_OVERHAUL_REPORT.md), [screenshots](screenshots) | None |
 | Sync speed | PASS, first live visit healthy | `tms_sync.py` | None |
 | Evaluator changes on the hosted site | WAITING | [Report](PRODUCT_OVERHAUL_REPORT.md#deployed-and-observed-live) | Repeat `acceptance.py` when the sandbox accepts changes |
-| Regression | PASS | 570 tests, replay 300 of 300 with a simulated courier | None |
+| Regression | PASS | 585 tests, replay 300 of 300 with a simulated courier | None |
 | Voice | BLOCKED | No call placed. Settings unchanged. | Owner's Sarvam setup |
 
 ## Phase 8

@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-25T18:25:38+00:00",
- "revision": "a29e631",
+ "generated_at": "2026-12-26T10:39:22+00:00",
+ "revision": "2430c5e",
  "suites": [
   {
    "id": "hosted",
@@ -42,8 +42,8 @@
    "passed": 300,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-25T18:24:17+00:00",
-   "revision": "a29e631",
+   "at": "2026-12-26T10:35:25+00:00",
+   "revision": "2430c5e",
    "note": "The rules were developed with this sample in view.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -57,8 +57,8 @@
    "passed": 224,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-25T18:23:21+00:00",
-   "revision": "a29e631",
+   "at": "2026-12-26T10:39:22+00:00",
+   "revision": "2430c5e",
    "note": "Cases without a supported label are not counted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -72,8 +72,8 @@
    "passed": 32,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-25T18:25:21+00:00",
-   "revision": "a29e631",
+   "at": "2026-12-26T10:38:46+00:00",
+   "revision": "2430c5e",
    "note": "Automated tests. No outside service was contacted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -87,8 +87,8 @@
    "passed": 36,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-25T18:25:21+00:00",
-   "revision": "a29e631",
+   "at": "2026-12-26T10:38:46+00:00",
+   "revision": "2430c5e",
    "note": "Automated tests. No outside service was contacted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -98,12 +98,12 @@
    "title": "Language and unseen phrasing",
    "mode": "local",
    "environment": "Local PostgreSQL with stand-ins",
-   "cases": 198,
-   "passed": 198,
+   "cases": 213,
+   "passed": 213,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-25T18:25:21+00:00",
-   "revision": "a29e631",
+   "at": "2026-12-26T10:38:46+00:00",
+   "revision": "2430c5e",
    "note": "Automated tests. No outside service was contacted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -117,8 +117,8 @@
    "passed": 41,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-25T18:25:21+00:00",
-   "revision": "a29e631",
+   "at": "2026-12-26T10:38:46+00:00",
+   "revision": "2430c5e",
    "note": "Automated tests. No outside service was contacted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -132,8 +132,8 @@
    "passed": 217,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-25T18:25:21+00:00",
-   "revision": "a29e631",
+   "at": "2026-12-26T10:38:46+00:00",
+   "revision": "2430c5e",
    "note": "Automated tests. No outside service was contacted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -147,8 +147,8 @@
    "passed": 44,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-25T18:25:21+00:00",
-   "revision": "a29e631",
+   "at": "2026-12-26T10:38:46+00:00",
+   "revision": "2430c5e",
    "note": "Automated tests. No outside service was contacted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -162,8 +162,8 @@
    "passed": 2,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-25T18:25:21+00:00",
-   "revision": "a29e631",
+   "at": "2026-12-26T10:38:46+00:00",
+   "revision": "2430c5e",
    "note": "Automated tests. No outside service was contacted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -300,20 +300,20 @@
    {
     "name": "Whole customer turn",
     "samples": 499,
-    "median_ms": 57.7,
-    "p95_ms": 106.0
+    "median_ms": 99.7,
+    "p95_ms": 192.8
    },
    {
     "name": "Recovery engine",
     "samples": 499,
-    "median_ms": 20.1,
-    "p95_ms": 27.1
+    "median_ms": 34.7,
+    "p95_ms": 47.2
    },
    {
     "name": "Confirmed change with read-back",
     "samples": 209,
-    "median_ms": 53.8,
-    "p95_ms": 60.5
+    "median_ms": 92.3,
+    "p95_ms": 109.8
    }
   ]
  },

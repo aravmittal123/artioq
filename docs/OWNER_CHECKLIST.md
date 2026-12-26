@@ -6,7 +6,7 @@ Do these in order. Nothing needs a source code change. Never paste a secret into
 
 | # | Platform and page | Field | Value or source | Secret | Expected result and check | Credits | Approval |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Competition dashboard | Deadline | Ask the organiser: 26 or 27 December | No | A written answer. Work to 26 December until then. | No | No |
+| 1 | Competition dashboard | Deadline | None. Sunday 27 December, 11:59 PM IST. | No | Stated on the competition page | No | Yes |
 | 2 | Neon → project → Branches | New branch | `before-phase-8` | No | The branch is listed. This is the restore point. | No | No |
 | 3 | Project thread | Deploy | Say yes to the deploy request | No | Claude pushes `main` and runs the checks | No | **Yes** |
 | 4 | Render → artioq → Environment | `ENABLE_EVAL_API`, `ENABLE_TMS_RECONCILIATION`, `ENABLE_OUTREACH_SIMULATOR` | `true` each | No | Usually applied by `render.yaml`. Add any that are missing. | No | Part of 3 |
