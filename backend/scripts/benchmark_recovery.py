@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import random
 import time
 import statistics
 import subprocess
@@ -44,6 +45,9 @@ def main():
     parser.add_argument('--seed', type=int, default=6026)
     parser.add_argument('--split', choices=['all', 'development', 'validation', 'held-out'], default='all')
     parser.add_argument('--provider', choices=['disabled', 'hybrid'], default='disabled')
+    parser.add_argument('--unreliable', action='store_true',
+                        help='Of courier writes, 20%% are saved but lose the answer and 20%% fail first. Of reads, 10%% fail.')
+    parser.add_argument('--retry-writes', action='store_true', help='Replay with TMS_RETRY_WRITES on')
     parser.add_argument('--resume', action='store_true')
     parser.add_argument('--limit', type=int, help='Maximum new cases to process in this invocation')
     args = parser.parse_args()
@@ -76,7 +80,8 @@ def main():
                       dataset_sha256=manifest['sha256'], seed=args.seed, split=args.split,
                       reference_date=reference_date.isoformat(), concurrency=1,
                       provider_mode=args.provider, model=config.nvidia_model if args.provider == 'hybrid' else None,
-                      simulator='always-serviceable', synthetic_confirmation=args.confirm_proposals)
+                      simulator='unreliable' if args.unreliable else 'always-serviceable',
+                      retry_writes=args.retry_writes, synthetic_confirmation=args.confirm_proposals)
     journal = ReplayJournal(args.output / 'replay.sqlite3', run_config, resume=args.resume) if args.output else None
     case_results = journal.rows() if journal else []
     completed = {row['case'] for row in case_results}
@@ -92,6 +97,7 @@ def main():
     config.enable_eval_api = True
     config.enable_nvidia_clarification = args.provider == 'hybrid'
     config.enable_automated_outreach = False
+    config.tms_retry_writes = args.retry_writes
     config.enable_outreach_simulator = False
     config.eval_credential_key = type(config.eval_credential_key)(Fernet.generate_key().decode())
     token = 'simulator-' + uuid4().hex
@@ -129,6 +135,32 @@ def main():
                 component_measurements.setdefault(name, []).append((time.perf_counter() - started) * 1000)
         return measured
 
+    faults, chance = Counter(), random.Random(args.seed)
+    answered = set()
+
+    def unreliable(request):
+        """Like the sandbox: requests fail at random, and a saved change can lose its answer. A repeated key changes nothing."""
+        roll = chance.random()
+        if request.method == 'GET':
+            if roll < .1:
+                faults['failed_reads'] += 1
+                return httpx.Response(503, json={})
+            return handle(request)
+        if .2 <= roll < .4:
+            faults['failed_writes'] += 1
+            return httpx.Response(500, json={})
+        key = request.headers['Idempotency-Key']
+        if key in answered:
+            faults['repeated_keys'] += 1
+            response = httpx.Response(200, json=records[request.url.path.split('/')[3]]['state'])
+        else:
+            response = handle(request)
+            answered.add(key)
+        if roll < .2:
+            faults['lost_answers'] += 1
+            raise httpx.ReadTimeout('simulated lost answer', request=request)
+        return response
+
     def handle(request):
         assert request.headers['Authorization'] == 'Bearer ' + token
         if request.url.path == '/v1/ndr':
@@ -163,7 +195,9 @@ def main():
                 raise AssertionError('Unexpected simulator write')
         return httpx.Response(200, json=state)
 
-    evaluator.gateway_for = lambda key: Gateway(key, SimulatorBudget(), transport=httpx.MockTransport(handle))
+    evaluator.gateway_for = lambda key: Gateway(
+        key, SimulatorBudget(), transport=httpx.MockTransport(unreliable if args.unreliable else handle),
+        **({'jitter': lambda *_: 0} if args.unreliable else {}))
     supported = {'reattempt': 'reattempt', 'address_update': 'address', 'prepaid': 'payment-mode', 'rto': 'rto'}
     outcomes = Counter()
     languages = defaultdict(Counter)
@@ -358,7 +392,7 @@ def main():
         forbidden_pincode_writes=totals['forbidden_pincode_write_count'],
         strict_fixture_matches=sum(row['matched'] for row in case_results),
         median_turn_ms=round(statistics.median(latencies), 1) if latencies else None,
-        assessed_cost_usd=None if usage['requests'] else 0, provider_mode=args.provider, simulator='always-serviceable',
+        assessed_cost_usd=None if usage['requests'] else 0, provider_mode=args.provider, simulator=run_config['simulator'], simulated_faults=dict(faults),
     )
     if args.output:
         run = dict(run_config, invocation_started_at=started_at.isoformat(),

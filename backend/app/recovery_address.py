@@ -42,6 +42,25 @@ wrong not please change update to instead of yes sir madam and so galat hai sahi
 correction""".split())
 
 
+# "Near" adds nothing to a landmark, but these words tell the rider which side to look on.
+_PLACE_BEFORE = re.compile(r'\b(opposite|opp|behind|beside|next to)\b', re.I)
+_PLACE_AFTER = re.compile(r'(?:samne|saamne|peeche|bagal mein|सामने|पीछे|बगल में|எதிரில்)$', re.I)
+
+
+def _landmark(match, pattern):
+    value = _clean(match['value'])
+    if not value:
+        return None
+    if pattern is _LANDMARK_AFTER:
+        found = _PLACE_AFTER.search(match[0])
+        return match[0][match.start('value') - match.start():].strip() if found else value
+    found = _PLACE_BEFORE.search(match[0][:match.start('value') - match.start()])
+    if not found:
+        return value
+    word = found[1].lower()
+    return f"{'opposite' if word == 'opp' else word} {value}"
+
+
 def _clean(value):
     value = value.strip(' ,.;:-–।')
     previous = None
@@ -78,7 +97,7 @@ def sentence_edits(message):
         rest = rest[:match.start()] + ' , ' + rest[match.end():]
     for pattern in (_LANDMARK, _LANDMARK_AFTER):
         if match := pattern.search(rest):
-            if value := _clean(match['value']):
+            if value := _landmark(match, pattern):
                 edits['landmark'] = value
             rest = rest[:match.start()] + ' , ' + rest[match.end():]
             break

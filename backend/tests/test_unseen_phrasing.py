@@ -269,3 +269,32 @@ def test_opening_uses_the_customers_language(monkeypatch, language, script):
     replies = courier.talk('STOP')
     for text in (courier.opening, *replies):
         assert any(script <= char <= chr(ord(script) + 0x7f) for char in text), text
+
+
+@pytest.mark.parametrize('message,landmark', [
+    ('Add landmark: opposite the blue water tank', 'opposite the blue water tank'),
+    ('Flat 2, Rose Street, opp. City Bank, 560034', 'opposite City Bank'),
+    ('landmark is behind the old temple', 'behind the old temple'),
+    ('mandir ke samne', 'mandir ke samne'), ('मंदिर के पीछे', 'मंदिर के पीछे'), ('கோவில் எதிரில்', 'கோவில் எதிரில்'),
+    ('near City Mall', 'City Mall'), ('mandir ke paas', 'mandir'),
+])
+def test_a_landmark_keeps_the_side_it_is_on(message, landmark):
+    from app.recovery_address import sentence_edits
+    assert sentence_edits(message)['landmark'] == landmark
+
+
+@pytest.mark.parametrize('today', range(21, 28))
+def test_the_slot_example_is_one_the_courier_accepts(monkeypatch, today):
+    from app import recovery_copy
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, today, 12, tzinfo=tz)
+
+    monkeypatch.setattr(recovery_copy, 'datetime', Clock)
+    for language in ('en', 'hi', 'hinglish', 'ta'):
+        example = recovery_copy.outcome('ask_slot', language).split('“')[1].split('”')[0]
+        result = interpret(example)
+        assert result.day_offset is not None and result.slot, (language, example)
+        assert (date(2026, 12, today) + timedelta(days=result.day_offset)).weekday() != 6, (language, example)

@@ -1,4 +1,6 @@
 """Customer-facing recovery messages shared by chat and simulated outreach."""
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 OPENINGS = {
     'CUSTOMER_NOT_REACHABLE': 'We couldn’t reach you during delivery. What day and time would work for another attempt?',
@@ -47,9 +49,9 @@ OUTCOMES = {
         'ta': 'முகவரியில் எதை மாற்ற வேண்டும்? வீடு அல்லது தெரு, அடையாள இடம், நகரம் அல்லது அஞ்சல் குறியீட்டைச் சொல்லுங்கள்.',
     },
     'ask_slot': {
-        'en': 'Tell me the day and time for another delivery, for example “reschedule for tomorrow morning”.',
-        'hi': 'दोबारा डिलीवरी के लिए दिन और समय बताइए, जैसे “कल सुबह”।',
-        'ta': 'மீண்டும் டெலிவரி செய்ய வேண்டிய நாளையும் நேரத்தையும் சொல்லுங்கள். உதாரணம்: “நாளை காலை”.',
+        'en': 'Tell me the day and time for another delivery, for example “{example}”.',
+        'hi': 'दोबारा डिलीवरी के लिए दिन और समय बताइए, जैसे “{example}”।',
+        'ta': 'மீண்டும் டெலிவரி செய்ய வேண்டிய நாளையும் நேரத்தையும் சொல்லுங்கள். உதாரணம்: “{example}”.',
     },
     'confirm_return': {
         'en': 'Please confirm that you permanently refuse this parcel and want it returned to the sender.',
@@ -189,7 +191,7 @@ HINGLISH = {
     'address_confirm_instruction': '. Confirm karne ke liye haan likhein.',
     'address_missing': 'Poora address bhejein: ghar aur gali, city, aur 6 digit ka PIN code.',
     'address_fields': 'Address mein kya badalna hai? Ghar aur gali, landmark, city ya PIN code likhein.',
-    'ask_slot': 'Nayi delivery ke liye din aur time batayein, jaise “kal subah bhej do”.',
+    'ask_slot': 'Nayi delivery ke liye din aur time batayein, jaise “{example}”.',
     'confirm_return': 'Kya aap yeh parcel nahi lena chahte aur ise sender ko wapas bhejna hai? Confirm karne ke liye haan likhein.',
     'confirm_prepaid': 'Kya aapko online payment ka link chahiye? Confirm karne ke liye haan likhein.',
     'address_verified': 'Courier ne naya delivery address confirm kar diya hai.',
@@ -220,9 +222,21 @@ for _kind, _text in HINGLISH.items():
     OUTCOMES[_kind].setdefault('hinglish', _text)
 
 
+# The courier does not deliver on Sunday, so the example must not suggest one.
+SLOT_EXAMPLES = {
+    'en': ('reschedule for tomorrow morning', 'reschedule for the day after tomorrow, morning'),
+    'hi': ('कल सुबह', 'परसों सुबह'), 'ta': ('நாளை காலை', 'நாளை மறுநாள் காலை'),
+    'hinglish': ('kal subah bhej do', 'parson subah bhej do'),
+}
+
+
 def outcome(kind: str, language: str) -> str:
     variants = OUTCOMES[kind]
-    return variants.get(language, variants['en'])
+    reply = variants.get(language, variants['en'])
+    if kind == 'ask_slot':
+        saturday = datetime.now(ZoneInfo('Asia/Kolkata')).weekday() == 5
+        reply = reply.format(example=SLOT_EXAMPLES.get(language, SLOT_EXAMPLES['en'])[saturday])
+    return reply
 
 
 LOCAL_OPENINGS = {
