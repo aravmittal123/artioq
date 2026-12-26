@@ -4,7 +4,7 @@
 
 Artioq understands customers with rules that run on its own server. The pilot replay made no model request.
 
-An optional NVIDIA-hosted model can suggest which question to ask when a reply is unclear. It is off by default. It receives only intent labels, never the customer's words, name, phone, address or AWB. It cannot confirm, write to the courier or change a rule.
+An optional NVIDIA-hosted model can suggest which question to ask when a reply is unclear. It is off by default and on for the hosted site, where a real answer was seen on 26 December. It receives only intent labels, never the customer's words, name, phone, address or AWB. It cannot confirm, write to the courier or change a rule.
 
 Outbound calling, also off, would use Sarvam for speech and dialogue. Sarvam would hear the call. Artioq still makes every decision, and by default a spoken yes goes to a person.
 

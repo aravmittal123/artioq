@@ -10,7 +10,7 @@ There are three separate ways to test Artioq.
 
 ## Three-minute demo
 
-Open <https://artioq.onrender.com>. If the server was asleep, the first page can take up to a minute.
+Open <https://artioq.onrender.com>. If the server was asleep, the first page can take up to a minute. A demo reply can take about 15 seconds, because the free server is far from its database.
 
 | Step | Do this | Look for |
 | --- | --- | --- |
@@ -60,4 +60,4 @@ An evaluation has its own isolated workspace. It does not appear in the guest de
 | `GET /api/v1/system/status` | Last observed state of each integration |
 | `GET /api/v1/system/evidence` | The evaluation lab's numbers |
 
-What is and is not proven is listed in [the report](PRODUCT_OVERHAUL_REPORT.md).
+What is and is not proven is listed in [the final acceptance report](FINAL_ACCEPTANCE_REPORT.md). Every route is on [the API page](API.md).

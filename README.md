@@ -4,7 +4,7 @@
 
 Artioq turns failed cash-on-delivery parcels into second chances. It reads failed deliveries from the Dellivery TMS, talks to the customer in English, Hindi, Hinglish or Tamil, and turns the reply into one exact, confirmed change. It then reads the courier's own record before calling the change done.
 
-**[Open the live site](https://artioq.onrender.com)** · **[Judge guide](docs/JUDGE_GUIDE.md)** · **[Architecture](ARCHITECTURE.md)** · **[Test evidence](docs/PRODUCT_OVERHAUL_REPORT.md)**
+**[Open the live site](https://artioq.onrender.com)** · **[Judge guide](docs/JUDGE_GUIDE.md)** · **[Architecture](ARCHITECTURE.md)** · **[API](docs/API.md)** · **[Test evidence](docs/FINAL_ACCEPTANCE_REPORT.md)**
 
 ![Landing page](docs/screenshots/landing.png)
 
@@ -80,13 +80,15 @@ More in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | Check | Result | Kind |
 | --- | --- | --- |
-| Automated tests | 615 passed, 0 failed, 0 skipped | Local PostgreSQL with stand-ins |
+| Automated tests | 655 passed, 0 failed, 0 skipped | Local PostgreSQL with stand-ins |
 | Pilot replay | 300 of 300 conversations, 152 of 152 change details | **Simulated courier** |
 | Pilot replay with a courier that fails at random | 251 of 300 with write retries off, 300 of 300 with them on. No duplicate changes. | **Simulated courier** |
-| Evaluator on the hosted site | 8 of 8, at an earlier revision (`e6bc6f5`) | Real Dellivery sandbox |
+| Evaluator on the hosted site | 25 of 25 outcomes, every recovery flow in four languages, 26 December, revision `443f2ab`. One Tamil street kept an extra word, [now fixed](docs/FINAL_ACCEPTANCE_REPORT.md#faults-found-and-fixed). | Real Dellivery sandbox |
+| Guest demo on the hosted site | 40 of 40: ten scenarios in four languages | **Simulated courier** |
+| Unclear reply sent to NVIDIA on the hosted site | Real model answer in 2 of 2 | Real NVIDIA endpoint, intent labels only |
 | Genuine phone call | Not run | |
 
-The rules were developed with the pilot sample in view. Its score does not predict accuracy on hidden tests. Details and dates are in [the report](docs/PRODUCT_OVERHAUL_REPORT.md) and in the console's Evaluation lab.
+The rules were developed with the pilot sample in view. Its score does not predict accuracy on hidden tests. Details are in [the final acceptance report](docs/FINAL_ACCEPTANCE_REPORT.md) and in the console's Evaluation lab.
 
 ## Evaluator API
 
@@ -95,7 +97,7 @@ The rules were developed with the pilot sample in view. Its score does not predi
 | Start | `POST /api/eval/conversations` with `{"awb": "…", "tms_api_key": "…"}` |
 | Each turn | `POST /api/eval/conversations/{id}/messages` with `{"text": "…"}` |
 
-These use the Dellivery key you send and change real sandbox shipments. They need no sign-in and never use the simulated courier. The server must have `ENABLE_EVAL_API=true`. See the [judge guide](docs/JUDGE_GUIDE.md#evaluator-api) for a full example.
+These use the Dellivery key you send and change real sandbox shipments. They need no sign-in and never use the simulated courier. The server must have `ENABLE_EVAL_API=true`. See the [judge guide](docs/JUDGE_GUIDE.md#evaluator-api) for a full example and the [API page](docs/API.md) for every route.
 
 ## Run it locally
 
@@ -154,11 +156,12 @@ The product understands customers with its own rules. AI coding assistants, incl
 
 ## Known limits
 
-- The free server sleeps when idle, and hosted replies are slower than local ones. The last hosted measurement was a median of 6.46 s for an evaluator turn.
+- The free server sleeps when idle, and hosted replies are slower than local ones. On 26 December an evaluator request took a median of 4.70 s, and a guest demo turn about 15 s. [The cause](docs/FINAL_ACCEPTANCE_REPORT.md#slow-replies) is distance to the database.
 - `TMS_RETRY_WRITES` is off, so a courier error on a write is read back and left for a person instead of being resent.
 - No SMS or WhatsApp provider is connected.
+- On the hosted plan a full scan of failed deliveries takes about 3.5 hours, so a new one can wait longer than the 30 minutes in the brief.
 - A rescued parcel means a verified courier change. Artioq has not observed final deliveries.
 
 ## More documents
 
-[Discovery note](docs/discovery.md) · [Requirements and evidence](docs/COMPETITION_REQUIREMENTS_MATRIX.md) · [Design system](docs/FRONTEND_DESIGN_SYSTEM.md) · [Uptime and cost](docs/UPTIME_AND_COST_PLAN.md) · [Courier API as observed](docs/api-contract.md) · [Sarvam setup](docs/SARVAM_ACCOUNT_SETUP.md) · [Use of AI](docs/AI_USAGE.md)
+[Discovery note](docs/discovery.md) · [Requirements and evidence](docs/COMPETITION_REQUIREMENTS_MATRIX.md) · [Design system](docs/FRONTEND_DESIGN_SYSTEM.md) · [Uptime and cost](docs/UPTIME_AND_COST_PLAN.md) · [Courier API as observed](docs/api-contract.md) · [Overhaul report](docs/PRODUCT_OVERHAUL_REPORT.md) · [Sarvam setup](docs/SARVAM_ACCOUNT_SETUP.md) · [Use of AI](docs/AI_USAGE.md)

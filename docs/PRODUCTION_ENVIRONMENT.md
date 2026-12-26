@@ -75,6 +75,20 @@ Migration `0013` only adds: two demo tables, three indexes, one function and an 
 
 Earlier, the hosted revision expected migration `0009`. A database built by that exact revision was upgraded locally to `0012`. Rows were kept, and the schema matched a fresh install.
 
+## Region
+
+The database is in Singapore. `render.yaml` names no region, so the service was probably created in Render's default, Oregon. Every query then crosses the Pacific, and a confirmed guest turn makes about 90 trips. Check it under **Render → artioq → Settings**.
+
+Render cannot move a service. To fix it:
+
+1. In Render, create a new web service from the same repository with region **Singapore**, the same plan and `Dockerfile.render`.
+2. Copy every environment value, including the **same** `APP_SECRET_KEY` and `DATABASE_URL`. Set `PUBLIC_BASE_URL` and `ALLOWED_ORIGINS` to the new address. Check that Singapore is offered on the free plan.
+3. Run the [checks](#checks-after-a-deploy) and time one guest reply.
+4. Point the cron-job.org job at the new address, then suspend the old service. Two free services share 750 hours a month.
+5. Replace the old address in the README, the judge guide and the submission form.
+
+Keep the old service until the new one passes. The gain is expected, not measured.
+
 ## Roll back
 
 **Redeploying an older revision alone will not start.** Its Alembic does not know the newest migration. To close only the guest demo, set `ENABLE_GUEST_DEMO=false`. To undo `0013`, run `python -m alembic -c backend/alembic.ini downgrade 0012_preferred_language` from this revision against the hosted database, then redeploy `0f981db`. For anything older, fix forward or:

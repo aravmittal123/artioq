@@ -1,0 +1,66 @@
+# API
+
+Base address: `https://artioq.onrender.com`. Requests and replies are JSON. The generated description at `/docs` is available only outside production.
+
+## Evaluator
+
+No sign-in. Uses the Dellivery sandbox key you send and changes real sandbox shipments.
+
+| Request | Body | Reply |
+| --- | --- | --- |
+| `POST /api/eval/conversations` | `{"awb": "…", "tms_api_key": "…"}` | `{"conversation_id": "…", "messages": [{"text": "…"}]}` |
+| `POST /api/eval/conversations/{id}/messages` | `{"text": "…"}`, up to 2,000 characters | `{"messages": [{"text": "…"}]}` |
+
+The reply to a yes comes after the courier write and a separate read. Starting again with the same AWB and key returns the same conversation.
+
+| Code | Meaning |
+| --- | --- |
+| 401, 403 | Dellivery refused the key |
+| 404 | No open failed delivery for this AWB, or unknown conversation |
+| 409 | The customer has opted out |
+| 422 | Body incomplete or malformed. Extra fields are refused. |
+| 429 | More than 120 new conversations in a minute |
+| 503 | Dellivery did not answer |
+
+## Guest demo
+
+`POST /api/v1/demo/session` with `{}` returns `access_token`. Send it as `Authorization: Bearer …`. The courier is simulated.
+
+| Request | Use |
+| --- | --- |
+| `GET /api/v1/demo/scenarios` | List the ten scenarios |
+| `POST /api/v1/demo/scenarios` | Start one: `{"scenario": "unreachable", "language": "ta"}`. Languages: `en`, `hi`, `hinglish`, `ta`. |
+| `POST /api/v1/demo/conversations/{id}/messages` | Reply as the customer: `{"text": "…"}` |
+| `POST /api/v1/demo/conversations/{id}/check-courier` | Settle a lost response by reading |
+| `GET`, `POST /api/v1/demo/voice/calls` and `POST …/{id}/events` | Call simulator, without audio |
+| `POST /api/v1/demo/reset` | Restore the workspace |
+
+Limits are in [demo security](DEMO_SECURITY.md#limits).
+
+## Console
+
+Needs a token from `POST /api/v1/auth/login` or the guest session. `GET /api/v1/auth/me` lists workspaces. Paths start with `/api/v1/tenants/{tenant_id}`.
+
+| Request | Use |
+| --- | --- |
+| `GET /operations/overview`, `/analytics`, `/activity` | Metrics and recent events |
+| `GET /operations/queue`, `/inbox`, `/cases/{event_id}` | Queue, conversations and one shipment's full history |
+| `POST /operations/conversations/{id}/messages` | Operator message |
+| `POST /conversations/{id}/ownership/{action}` | Take over or return a conversation |
+| `GET /operations/brands`, `POST /brands/{id}/policy` | Brand rules |
+| `POST /tms/reattempts/{proposal_id}` | Send a confirmed slot. Staff only. |
+| `/voice/…` | Live calling. Staff only, and turned off. |
+
+## Customer chat
+
+`GET /api/v1/customer/recovery/{id}` and `POST …/messages` use the expiring token in the customer's link.
+
+## System
+
+| Request | Reply |
+| --- | --- |
+| `GET /health`, `/health/ready` | Process, then process and database |
+| `GET /api/v1/system/info`, `/status`, `/evidence` | Revision, last observed state of each integration, saved test totals |
+| `POST /internal/run-jobs` | Scheduler only, with its bearer token |
+
+The courier's own API is described in [the Dellivery contract](api-contract.md).

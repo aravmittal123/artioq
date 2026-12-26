@@ -63,7 +63,7 @@ def main(replay, intent, *reports):
     acceptance = 'docs/FINAL_ACCEPTANCE_REPORT.md'
     suites = [
         suite('hosted', 'live', 'Evaluator conversations on the hosted site', 'live', 'Hosted site and Dellivery sandbox', 25, 25, 0, 0,
-              '2026-12-26T14:43:00+00:00', '443f2ab', 'New disposable sandbox shipments, in four languages. Each result was confirmed by a separate read.', acceptance),
+              '2026-12-26T14:43:00+00:00', '443f2ab', 'New disposable sandbox shipments, in four languages. Each result was confirmed by a separate read. One Tamil street kept an extra word, since fixed.', acceptance),
         suite('sandbox', 'live', 'Evaluator conversations from a local computer', 'live', 'Local server and Dellivery sandbox', 8, 8, 0, 0,
               '2026-12-25', None, 'The same eight kinds of conversation, on other shipments.', report),
         suite('pilot', 'pilot', 'Pilot conversations through the evaluator routes', 'simulated', 'Local server and simulated courier', metrics['cases'],

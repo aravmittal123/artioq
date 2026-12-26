@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-26T10:39:22+00:00",
- "revision": "2430c5e",
+ "generated_at": "2026-12-26T14:59:03+00:00",
+ "revision": "efb3621",
  "suites": [
   {
    "id": "hosted",
@@ -8,14 +8,14 @@
    "title": "Evaluator conversations on the hosted site",
    "mode": "live",
    "environment": "Hosted site and Dellivery sandbox",
-   "cases": 8,
-   "passed": 8,
+   "cases": 25,
+   "passed": 25,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-25T11:15:00+00:00",
-   "revision": "e6bc6f5",
-   "note": "New disposable sandbox shipments. Each result was confirmed by a separate read.",
-   "document": "docs/PHASE_8_TEST_REPORT.md"
+   "at": "2026-12-26T14:43:00+00:00",
+   "revision": "443f2ab",
+   "note": "New disposable sandbox shipments, in four languages. Each result was confirmed by a separate read. One Tamil street kept an extra word, since fixed.",
+   "document": "docs/FINAL_ACCEPTANCE_REPORT.md"
   },
   {
    "id": "sandbox",
@@ -42,8 +42,8 @@
    "passed": 300,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T10:35:25+00:00",
-   "revision": "2430c5e",
+   "at": "2026-12-26T14:51:12+00:00",
+   "revision": "efb3621",
    "note": "The rules were developed with this sample in view.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -57,8 +57,8 @@
    "passed": 224,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T10:39:22+00:00",
-   "revision": "2430c5e",
+   "at": "2026-12-26T14:47:02+00:00",
+   "revision": "efb3621",
    "note": "Cases without a supported label are not counted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -72,8 +72,8 @@
    "passed": 32,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T10:38:46+00:00",
-   "revision": "2430c5e",
+   "at": "2026-12-26T14:50:33+00:00",
+   "revision": "efb3621",
    "note": "Automated tests. No outside service was contacted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -87,8 +87,8 @@
    "passed": 36,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T10:38:46+00:00",
-   "revision": "2430c5e",
+   "at": "2026-12-26T14:50:33+00:00",
+   "revision": "efb3621",
    "note": "Automated tests. No outside service was contacted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -98,12 +98,12 @@
    "title": "Language and unseen phrasing",
    "mode": "local",
    "environment": "Local PostgreSQL with stand-ins",
-   "cases": 213,
-   "passed": 213,
+   "cases": 253,
+   "passed": 253,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T10:38:46+00:00",
-   "revision": "2430c5e",
+   "at": "2026-12-26T14:50:33+00:00",
+   "revision": "efb3621",
    "note": "Automated tests. No outside service was contacted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -117,8 +117,8 @@
    "passed": 41,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T10:38:46+00:00",
-   "revision": "2430c5e",
+   "at": "2026-12-26T14:50:33+00:00",
+   "revision": "efb3621",
    "note": "Automated tests. No outside service was contacted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -128,12 +128,12 @@
    "title": "Voice, with a stand-in for Sarvam",
    "mode": "local",
    "environment": "Local PostgreSQL with stand-ins",
-   "cases": 217,
-   "passed": 217,
+   "cases": 247,
+   "passed": 247,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T10:38:46+00:00",
-   "revision": "2430c5e",
+   "at": "2026-12-26T14:50:33+00:00",
+   "revision": "efb3621",
    "note": "Automated tests. No outside service was contacted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -147,8 +147,8 @@
    "passed": 44,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T10:38:46+00:00",
-   "revision": "2430c5e",
+   "at": "2026-12-26T14:50:33+00:00",
+   "revision": "efb3621",
    "note": "Automated tests. No outside service was contacted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -162,8 +162,8 @@
    "passed": 2,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T10:38:46+00:00",
-   "revision": "2430c5e",
+   "at": "2026-12-26T14:50:33+00:00",
+   "revision": "efb3621",
    "note": "Automated tests. No outside service was contacted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
   },
@@ -300,26 +300,26 @@
    {
     "name": "Whole customer turn",
     "samples": 499,
-    "median_ms": 99.7,
-    "p95_ms": 192.8
+    "median_ms": 51.1,
+    "p95_ms": 99.7
    },
    {
     "name": "Recovery engine",
     "samples": 499,
-    "median_ms": 34.7,
-    "p95_ms": 47.2
+    "median_ms": 16.7,
+    "p95_ms": 24.8
    },
    {
     "name": "Confirmed change with read-back",
     "samples": 209,
-    "median_ms": 92.3,
-    "p95_ms": 109.8
+    "median_ms": 45.1,
+    "p95_ms": 57.9
    }
   ]
  },
  "limitations": [
   "The rules were developed with the pilot sample in view, so its score does not predict accuracy on hidden tests.",
-  "The pilot courier was simulated and accepts every valid PIN code. Real sandbox checks cover 16 conversations.",
+  "The pilot courier was simulated and accepts every valid PIN code. Real sandbox checks cover 33 conversations.",
   "Native Hindi and Tamil speakers have not reviewed the replies.",
   "No genuine phone call has been placed. Speech recognition and voice delay are not measured.",
   "First messages and reminders are simulated. No SMS or WhatsApp provider is connected.",

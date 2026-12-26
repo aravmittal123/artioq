@@ -1,6 +1,6 @@
 # Submission package
 
-**Nearly ready.** Phase 8 is live and the evaluator works. Finish the open boxes below, then submit only with the owner's go-ahead.
+**Nearly ready.** The site is live and the evaluator works. Finish the open boxes below, then submit only with the owner's go-ahead.
 
 | Field | Value |
 | --- | --- |
@@ -10,6 +10,8 @@
 | Evaluator | `https://artioq.onrender.com/api/eval/conversations` |
 | Discovery note | [docs/discovery.md](discovery.md) |
 | Architecture | [ARCHITECTURE.md](../ARCHITECTURE.md) |
+| API | [docs/API.md](API.md) |
+| Test evidence | [docs/FINAL_ACCEPTANCE_REPORT.md](FINAL_ACCEPTANCE_REPORT.md) |
 | AI usage | [docs/AI_USAGE.md](AI_USAGE.md) |
 
 ## What you built
@@ -28,8 +30,9 @@ Ops get a live console with takeover, timelines, rescue metrics and brand rules.
 - [x] Phase 8 deployed and the [public checks](PHASE_8_TEST_REPORT.md#hosted) passed
 - [x] Integration health shows a completed scan
 - [x] One evaluator conversation on a disposable sandbox shipment ends in a verified change
-- [ ] Scheduler token rotated and a scheduled run seen
+- [x] Scheduled runs seen every 15 minutes on 26 December
+- [ ] Scheduler token rotated
 - [x] Guest demo opens on the live site. If the form asks for an account, say none is needed and link the [judge guide](JUDGE_GUIDE.md).
-- [ ] Repository shows the deployed revision and CI is green
+- [ ] Fixes from the [final audit](FINAL_ACCEPTANCE_REPORT.md) pushed and deployed, and CI is green
 - [ ] Repository description and links open in a private browser window
 - [ ] Owner approves the submission
