@@ -16,6 +16,23 @@ Contract read from official documentation on 24 December 2026. Call creation, we
 | Credits | One organisation balance is shared by every product, including Voice Agents. Credits do not expire and are not topped up automatically. | [Billing](https://docs.sarvam.ai/api/platform/billing) |
 | KYC | The number rental form offers Individual or Corporate. KYC must be approved before renting. | [Rent a number](https://docs.sarvam.ai/voice-agents/deploy/telephony/rent-from-sarvam) |
 
+## Compared with the dashboard's own request
+
+On 26 December 2026 the owner shared the cURL request that the Sarvam dashboard generates for the agent. It was read, not sent. Its identifiers are private and are kept out of this repository.
+
+| Part | Dashboard | Artioq |
+| --- | --- | --- |
+| Method, URL, headers, nesting | `POST …/outbounds`, `X-API-Key`, JSON | Same |
+| Organisation, workspace, agent, version, connection, agent number | Literal values | `SARVAM_*` settings, nothing hardcoded |
+| `app_type` | `agent` | Same. It was left to the documented default before. |
+| `artioq_call_ref`, `artioq_session` | Placeholders | New values for each call |
+| `call_summary`, `user_name` | Placeholders | Not sent. `agent_variables` is optional, and Artioq does not give Sarvam a customer name. |
+| `initial_bot_message`, `initial_state_name` | Placeholders | Not sent. Both are optional, and the saved greeting is used. |
+| `initial_language_name` | Not shown | Sent. It is in the documented schema. |
+| `webhook_config.metadata` | Example `lead_id` | `artioq_call_ref` and a one-call token |
+
+The request says nothing about the four tools. They are part of the committed agent. `test_environment_settings_build_the_request_the_dashboard_generates` keeps this structure fixed.
+
 ## Not documented, so not assumed
 
 - An idempotency key for call creation. Artioq sends each creation once.

@@ -95,7 +95,7 @@ class SarvamVoice:
         scope = [quote(value, safe='') for value in (org_id, workspace_id, app_id)]
         self.create_path = '/outbounds/v1/orgs/{}/workspaces/{}/outbounds'.format(*scope[:2])
         self.attempts_path = '/analytics/v1/{}/{}/{}/attempts'.format(*scope)
-        self.agent = {'app_id': app_id, 'app_version': app_version,
+        self.agent = {'app_id': app_id, 'app_version': app_version, 'app_type': 'agent',
                       'connection_config': {'connection_id': connection_id,
                                             'agent_phone_number': agent_phone_number}}
         self.sleep = sleep

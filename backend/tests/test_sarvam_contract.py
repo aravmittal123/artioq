@@ -7,6 +7,8 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 
+from app import voice_live
+from app.config import Settings
 from app.sarvam import BASE, OutboundCall, SarvamError, SarvamVoice, UncertainCall, status_for
 
 NOW = datetime(2026, 12, 24, 8, tzinfo=timezone.utc)
@@ -59,12 +61,52 @@ def test_outbound_request_matches_documented_contract():
     assert str(request.url) == BASE + '/outbounds/v1/orgs/org/workspaces/ws/outbounds'
     assert request.method == 'POST' and request.headers['X-API-Key'] == 'secret-canary'
     assert json.loads(request.content) == {
-        'app_config': {'app_id': 'agent', 'app_version': 3,
+        'app_config': {'app_id': 'agent', 'app_version': 3, 'app_type': 'agent',
                        'connection_config': {'connection_id': 'Vobiz-1', 'agent_phone_number': '+918000000000'},
                        'agent_variables': {'artioq_call_ref': 'c-1'},
                        'app_overrides': {'initial_language_name': 'Hindi'}},
         'user_config': {'user_phone_number': '+919876543210'},
         'webhook_config': {'url': 'https://artioq.example/hook', 'metadata': {'token': 't'}},
+    }
+
+
+def test_environment_settings_build_the_request_the_dashboard_generates(monkeypatch):
+    """Same nesting as the cURL from the owner's dashboard, 26 December 2026. Every identifier here is invented."""
+    saved = {
+        'SARVAM_API_KEY': 'secret-canary', 'SARVAM_ORG_ID': '00000000-aaaa-7000-8000-000000000001',
+        'SARVAM_WORKSPACE_ID': '00000000-bbbb-7000-8000-000000000002', 'SARVAM_APP_ID': 'Example-NDR--00000000-0000',
+        'SARVAM_APP_VERSION': '2', 'SARVAM_CONNECTION_ID': '00000000-e2-00000000-0000',
+        'SARVAM_AGENT_PHONE_NUMBER': '+917900000000'}
+    for name, value in saved.items():
+        monkeypatch.setenv(name, value)
+    config = Settings(_env_file=None)
+    monkeypatch.setattr(voice_live, 'settings', lambda: config)
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={'attempt_id': 'a-1'})
+
+    async def send():
+        async with SarvamVoice(**voice_live.provider_options(), transport=httpx.MockTransport(handler)) as voice:
+            return await voice.create_call(OutboundCall(
+                user_phone_number='+919876543210', variables={'artioq_call_ref': 'ref', 'artioq_session': 'session'},
+                webhook_url='https://artioq.example/hook', webhook_metadata={'artioq_call_ref': 'ref'}))
+
+    assert asyncio.run(send()) == 'a-1'
+    [request] = seen
+    assert request.method == 'POST' and str(request.url) == (
+        'https://apps.sarvam.ai/api/outbounds/v1/orgs/00000000-aaaa-7000-8000-000000000001'
+        '/workspaces/00000000-bbbb-7000-8000-000000000002/outbounds')
+    assert request.headers['X-API-Key'] == 'secret-canary' and request.headers['Content-Type'] == 'application/json'
+    assert 'Authorization' not in request.headers and b'secret-canary' not in request.content
+    assert json.loads(request.content) == {
+        'app_config': {
+            'app_id': 'Example-NDR--00000000-0000', 'app_version': 2, 'app_type': 'agent',
+            'connection_config': {'connection_id': '00000000-e2-00000000-0000', 'agent_phone_number': '+917900000000'},
+            'agent_variables': {'artioq_call_ref': 'ref', 'artioq_session': 'session'}},
+        'user_config': {'user_phone_number': '+919876543210'},
+        'webhook_config': {'url': 'https://artioq.example/hook', 'metadata': {'artioq_call_ref': 'ref'}},
     }
 
 

@@ -23,7 +23,9 @@ Add two input variables from [variables.json](../artifacts/sarvam/variables.json
 | `artioq_call_ref` | Finds a call again when the creation response is lost |
 | `artioq_session` | One-call token that every tool must send |
 
-Never mention either in the instructions. Sarvam keeps any variable named there in the model's context.
+The dashboard's request also lists `call_summary` and `user_name`. Artioq does not need them. Remove them if nothing uses them, and make sure the greeting does not contain `user_name`, because Artioq never sends a customer name.
+
+Never mention `artioq_call_ref` or `artioq_session` in the instructions. Sarvam keeps any variable named there in the model's context.
 
 ## 3. Secret
 
