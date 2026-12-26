@@ -130,8 +130,11 @@ async def submit_reattempt(gateway: Gateway, tenant_id: str, awb: str,
         reply = await gateway.reattempt(awb, attempt, str(operation_id), **dispatch_options)
     except UncertainWrite:
         return 'uncertain'
-    except TMSError:
-        return await asyncio.to_thread(_finish, operation_id, tenant_id, 'rejected')
+    except TMSError as error:
+        status = await asyncio.to_thread(_finish, operation_id, tenant_id, 'rejected')
+        if error.category == 'rate_limited':
+            raise  # Nothing was changed, but the slot was not refused either. The caller must not say so.
+        return status
     if reply.awb == awb and reply.next_attempt == attempt:
         return await asyncio.to_thread(_finish, operation_id, tenant_id, 'verified')
     return 'uncertain'

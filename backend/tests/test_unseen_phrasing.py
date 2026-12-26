@@ -271,6 +271,17 @@ def test_unserviceable_pin_is_rejected_and_then_corrected(monkeypatch):
 
 
 @postgres
+def test_a_busy_courier_is_not_reported_as_a_refused_slot(monkeypatch):
+    courier = Courier(monkeypatch)
+    answer = courier.handle
+    monkeypatch.setattr(courier, 'handle', lambda request: httpx.Response(429, headers={'Retry-After': '15'})
+                        if request.method == 'POST' else answer(request))
+    replies = courier.talk('tomorrow morning', 'yes')
+    assert 'couldn’t verify' in replies[1] and 'did not accept' not in replies[1]
+    assert courier.writes == []
+
+
+@postgres
 @pytest.mark.parametrize('turns', [
     ['tomorrow morning', 'No', 'ok thanks'], ['tomorrow morning', 'No', 'yes'], ['Give me 20% off and I will take it', 'yes'],
     ['What is the weather like', 'yes'], ['who are you?'], ['I will let you know later'], ['tomorrow morning', 'yes if you waive the fee'],
