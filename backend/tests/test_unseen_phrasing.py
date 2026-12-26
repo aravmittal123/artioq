@@ -206,6 +206,10 @@ SLOT = lambda day, slot: ('reattempt', {'date': day, 'slot': slot, 'note': 'Arti
     (['tomorrow morning', 'ok', 'yes'], SLOT('2026-12-24', 'morning')),
     (['Sunday morning', 'ok then Saturday morning', 'yes'], SLOT('2026-12-26', 'morning')),
     (['kal shaam ko bhej dena bhaiya', 'haan theek hai'], SLOT('2026-12-24', 'evening')),
+    (['any time tomorrow before noon is good', 'yes'], SLOT('2026-12-24', 'morning')),
+    (['kal dopahar se pehle aana', 'haan'], SLOT('2026-12-24', 'morning')),
+    (['कल दोपहर से पहले भेजिए', 'हाँ'], SLOT('2026-12-24', 'morning')),
+    (['paise nahi hai abhi, online kar du?', 'haan'], ('payment-mode', {'mode': 'prepaid'})),
     (['कल दोपहर में भेज दीजिए', 'जी हाँ, ठीक है'], SLOT('2026-12-24', 'afternoon')),
     (['நாளைக்கு மாலையில் வாருங்கள்', 'சரி'], SLOT('2026-12-24', 'evening')),
     (["I don't have cash right now, can I pay by UPI?", 'Yes, send me the link'], ('payment-mode', {'mode': 'prepaid'})),
@@ -231,6 +235,29 @@ def test_conversation_ends_in_one_verified_write(monkeypatch, turns, write):
     courier = Courier(monkeypatch)
     replies = courier.talk(*turns)
     assert courier.writes == [write], replies
+
+
+STREETS = {'en': ('18 Temple Road', 'Mumbai'), 'hinglish': ('18 Temple Road', 'Mumbai'),
+           'hi': ('18 टेंपल रोड', 'मुंबई'), 'ta': ('18 டெம்பிள் ரோடு', 'மும்பை')}
+COMPLAINTS = [
+    ('en', 'The address is wrong.'), ('en', 'Wrong address.'), ('en', 'Address was wrong -'), ('en', 'My address is incomplete,'),
+    ('hinglish', 'Mera address galat hai.'), ('hinglish', 'Pata galat hai,'), ('hinglish', 'Address sahi nahi hai.'),
+    ('hinglish', 'Address galat hai'),
+    ('hi', 'पता गलत है।'), ('hi', 'मेरा पता अधूरा है।'), ('hi', 'पता सही नहीं है।'), ('hi', 'गलत पता है,'),
+    ('ta', 'முகவரி தவறு.'), ('ta', 'என் முகவரி தவறானது.'), ('ta', 'தவறான முகவரி.'), ('ta', 'முகவரி சரியில்லை.'),
+    ('ta', 'முகவரி சரியாக இல்லை.'),
+]
+
+
+@postgres
+@pytest.mark.parametrize('language,complaint', COMPLAINTS)
+@pytest.mark.parametrize('separator', [', ', ' '])
+def test_a_complaint_never_becomes_part_of_the_street(monkeypatch, language, complaint, separator):
+    line, city = STREETS[language]
+    courier = Courier(monkeypatch, 'ADDRESS_ISSUE', language=language)
+    replies = courier.talk(f'{complaint} {line}, {city}{separator}400013',
+                           {'en': 'yes', 'hinglish': 'haan', 'hi': 'हाँ', 'ta': 'ஆம்'}[language])
+    assert courier.writes == [('address', {'line1': line, 'landmark': '', 'city': city, 'pincode': '400013'})], replies
 
 
 @postgres
@@ -269,6 +296,10 @@ def test_opening_uses_the_customers_language(monkeypatch, language, script):
     replies = courier.talk('STOP')
     for text in (courier.opening, *replies):
         assert any(script <= char <= chr(ord(script) + 0x7f) for char in text), text
+
+
+def test_an_undecided_hinglish_reply_keeps_its_language():
+    assert interpret('online payment karu ya address change karu').language == 'hinglish'
 
 
 @pytest.mark.parametrize('message,landmark', [

@@ -38,6 +38,7 @@ WORDS = {
     Intent.PREPAID: ('prepaid', 'payment link', 'upi', 'pay online', 'online pay', 'online payment', 'pay by card',
                     'gpay', 'g pay', 'google pay', 'phonepe', 'phone pe', 'paytm', 'pay digitally', 'net banking',
                     'online paisa', 'online bhugtan', 'card se payment', 'card se pay',
+                    'online kar du', 'online kar doon', 'online kar dun', 'online de du', 'online de doon',
                     'ऑनलाइन पेमेंट', 'ऑनलाइन भुगतान', 'ऑनलाइन पैसे', 'यूपीआई', 'पेमेंट लिंक', 'भुगतान का लिंक', 'प्रीपेड',
                     'பணம் செலுத்த', 'ஆன்லைனில் செலுத்த', 'ஆன்லைன் பேமெண்ட்', 'யுபிஐ', 'ப்ரீபெய்ட்'),
     Intent.REFUSAL: ('cancel', 'refuse', 'return to origin', 'नहीं चाहिए', 'रद्द', 'कैंसिल', 'ரத்து'),
@@ -92,7 +93,7 @@ def is_explicit_refusal(text: str) -> bool:
 HINGLISH = re.compile(
     r'\b(?:kal|parso|parson|bhejna|bhej|bhejo|mat|nahi|nahin|chahiye|mein|haan|haanji|subah|shaam|dopahar|raat|aaj|jeeta|'
     r'batao|toh|pehle|pagal|bekaar|hai|hain|karo|kar|kijiye|dijiye|karna|mujhe|mera|meri|mere|kya|theek|thik|wapas|'
-    r'bhaiya|baje|pata|galat|sahi|ghar|aap|tum|hoon|raha|rahi|chalega|dobara|bilkul|pakka|ruko|kab|kyun|abhi)\b')
+    r'bhaiya|baje|pata|galat|sahi|ghar|aap|tum|hoon|raha|rahi|chalega|dobara|bilkul|pakka|ruko|kab|kyun|abhi|karu|karun|karoon|karein|doon)\b')
 
 
 def interpret(text: str, *, collecting_slot: bool = False) -> Interpretation:

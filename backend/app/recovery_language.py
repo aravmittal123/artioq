@@ -189,7 +189,12 @@ def has_term(text: str, term: str) -> bool:
     return bool(re.search(r'(?<!\w)' + re.escape(term) + ending, text))
 
 
+_BEFORE_NOON = re.compile(r'\b(?:before|by|till|until) (?:noon|lunch(?: time)?)\b|\b(?:dopahar|dophar|dopeher) (?:se )?pehle\b'
+                          r'|दोपहर (?:से |के )?पहले|மதிய\S* முன்')
+
+
 def find_slots(text: str) -> list[str]:
+    text = _BEFORE_NOON.sub('morning', text)
     named = [slot for slot, terms in SLOTS.items() if any(
         has_term(re.sub(r'afternoon|after noon', '~', text) if term == 'noon' else text, term) for term in terms)]
     if named:

@@ -60,9 +60,10 @@ def main(replay, intent, *reports):
     timing = metrics['component_timings']
     report = 'docs/PHASE_8_TEST_REPORT.md'
     overhaul = 'docs/PRODUCT_OVERHAUL_REPORT.md'
+    acceptance = 'docs/FINAL_ACCEPTANCE_REPORT.md'
     suites = [
-        suite('hosted', 'live', 'Evaluator conversations on the hosted site', 'live', 'Hosted site and Dellivery sandbox', 8, 8, 0, 0,
-              '2026-12-25T11:15:00+00:00', 'e6bc6f5', 'New disposable sandbox shipments. Each result was confirmed by a separate read.', report),
+        suite('hosted', 'live', 'Evaluator conversations on the hosted site', 'live', 'Hosted site and Dellivery sandbox', 25, 25, 0, 0,
+              '2026-12-26T14:43:00+00:00', '443f2ab', 'New disposable sandbox shipments, in four languages. Each result was confirmed by a separate read.', acceptance),
         suite('sandbox', 'live', 'Evaluator conversations from a local computer', 'live', 'Local server and Dellivery sandbox', 8, 8, 0, 0,
               '2026-12-25', None, 'The same eight kinds of conversation, on other shipments.', report),
         suite('pilot', 'pilot', 'Pilot conversations through the evaluator routes', 'simulated', 'Local server and simulated courier', metrics['cases'],
@@ -101,7 +102,7 @@ def main(replay, intent, *reports):
         },
         'limitations': [
             'The rules were developed with the pilot sample in view, so its score does not predict accuracy on hidden tests.',
-            'The pilot courier was simulated and accepts every valid PIN code. Real sandbox checks cover 16 conversations.',
+            'The pilot courier was simulated and accepts every valid PIN code. Real sandbox checks cover 33 conversations.',
             'Native Hindi and Tamil speakers have not reviewed the replies.',
             'No genuine phone call has been placed. Speech recognition and voice delay are not measured.',
             'First messages and reminders are simulated. No SMS or WhatsApp provider is connected.',

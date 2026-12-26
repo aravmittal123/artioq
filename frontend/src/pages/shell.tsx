@@ -81,7 +81,7 @@ function Shell({ identity, choose }: { identity: Identity; choose: (value: strin
         <button className="button icon quiet hide-small" style={{ marginLeft: -10 }} onClick={() => collapse(collapsed === 'closed' ? 'open' : 'closed')} aria-label={collapsed === 'closed' ? 'Expand sidebar' : 'Collapse sidebar'}><PanelLeft size={18} aria-hidden /></button>
         <div className="crumbs">{identity.memberships.length > 1 ? <select className="input" style={{ width: 'auto', minHeight: 32 }} aria-label="Workspace" value={tenant} onChange={event => choose(event.target.value)}>{identity.memberships.map((item, index) => <option key={item.tenant_id} value={item.tenant_id}>Workspace {index + 1} ({item.role})</option>)}</select>
           : <span>{guest ? 'Demo workspace' : 'Operations'}</span>}<span aria-hidden>/</span><strong className="clip">{title}</strong></div>
-        <button className="button compact command push" onClick={() => setPalette(true)} aria-label="Search shipments and pages"><Search size={15} aria-hidden /><span>Search</span><kbd>Ctrl K</kbd></button>
+        <button className="button compact command push" onClick={() => setPalette(true)}><Search size={15} aria-hidden /><span>Search</span><b className="sr-only"> shipments and pages</b><kbd aria-hidden>Ctrl K</kbd></button>
         {status && <span className="badge hide-small" data-tone={guest ? 'brand' : status.environment === 'production' ? 'good' : 'info'} title={'Revision ' + status.revision}>{guest ? 'Simulated courier' : status.environment === 'production' ? 'Live' : 'Development'}</span>}
         <span className="small muted clip hide-small" style={{ maxWidth: 190 }}>{guest ? guest.name : identity.email}</span>
       </header>

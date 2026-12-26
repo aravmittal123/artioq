@@ -84,6 +84,27 @@ PIN_END = re.compile(r'[,;]\s*(?:(?:pin(?:\s*code)?|पिन\s*कोड|பி
                      r'(?P<pin>[0-9]{5,6})\s*[.!।]?$', re.I)
 LANDMARK = re.compile(r'[,;]\s*(?:landmark\s*:?\s*|near\s+)(?P<first>[^,;]+)$|'
                       r'[,;]\s*(?P<last>[^,;]+?)\s+(?:ke paas|के पास|அருகில்)$', re.I)
+# "The address is wrong." says why the customer writes. It is never part of the street.
+_ADDRESS_NOUN = frozenset('address addres adress pata पता முகவரி விலாசம்'.split())
+_FAULT = frozenset("""wrong incorrect incomplete galat adhura गलत ग़लत अधूरा தவறு தவறான தவறானது தவறாக சரியில்லை""".split())
+_NEGATION = frozenset('not nahi nahin नहीं இல்லை'.split())
+_RIGHT = frozenset('correct right complete sahi poora सही पूरा சரியாக முழுமையாக'.split())
+_COMPLAINT_FILLER = frozenset("""the my our your this it is was has have you label on ka ki mera meri mere ghar hai tha
+मेरा मेरी घर का यह है था என் எனது உள்ளது இருக்கிறது""".split())
+
+
+def without_complaint(message):
+    """Drop a leading clause that only says the address is wrong."""
+    clause = re.match(r'[^\d.!।,;:\-–\n]+', message)
+    words = clause[0].casefold().split() if clause else []
+    known = set(words)
+    faulty = bool(known & _FAULT) != bool(known & _NEGATION and known & _RIGHT)
+    if (faulty and known & _ADDRESS_NOUN
+            and known <= _ADDRESS_NOUN | _FAULT | _NEGATION | _RIGHT | _COMPLAINT_FILLER):
+        return message[clause.end():].lstrip(' .!।,;:-–\n')
+    return message
+
+
 def normalize_message(message):
     value = unicodedata.normalize('NFKC', message).strip()
     return ''.join(str(unicodedata.decimal(char)) if char.isdecimal() else char for char in value)
@@ -98,6 +119,9 @@ def address_edits(message, *, contextual=False):
             if field in edits or not value.strip():
                 return {}
             edits[field] = value.strip()
+        return edits
+    stated = without_complaint(message)
+    if stated != message and {'line1', 'pincode'} <= (edits := sentence_edits(stated)).keys():
         return edits
     match = FREE_ADDRESS.fullmatch(message)
     if not match and contextual:
@@ -127,6 +151,9 @@ def requested_action(message, interpretation, *, collecting_address=False):
     if is_explicit_refusal(message):
         return 'rto'
     if FREE_ADDRESS.fullmatch(message) and not interpretation['secondary'] and not interpretation['negated']:
+        return 'address'
+    if (not interpretation['secondary'] and (stated := without_complaint(message)) != message
+            and {'line1', 'pincode'} <= sentence_edits(stated).keys()):
         return 'address'
     if ADDRESS_NOTICE.fullmatch(message) and not interpretation['secondary'] and not interpretation['negated']:
         return 'address'
