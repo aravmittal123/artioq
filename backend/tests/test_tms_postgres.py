@@ -115,15 +115,18 @@ def test_customer_confirmation_and_opt_out_gate_operator_write():
         chat = f'/api/v1/customer/recovery/{proposal["conversation_id"]}/messages'
         customer = {'Authorization': 'Bearer ' + proposal['customer_token']}
         write = f'/api/v1/tenants/{tenant}/tms/reattempts/{proposal["proposal_id"]}'
-        correction = client.post(chat, headers=customer, json={'text': 'Please reschedule for today evening'})
-        if date_value == datetime.now(timezone(timedelta(hours=5, minutes=30))).date():
-            replacement = correction.json()['proposal']
-            assert replacement['slot'] == 'evening'
-            assert client.post(chat, headers=customer, json={
-                'text': 'yes', 'proposal_id': proposal['proposal_id'],
-            }).json()['decision'] == 'CONTINUE'
-            proposal['proposal_id'] = replacement['proposal_id']
-            write = f'/api/v1/tenants/{tenant}/tms/reattempts/{proposal["proposal_id"]}'
+        # On a Sunday the first delivery day is tomorrow.
+        today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+        day = 'today' if date_value == today else 'tomorrow'
+        correction = client.post(chat, headers=customer, json={'text': f'Please reschedule for {day} evening'})
+        replacement = correction.json()['proposal']
+        assert replacement['slot'] == 'evening' and replacement['date'] == date_value.isoformat()
+        assert client.post(chat, headers=customer, json={
+            'text': 'yes', 'proposal_id': proposal['proposal_id'],
+        }).json()['decision'] == 'CONTINUE'
+        proposal['proposal_id'] = replacement['proposal_id']
+        write = f'/api/v1/tenants/{tenant}/tms/reattempts/{proposal["proposal_id"]}'
+
         class Speech:
             calls = 0
 

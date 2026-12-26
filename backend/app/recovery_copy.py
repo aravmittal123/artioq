@@ -115,6 +115,12 @@ OUTCOMES = {
         'hinglish': 'Courier ka update abhi confirm nahi hua. Delivery team check kar sakti hai.',
         'ta': 'கூரியர் மாற்றம் இன்னும் உறுதியாகவில்லை. டெலிவரி குழு அதைச் சரிபார்க்கலாம்.',
     },
+    'not_offered': {
+        'en': 'I can’t make that change here, so nothing was sent. You can ask for a person from the delivery team.',
+        'hi': 'यह बदलाव यहाँ नहीं हो सकता, इसलिए कुछ नहीं भेजा गया। आप डिलीवरी टीम के किसी व्यक्ति से बात करने के लिए कह सकते हैं।',
+        'hinglish': 'Yeh change yahan nahi ho sakta, isliye kuch nahi bheja gaya. Aap delivery team ke kisi insaan se baat karne ko keh sakte hain.',
+        'ta': 'இந்த மாற்றத்தை இங்கே செய்ய முடியாது, எனவே எதுவும் அனுப்பப்படவில்லை. டெலிவரி குழுவில் ஒருவரிடம் பேச வேண்டும் என்று கேட்கலாம்.',
+    },
     'clarify': {
         'en': 'Please clarify one request at a time. If you permanently refuse the parcel, say “I refuse this parcel”.',
         'hi': 'कृपया एक बार में एक बात बताइए। अगर पार्सल वापस भेजना है, तो साफ़ बताइए।',

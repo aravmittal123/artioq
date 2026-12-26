@@ -259,7 +259,7 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
     )):
         revision = conversation.revision
         if action not in shipment_policy(db, conversation.tenant_id, shipment.id).actions:
-            return Recovered(outcome('clarify', conversation.language), decision, recorded=True)
+            return Recovered(outcome('not_offered', conversation.language), decision)
         try:
             async with gateway_for(key) as gateway:
                 payload, reply = await prepare(gateway, shipment.awb, action, message,

@@ -16,6 +16,7 @@ from app.db import SessionLocal, engine
 from app.demo_courier import DemoKey
 from app.models import (Conversation, DemoWorkspace, Membership, Message, NDREvent, Proposal, Shipment, Tenant,
                         TMSOperation, User, VoiceCall)
+from app.recovery_copy import OUTCOMES
 from app.security import issue_token, passwords
 from app.system_status import courier_state
 
@@ -340,6 +341,20 @@ def test_brand_policy_changes_stay_in_the_guest_workspace(client):
 
 
 # Read models
+
+@pytest.mark.parametrize('language', ['en', 'hi', 'hinglish', 'ta'])
+def test_a_change_the_brand_turned_off_is_refused_with_an_answer(client, language):
+    guest = Guest(client)
+    for brand in guest.get(guest.base + '/operations/brands').json():
+        policy = brand['policy'] | {'actions': [item for item in brand['policy']['actions'] if item != 'address']}
+        assert guest.post(f"{guest.base}/brands/{brand['id']}/policy", policy).status_code == 200
+    record = guest.start('wrong_address', language)
+    answer = guest.say(record['conversation_id'], record['suggestions'][0]).json()
+    last = answer['case']['messages'][-1]
+    assert answer['reply'] == OUTCOMES['not_offered'][language]
+    assert (last['actor'], last['text']) == ('agent', answer['reply'])
+    assert answer['case']['proposal'] is None and answer['case']['simulated_courier']['changes_received'] == 0
+
 
 def test_analytics_counts_match_known_rows_and_keep_unknown_apart_from_zero(client, owner):
     base = f'/api/v1/tenants/{owner["tenant"]}/operations'
