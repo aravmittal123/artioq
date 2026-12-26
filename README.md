@@ -80,7 +80,7 @@ More in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | Check | Result | Kind |
 | --- | --- | --- |
-| Automated tests | 585 passed, 0 failed, 0 skipped | Local PostgreSQL with stand-ins |
+| Automated tests | 615 passed, 0 failed, 0 skipped | Local PostgreSQL with stand-ins |
 | Pilot replay | 300 of 300 conversations, 152 of 152 change details | **Simulated courier** |
 | Pilot replay with a courier that fails at random | 251 of 300 with write retries off, 300 of 300 with them on. No duplicate changes. | **Simulated courier** |
 | Evaluator on the hosted site | 8 of 8, at an earlier revision (`e6bc6f5`) | Real Dellivery sandbox |

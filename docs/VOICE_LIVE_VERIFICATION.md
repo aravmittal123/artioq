@@ -11,7 +11,7 @@
 | Webhook and lost-response reconciliation, no second dial | Works | `test_voice_live.py`, local double |
 | STOP at any moment, handover, spoken yes to a person | Works | `test_voice_tools.py`, local double |
 | Approved handset only, ₹7.80 budgets, ₹159 reserve, guests refused | Works | `test_voice_live.py`, local double |
-| Voice off on the hosted site, guest call and control requests refused | Observed on `cee3cf6` | Tools 404, guest requests 403 |
+| Voice off on the hosted site, guest call and control requests refused | Observed on `0ab91d3` | Tools 404, guest requests 403 |
 | Agent version 2, settings saved in Render, secret replaced | Reported by the owner, not seen | None |
 | A real Sarvam request, call, webhook, audio or charge | **Never happened** | None |
 
