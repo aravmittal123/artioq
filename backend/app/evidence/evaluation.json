@@ -3,6 +3,51 @@
  "revision": "efb3621",
  "suites": [
   {
+   "id": "hosted-regression",
+   "group": "observed",
+   "title": "Address, scheduling and other evaluator conversations, repeated",
+   "mode": "live",
+   "environment": "Hosted site and Dellivery sandbox",
+   "cases": 8,
+   "passed": 8,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-27T10:32:15+00:00",
+   "revision": "a7b12fe",
+   "note": "Eight new disposable parcels: one address, three schedules, prepaid, return, opt-out and a refused discount. Each result was read back separately.",
+   "document": "docs/FINAL_EVIDENCE_REPORT.md"
+  },
+  {
+   "id": "nvidia-live",
+   "group": "observed",
+   "title": "NVIDIA clarification of an unclear request",
+   "mode": "live",
+   "environment": "Hosted site, NVIDIA and Dellivery sandbox",
+   "cases": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-27T10:19:26+00:00",
+   "revision": "a7b12fe",
+   "note": "“Should I pay online or reschedule?” got the model’s suggested question. The parcel did not change.",
+   "document": "docs/FINAL_EVIDENCE_REPORT.md"
+  },
+  {
+   "id": "telegram-live",
+   "group": "observed",
+   "title": "Genuine Telegram recovery",
+   "mode": "live",
+   "environment": "Telegram, hosted site and Dellivery sandbox",
+   "cases": 1,
+   "passed": 1,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-27T09:51:36+00:00",
+   "revision": "a7b12fe",
+   "note": "One chat by an approved tester. What was seen and what was only reported is listed below.",
+   "document": "docs/FINAL_EVIDENCE_REPORT.md"
+  },
+  {
    "id": "hosted",
    "group": "live",
    "title": "Evaluator conversations on the hosted site",
@@ -61,6 +106,36 @@
    "revision": "efb3621",
    "note": "Cases without a supported label are not counted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "voice-live",
+   "group": "live",
+   "title": "Genuine phone call through Sarvam",
+   "mode": "live",
+   "environment": "Not run",
+   "cases": null,
+   "passed": null,
+   "failed": null,
+   "skipped": null,
+   "at": null,
+   "revision": null,
+   "note": "Voice is turned off. No genuine call has been placed.",
+   "document": "docs/VOICE_LIVE_VERIFICATION.md"
+  },
+  {
+   "id": "telegram-languages",
+   "group": "observed",
+   "title": "Genuine Telegram chats in Hindi, Hinglish and Tamil",
+   "mode": "live",
+   "environment": "Not run",
+   "cases": null,
+   "passed": null,
+   "failed": null,
+   "skipped": null,
+   "at": null,
+   "revision": null,
+   "note": "The automated tests cover these languages with a stand-in. No genuine chat is recorded.",
+   "document": "docs/FINAL_EVIDENCE_REPORT.md"
   },
   {
    "id": "auto-4",
@@ -166,21 +241,6 @@
    "revision": "efb3621",
    "note": "Automated tests. No outside service was contacted.",
    "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
-  },
-  {
-   "id": "voice-live",
-   "group": "live",
-   "title": "Genuine phone call through Sarvam",
-   "mode": "live",
-   "environment": "Not run",
-   "cases": null,
-   "passed": null,
-   "failed": null,
-   "skipped": null,
-   "at": null,
-   "revision": null,
-   "note": "Voice is turned off. No genuine call has been placed.",
-   "document": "docs/VOICE_LIVE_VERIFICATION.md"
   }
  ],
  "pilot": {
@@ -319,10 +379,170 @@
  },
  "limitations": [
   "The rules were developed with the pilot sample in view, so its score does not predict accuracy on hidden tests.",
-  "The pilot courier was simulated and accepts every valid PIN code. Real sandbox checks cover 33 conversations.",
+  "The pilot courier was simulated and accepts every valid PIN code. Real sandbox checks cover 41 evaluator conversations, one clarification request and one Telegram chat.",
   "Native Hindi and Tamil speakers have not reviewed the replies.",
   "No genuine phone call has been placed. Speech recognition and voice delay are not measured.",
   "First messages and reminders are simulated. No SMS or WhatsApp provider is connected.",
+  "The genuine Telegram chat covers one new delivery slot. No Telegram test in Hindi, Hinglish or Tamil is recorded.",
   "The local speed figures leave out the network, the hosted database and the real courier. Hosted replies are slower."
- ]
+ ],
+ "earlier": [],
+ "observed": {
+  "courier_reads": {
+   "at": "2026-12-27T10:23:39+00:00",
+   "reads": 40,
+   "first_try": 39,
+   "recovered": 1,
+   "failed": 0,
+   "attempts": 41,
+   "server_errors": 1,
+   "note": "On the live site, the 4:15 PM visit that day met one more server error, repeated the request and finished normally. This does not show how the older ones ended."
+  },
+  "nvidia": {
+   "at": "2026-12-27T10:19:26+00:00",
+   "revision": "a7b12fe",
+   "note": "Status went from out of date to healthy. It did not change after the opening message or a clear request."
+  }
+ },
+ "telegram": {
+  "at": "2026-12-27T09:51:36+00:00",
+  "revision": "a7b12fe",
+  "note": "Each row says who or what proves it.",
+  "checks": [
+   {
+    "name": "Verified courier change",
+    "proof": "genuine",
+    "result": "New slot saved: 28 December, evening",
+    "detail": "Read from Dellivery separately, without Artioq. The record does not name the channel. Of 136 parcels checked, one matches the time of the test."
+   },
+   {
+    "name": "Message reached Telegram",
+    "proof": "genuine",
+    "result": "Telegram accepted a message six seconds after the change",
+    "detail": "Seen in the live site’s public status."
+   },
+   {
+    "name": "Explicit customer confirmation",
+    "proof": "owner",
+    "result": "Shown in the owner’s console",
+    "detail": "Not checked independently."
+   },
+   {
+    "name": "Resolved status",
+    "proof": "owner",
+    "result": "Shown in the owner’s console",
+    "detail": "Dellivery’s own list has the failed delivery as closed."
+   },
+   {
+    "name": "Inbound and outbound message counts",
+    "proof": "missing",
+    "result": "Not collected",
+    "detail": "Only the owner’s console shows them."
+   },
+   {
+    "name": "Forged webhook calls refused",
+    "proof": "genuine",
+    "result": "401 on the live site, with no secret and with a wrong one",
+    "detail": "Checked on 27 December. Nothing was processed."
+   },
+   {
+    "name": "Only approved accounts and private links",
+    "proof": "local",
+    "result": "11 of 11 tests passed",
+    "detail": "Strangers, used or expired links, groups, other roles and weak secrets are refused."
+   },
+   {
+    "name": "Repeated webhook deliveries",
+    "proof": "local",
+    "result": "3 of 3 tests passed",
+    "detail": "One update is acted on once, also after a crash."
+   },
+   {
+    "name": "Test chats stay out of operational numbers",
+    "proof": "local",
+    "result": "2 of 2 tests passed",
+    "detail": "Overview, queue, analytics and activity do not change."
+   },
+   {
+    "name": "Hindi, Hinglish and Tamil over genuine Telegram",
+    "proof": "not_run",
+    "result": "Not run",
+    "detail": "Covered only by automated tests with a stand-in."
+   }
+  ]
+ },
+ "performance": {
+  "local": [],
+  "hosted": [
+   {
+    "title": "Evaluator API with the real sandbox",
+    "environment": "Hosted site and Dellivery sandbox, timed from a home computer",
+    "at": "2026-12-27T10:32:15+00:00",
+    "revision": "a7b12fe",
+    "note": "All 27 requests together: median 5.15 s, P95 11.99 s.",
+    "rows": [
+     {
+      "name": "Start a conversation",
+      "samples": 8,
+      "median_ms": 5133,
+      "max_ms": 5613
+     },
+     {
+      "name": "Reply that changes the courier",
+      "samples": 7,
+      "median_ms": 11335,
+      "max_ms": 14541
+     },
+     {
+      "name": "Other replies",
+      "samples": 11,
+      "median_ms": 4581,
+      "max_ms": 6776
+     }
+    ]
+   },
+   {
+    "title": "Guest web chat",
+    "environment": "Hosted site and simulated courier, timed from a cloud computer",
+    "at": "2026-12-27T10:18:49+00:00",
+    "revision": "a7b12fe",
+    "note": "Eight complete chats, all verified.",
+    "rows": [
+     {
+      "name": "First message",
+      "samples": 8,
+      "median_ms": 5224.6,
+      "max_ms": 5417.1
+     },
+     {
+      "name": "Request answered with an offer",
+      "samples": 8,
+      "median_ms": 8194.7,
+      "max_ms": 10445.7
+     },
+     {
+      "name": "Confirmed change, read back",
+      "samples": 8,
+      "median_ms": 14860.6,
+      "max_ms": 18330.3
+     }
+    ]
+   },
+   {
+    "title": "NVIDIA clarification",
+    "environment": "Hosted site and NVIDIA",
+    "at": "2026-12-27T10:19:26+00:00",
+    "revision": "a7b12fe",
+    "note": "One request, so this is an example and not an average.",
+    "rows": [
+     {
+      "name": "Unclear reply answered",
+      "samples": 1,
+      "median_ms": 5836,
+      "max_ms": 5836
+     }
+    ]
+   }
+  ]
+ }
 }

@@ -2,6 +2,10 @@
 
 It holds totals only. No pilot message, name or shipment is read into it.
 Usage: python backend/scripts/build_evidence.py REPLAY_DIR INTENT_JSON JUNIT_XML...
+       python backend/scripts/build_evidence.py --tests JUNIT_XML...
+
+--tests replaces the automated rows only. The rows it replaces move to `earlier`, and every other result keeps its own
+date and revision. `observed`, `telegram` and `performance` are measurements written by hand, so both forms keep them.
 """
 import json
 import subprocess
@@ -16,8 +20,23 @@ WRITES = ('reattempt', 'address_update', 'prepaid', 'rto')
 GROUPS = {
     'Evaluator API contract': ('test_evaluator',), 'Courier client, sync, write-back and PIN codes': ('tms', 'serviceability'),
     'Language and unseen phrasing': ('unseen', 'recovery_intent', 'nvidia'), 'Guest access and workspace isolation': ('guest_demo', 'web_security', 'foundation'),
+    'Telegram, with a stand-in for its servers': ('telegram',),
     'Voice, with a stand-in for Sarvam': ('voice', 'sarvam'), 'Recovery rules, web chat and brand policies': ('recovery_policy', 'customer_chat', 'brand_policy'),
 }
+
+# Cases chosen from the same run because they test one skill. They are also counted in the groups above.
+FOCUS = {
+    'Address correction cases': (
+        'test_a_complaint_never_becomes_part_of_the_street', 'test_a_landmark_keeps_the_side_it_is_on',
+        'test_unserviceable_pin_is_rejected_and_then_corrected', 'test_an_unserviceable_pin_is_refused_before_any_offer',
+        'test_address_dispatch_revalidates_current_eligibility', 'test_carrier_', 'test_postal_', 'test_stale_and_malformed_postal',
+        'test_valid_postal_pin'),
+    'Scheduling cases': (
+        'test_delivery_times_in_everyday_words', 'test_named_days_and_dates_resolve_in_india_time',
+        'test_the_slot_example_is_one_the_courier_accepts', 'test_future_context_resolves_kal',
+        'test_a_busy_courier_is_not_reported_as_a_refused_slot', 'test_evaluator_contract_scope_and_durable_reschedule'),
+}
+AUTOMATED = 'docs/FINAL_EVIDENCE_REPORT.md'
 
 
 def suite(id, group, title, mode, environment, cases, passed, failed, skipped, at, revision, note, document):
@@ -26,17 +45,51 @@ def suite(id, group, title, mode, environment, cases, passed, failed, skipped, a
 
 
 def junit(paths):
-    """Each automated test counted once, in the first group whose name matches its file."""
-    totals = {name: [0, 0, 0, 0] for name in (*GROUPS, 'Everything else')}
+    """Each automated test counted once, in the first group whose name matches its file. Focus rows count some again."""
+    totals = {name: [0, 0, 0, 0] for name in (*GROUPS, 'Everything else', *FOCUS)}
     for path in paths:
         for case in ElementTree.parse(path).iter('testcase'):
             name = case.get('classname', '').lower()
             group = next((title for title, words in GROUPS.items() if any(word in name for word in words)), 'Everything else')
             kinds = {child.tag for child in case}
-            row = totals[group]
-            row[0] += 1
-            row[2 if kinds & {'failure', 'error'} else 3 if 'skipped' in kinds else 1] += 1
+            focus = [title for title, names in FOCUS.items() if case.get('name', '').startswith(names)]
+            for row in (totals[title] for title in (group, *focus)):
+                row[0] += 1
+                row[2 if kinds & {'failure', 'error'} else 3 if 'skipped' in kinds else 1] += 1
     return totals
+
+
+def written(path):
+    return datetime.fromtimestamp(Path(path).stat().st_mtime, timezone.utc).isoformat(timespec='seconds')
+
+
+def head():
+    return subprocess.check_output(['git', 'rev-parse', '--short', 'HEAD'], cwd=ROOT, text=True).strip()
+
+
+def automated(reports, revision):
+    return [suite(f'auto-{number}', 'focus' if title in FOCUS else 'automated', title, 'local', 'Local PostgreSQL with stand-ins',
+                  *counts, written(reports[0]), revision,
+                  'Chosen from the automated tests above and counted there too.' if title in FOCUS
+                  else 'Automated tests. No outside service was contacted.', AUTOMATED)
+            for number, (title, counts) in enumerate(junit(reports).items(), 1) if counts[0]]
+
+
+def save(evidence):
+    OUTPUT.write_text(json.dumps(evidence, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    print(f"{len(evidence['suites'])} rows written to {OUTPUT.relative_to(ROOT)}")
+
+
+def tests_only(*reports):
+    evidence = json.loads(OUTPUT.read_text(encoding='utf-8'))
+    revision = head()
+    old = [row for row in evidence['suites'] if row['group'] in ('automated', 'focus')]
+    if any(row['revision'] != revision for row in old):
+        evidence['earlier'] = [row for row in old if row['group'] == 'automated'] + evidence.get('earlier', [])
+    rest = [row for row in evidence['suites'] if row not in old]
+    evidence['suites'] = rest + automated(reports, revision)
+    evidence |= {'generated_at': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'revision': revision}
+    save(evidence)
 
 
 def main(replay, intent, *reports):
@@ -44,11 +97,9 @@ def main(replay, intent, *reports):
     dataset = json.loads((Path(replay) / 'dataset_validation.json').read_text(encoding='utf-8'))
     manifest = json.loads((Path(replay) / 'run_manifest.json').read_text(encoding='utf-8'))
     intents = json.loads(Path(intent).read_text(encoding='utf-8'))['results']['all']
-    revision = subprocess.check_output(['git', 'rev-parse', '--short', 'HEAD'], cwd=ROOT, text=True).strip()
+    revision = head()
     now = datetime.now(timezone.utc).isoformat(timespec='seconds')
-
-    def written(path):
-        return datetime.fromtimestamp(Path(path).stat().st_mtime, timezone.utc).isoformat(timespec='seconds')
+    before = json.loads(OUTPUT.read_text(encoding='utf-8'))
     good = {'write_matches_gold_action', 'no_reply_no_write', 'opt_out_observed', 'nonwrite_outcome_matches'}
 
     def matched(rows):
@@ -72,10 +123,9 @@ def main(replay, intent, *reports):
         suite('intent', 'pilot', 'Requests recognised in the pilot', 'local', 'Rules only, no courier', intents['total'], intents['correct'],
               intents['total'] - intents['correct'], 0, written(intent), revision, 'Cases without a supported label are not counted.', overhaul),
     ]
-    for title, (cases, passed, failed, skipped) in junit(reports).items():
-        if cases:
-            suites.append(suite('auto-' + str(len(suites)), 'automated', title, 'local', 'Local PostgreSQL with stand-ins', cases, passed, failed, skipped, written(reports[0]), revision,
-                                'Automated tests. No outside service was contacted.', overhaul))
+    suites += automated(reports, revision)
+    # Hand-written rows for checks this script cannot run.
+    suites += [row for row in before['suites'] if row['group'] == 'observed']
     suites.append(suite('voice-live', 'live', 'Genuine phone call through Sarvam', 'live', 'Not run', None, None, None, None, None, None,
                         'Voice is turned off. No genuine call has been placed.', 'docs/VOICE_LIVE_VERIFICATION.md'))
     evidence = {
@@ -102,18 +152,19 @@ def main(replay, intent, *reports):
         },
         'limitations': [
             'The rules were developed with the pilot sample in view, so its score does not predict accuracy on hidden tests.',
-            'The pilot courier was simulated and accepts every valid PIN code. Real sandbox checks cover 33 conversations.',
+            'The pilot courier was simulated and accepts every valid PIN code. Real sandbox checks cover 41 evaluator conversations, one clarification request and one Telegram chat.',
             'Native Hindi and Tamil speakers have not reviewed the replies.',
             'No genuine phone call has been placed. Speech recognition and voice delay are not measured.',
             'First messages and reminders are simulated. No SMS or WhatsApp provider is connected.',
+            'The genuine Telegram chat covers one new delivery slot. No Telegram test in Hindi, Hinglish or Tamil is recorded.',
             'The local speed figures leave out the network, the hosted database and the real courier. Hosted replies are slower.',
         ],
     }
-    OUTPUT.write_text(json.dumps(evidence, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
-    print(f'{len(suites)} rows written to {OUTPUT.relative_to(ROOT)}')
+    evidence |= {key: before[key] for key in ('observed', 'telegram', 'performance', 'earlier') if key in before}
+    save(evidence)
 
 
 if __name__ == '__main__':
     if len(sys.argv) < 3:
         raise SystemExit(__doc__)
-    main(*sys.argv[1:])
+    tests_only(*sys.argv[2:]) if sys.argv[1] == '--tests' else main(*sys.argv[1:])

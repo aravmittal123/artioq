@@ -508,7 +508,10 @@ def test_evidence_file_holds_totals_only(client):
             assert row['passed'] is None and row['at'] is None
         else:
             assert row['cases'] == row['passed'] + row['failed'] + row['skipped']
-    assert not re.search(r'[\u0900-\u097f\u0b80-\u0bff]|\d{10}|AWB', str(evidence))
+    assert not re.search(r'[\u0900-\u097f\u0b80-\u0bff]|\d{10}|AWB|DLVS', str(evidence))
+    # Tests nobody ran must not look passed.
+    assert next(row for row in evidence['suites'] if row['id'] == 'telegram-languages')['cases'] is None
+    assert next(row for row in evidence['telegram']['checks'] if row['name'].startswith('Hindi'))['proof'] == 'not_run'
 
 
 def test_an_unsettled_change_stays_visible_after_a_takeover(client):

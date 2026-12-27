@@ -43,8 +43,18 @@ export type Suite = {
   id: string; group: string; title: string; mode: 'live' | 'simulated' | 'local'; environment: string; cases: number | null; passed: number | null
   failed: number | null; skipped: number | null; at: string | null; revision: string | null; note: string; document: string
 }
+export type Speed = {
+  title: string; environment: string; at: string; revision: string; note: string
+  rows: { name: string; samples: number; median_ms: number; p95_ms?: number; max_ms?: number }[]
+}
 export type Evidence = {
-  generated_at: string; revision: string; suites: Suite[]; limitations: string[]
+  generated_at: string; revision: string; suites: Suite[]; earlier: Suite[]; limitations: string[]
+  observed: {
+    courier_reads: { at: string; reads: number; first_try: number; recovered: number; failed: number; attempts: number; server_errors: number; note: string }
+    nvidia: { at: string; revision: string; note: string }
+  }
+  telegram: { at: string; revision: string; note: string; checks: { name: string; proof: 'genuine' | 'local' | 'owner' | 'missing' | 'not_run'; result: string; detail: string }[] }
+  performance: { local: Speed[]; hosted: Speed[] }
   pilot: {
     conversations: number; events: number; matched: number; details: { matched: number; annotated: number }; intents: { matched: number; labelled: number }
     languages: { name: string; cases: number; matched: number }[]; outcomes: { name: string; cases: number; matched: number }[]

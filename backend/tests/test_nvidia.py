@@ -4,8 +4,11 @@ import json
 import httpx
 import pytest
 
+from app import evaluator
+from app.config import settings
 from app.nvidia import NvidiaProvider, suggest_clarification
 from app.recovery_intent import Intent, interpret
+from test_unseen_phrasing import Courier, postgres
 
 
 @pytest.mark.parametrize('mode', ['valid', 'malformed', 'quota', 'timeout'])
@@ -66,3 +69,30 @@ def test_configured_nemotron_uses_short_advisory_and_records_reported_usage():
     assert provider.last_status == 200
     assert provider.usage['input_tokens'] == 111
     assert provider.usage['output_tokens'] == 28
+
+
+def choice(label):
+    return httpx.Response(200, json={'choices': [{'message': {'content': json.dumps({'primary': label, 'language': 'en'})}}]})
+
+
+@postgres
+@pytest.mark.parametrize('answer,expected', [
+    (lambda: choice('prepaid'), ['healthy']),
+    (lambda: choice('rto'), ['degraded']),  # A real answer that names something the customer did not ask for.
+    (lambda: httpx.Response(200, json={'choices': []}), ['degraded']),
+    (lambda: httpx.Response(401), ['degraded']), (lambda: httpx.Response(429), ['degraded']),
+    (lambda: httpx.Response(503), ['degraded']),
+])
+def test_health_turns_healthy_only_after_a_usable_provider_answer(monkeypatch, answer, expected):
+    seen = []
+    monkeypatch.setattr(settings(), 'enable_nvidia_clarification', True)
+    monkeypatch.setattr(evaluator, 'observe', lambda component, status: seen.append((component, status)))
+    monkeypatch.setattr(evaluator, 'NvidiaProvider', lambda *_: NvidiaProvider(
+        'fake', 'test-model', transport=httpx.MockTransport(lambda request: answer())))
+    courier = Courier(monkeypatch)
+    courier.talk('tomorrow morning')
+    assert seen == []  # A clear request never asks the model, so it says nothing about its health.
+    replies = Courier(monkeypatch).talk('Should I pay online or reschedule?')
+    assert seen == [('ai_clarification', status) for status in expected]
+    assert ('prepaid link first' in replies[0]) == (expected == ['healthy'])
+    assert courier.writes == []
