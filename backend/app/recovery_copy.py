@@ -44,7 +44,7 @@ OUTCOMES = {
         'ta': 'தெரு முகவரி, நகரம் மற்றும் ஆறு இலக்க அஞ்சல் குறியீட்டைத் தெரிவியுங்கள்.',
     },
     'address_fields': {
-        'en': 'Which fields should I change? Use line1: …; landmark: …; city: …; pincode: …',
+        'en': 'What should I change in the address? Please send the house and street, a landmark, the city or the PIN code.',
         'hi': 'पते में क्या बदलना है? मकान या गली, पास की कोई पहचान वाली जगह, शहर या पिन कोड बताइए।',
         'ta': 'முகவரியில் எதை மாற்ற வேண்டும்? வீடு அல்லது தெரு, அடையாள இடம், நகரம் அல்லது அஞ்சல் குறியீட்டைச் சொல்லுங்கள்.',
     },

@@ -1,6 +1,6 @@
 """Run whole conversations through the evaluator API against an in-memory courier and a fixed India date.
 
-Shared by the adversarial tests and `scripts/adversarial_evaluation.py`. Nothing here can reach a network.
+Shared by the adversarial tests and `backend/evaluation/run.py`. Nothing here can reach a network.
 """
 import json
 from contextlib import contextmanager

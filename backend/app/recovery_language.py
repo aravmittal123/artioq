@@ -38,6 +38,7 @@ FILLER = (
     'நன்றி', 'இது', 'அது', 'எனக்கு', 'தயவுசெய்து', 'ஓகே', 'nandri',
 )
 STRONG = (
+    'ji', 'जी', 'theek', 'ठीक',
     'yes', 'y', 'yeah', 'yep', 'yup', 'yess', 'ya', 'confirm', 'confirmed', 'i confirm', 'confirming', 'correct', 'right',
     "that's right", "that's correct", "that's fine", "that's perfect", "it's correct", "it's fine", 'absolutely',
     'definitely', 'sure', 'of course', 'perfect', 'agreed', 'i agree', 'go ahead', 'please do', 'do it', 'book it',
@@ -54,6 +55,7 @@ STRONG = (
 )
 # Returning a parcel is final, so a casual "theek hai" is not enough.
 CASUAL = frozenset((
+    'ji', 'जी', 'theek', 'ठीक',
     'theek hai', 'thik hai', 'theek h', 'thik h', 'chalega', 'ठीक है', 'சரி', 'seri', 'done', 'right', 'works', 'செய்யுங்கள்', 'பண்ணுங்க', 'பண்ணுங்கள்',
     'sure', 'perfect', 'sahi', 'सही', 'ya',
 ))
@@ -99,10 +101,20 @@ REJECT = (
 _REJECTION = _vocabulary(FILLER, REJECT, ('address', 'पता', 'முகவரி', 'day', 'date'))
 
 
+# "Pata" means both "address" and "known", so "pata nahi" alone is "I don't know".
+_DONT_KNOW = re.compile(r'(?:(?:mujhe|mujhko|hume|humein|to|abhi|मुझे|मुझको|हमें|तो|अभी) )*'
+                        r'(?:(?:pata|पता) (?:nahi|nahin|nhi|नहीं)|(?:nahi|nahin|nhi|नहीं) (?:pata|पता))'
+                        r'(?: (?:hai|yaar|bhai|है|यार|भाई|जी|ji))*')
+
+
+def is_unsure(text: str) -> bool:
+    return bool(_DONT_KNOW.fullmatch(unicodedata.normalize('NFC', words_of(text))) or _DONT_KNOW.fullmatch(words_of(text)))
+
+
 def is_rejection(text: str) -> bool:
     """A bare no to the current offer. Anything carrying new details is handled as a correction."""
     value = words_of(text.replace('?', ' '))
-    return bool(value and len(value.split()) <= MAX_WORDS and _REJECTION.fullmatch(value)
+    return bool(value and len(value.split()) <= MAX_WORDS and not is_unsure(text) and _REJECTION.fullmatch(value)
                 and _contains_term(value, REJECT))
 
 
@@ -114,14 +126,15 @@ _STOP_CLAUSE = _vocabulary(('stop', 'unsubscribe', 'opt out', 'optout', 'स्�
 _STOP_WORD = re.compile(r'(?<![\w])(?:stop|unsubscribe|opt ?out|स्टॉप|ஸ்டாப்|நிறுத்து)')
 _MESSAGE_STOP = re.compile(
     r"\b(?:stop|quit)\b (?:(?!and\b)\w+ ){0,2}?(?:messag|messg|text|contact|spam|sms|send(?:ing)? (?:me )?(?:(?:these|this|any|so many|such|more) )?(?:\w+ )?(?:message|text|sms))"
-    r"|(?:^|[,.;!]\s*|\bplease |\band )(?:don't|do not|dont) (?:ever |send )?(?:message|text|contact|sms|messages|texts)\b"
-    r"|\bnever (?:message|text|contact) me\b|\bno more (?:messages|texts|sms|calls)\b"
+    r"|(?:^|[,.;!]\s*|\b(?:please|pls|plz|just|and|so|also) )(?:don't|do not|dont) (?:ever |send )?(?:message|text|contact|sms|messages|texts)\b"
+    r"|\b(?:don't|do not|dont) (?:message|text|contact|msg|sms) me\b|\bnever (?:message|text|contact) me\b|\bno more (?:messages|texts|sms|calls)\b"
     r"|\b(?:remove|delete) (?:me|my (?:phone )?number) from\b|\bopt(?:ing)? (?:me )?out\b|\bunsubscribe\b"
     r"|\b(?:message|messages|msg|msgs|sms)\s+(?:\w+\s+){0,2}?(?:mat|band)\s*(?:kar|bhej|do)\w*"
     r"|\b(?:contact|sampark) (?:mat|na) kar\w*|\b(?:messages?|sms) nahi chahiye"
     r"|(?:मैसेज|मेसेज|मेसेज|संदेश|सन्देश|एसएमएस)\S*\s+(?:\S+\s+){0,2}?(?:(?:मत|बंद|न)\s*(?:कर|भेज)|नहीं चाहिए)"
     r"|संपर्क (?:मत|न) कर"
-    r"|(?:மெசேஜ்|மெசேஜ்கள்|செய்தி|செய்திகள்|எஸ்எம்எஸ்)\S*\s+(?:\S+\s+){0,2}?(?:வேண்டாம்|அனுப்பாதீர்கள்|அனுப்பாதே|நிறுத்து)"
+    r"|(?:மெசேஜ்|மெசேஜ்கள்|செய்தி|செய்திகள்|எஸ்எம்எஸ்)\S*\s+(?:\S+\s+){0,2}?(?:வேண்டாம்|வேணாம்|அனுப்பாத|பண்ணாத|செய்யாத|போடாத|நிறுத்து)"
+    r"|\b(?:message|msg|sms)\w* (?:\w+ ){0,1}?(?:panna|anuppa|seyya)(?:dh?eenga|dh?e|theenga|adheenga|vendam|venam)\b"
     r"|தொடர்பு ?கொள்ள(?: ?வேண்டாம்|ாதீர்கள்)")
 _CALL_STOP = re.compile(
     r"\b(?:stop|quit)\b (?:\w+ ){0,1}?(?:calling|bothering|disturbing)"
@@ -154,7 +167,7 @@ SLOTS = {
 }
 _SEVERAL = {1: r'(?:1|one|a|ek|एक|ஒரு)', 2: r'(?:2|two|do|दो|இரண்டு)', 3: r'(?:3|three|teen|तीन|மூன்று)'}
 DAYS = {
-    0: ('today', 'tonight', 'aaj', 'आज', 'இன்று', 'இன்றைக்கு', 'innaiku'),
+    0: ('today', 'tonight', 'aaj', 'आज', 'இன்று', 'இன்றைக்கு', 'இன்னிக்கு', 'இன்னைக்கு', 'innaiku', 'innikku'),
     1: ('tomorrow', 'tommorow', 'tomorow', 'tommorrow', 'tomorrw', 'tmrw', 'tmrow', 'tmr', '2moro', '2morrow', 'நாளை', 'நாளைக்கு', 'naalai', 'naalaikku'),
     2: ('day after tomorrow', 'day after', 'overmorrow', 'parso', 'parson', 'परसों', 'மறுநாள', 'நாளை மறுநாள', 'நாளன்னிக்கு', 'naalai marunaal'),
     3: ('tarso', 'narso', 'तरसों'),
@@ -203,6 +216,24 @@ def has_term(text: str, term: str) -> bool:
 
 _BEFORE_NOON = re.compile(r'\b(?:before|by|till|until) (?:noon|lunch(?: time)?)\b|\b(?:dopahar|dophar|dopeher) (?:se )?pehle\b'
                           r'|दोपहर (?:से |के )?पहले|மதிய\S* முன்')
+
+
+_TYPED = ('tomorrow', 'morning', 'afternoon', 'evening', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'dopahar', 'subah')
+
+
+def _one_slip(word, target):
+    """One letter missing, extra, wrong or swapped."""
+    if abs(len(word) - len(target)) > 1 or word[0] != target[0]:
+        return False
+    start = next((i for i, (a, b) in enumerate(zip(word, target)) if a != b), min(len(word), len(target)))
+    left, right = word[start:], target[start:]
+    return left[1:] == right[1:] or left[1:] == right or left == right[1:] or left[:2] == right[:2][::-1] and left[2:] == right[2:]
+
+
+def fix_typing(text: str) -> str:
+    """Correct one slip in the English words for days and times. Shorter words are left alone, since they may be names."""
+    return re.sub(r"(?<![\w'])[a-z]{6,10}(?![\w'])", lambda match: next(
+        (word for word in _TYPED if len(word) > 5 and match[0] != word and _one_slip(match[0], word)), match[0]), text)
 
 
 def find_slots(text: str) -> list[str]:

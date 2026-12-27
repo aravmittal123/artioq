@@ -209,21 +209,32 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
     Callers without trustworthy evidence that the customer answered the current offer pass confirmable=False.
     """
     revision = conversation.revision
-    shown = current_proposal(db, conversation)
-    before = select(Message.protected_text).where(
-        Message.tenant_id == conversation.tenant_id, Message.conversation_id == conversation.id, Message.actor == 'agent')
-    if shown and shown.created_at:
-        before = before.where(Message.created_at >= shown.created_at)  # Two different addresses are stored as the same words.
-    earlier = db.scalars(before.order_by(Message.created_at.desc(), Message.id.desc()).limit(2)).all()
-    result = await _take_turn(db, conversation, event, shipment, key, message, channel=channel, confirmable=confirmable)
+    proposals = db.scalars(select(Proposal).where(
+        Proposal.tenant_id == conversation.tenant_id, Proposal.conversation_id == conversation.id,
+    ).order_by(Proposal.revision.desc())).all()
+    shown = next((row for row in proposals if row.revision == revision), None)
+    said = db.execute(select(Message.protected_text, Message.created_at).where(
+        Message.tenant_id == conversation.tenant_id, Message.conversation_id == conversation.id, Message.actor == 'agent',
+    ).order_by(Message.created_at.desc(), Message.id.desc()).limit(2)).all()
+    # Two different addresses are stored as the same words, so replies from before the open offer do not count.
+    since = shown.created_at if shown and shown.confirmation_status == 'pending' else None
+    earlier = [words for words, at in said if since is None or at >= since]
+    result = await _take_turn(db, conversation, event, shipment, key, message, channel=channel, confirmable=confirmable,
+                              proposal=shown, last_address=next((row for row in proposals if row.action == 'address'), None),
+                              last_reply=said[0].protected_text if said else None)
     if result.decision != TurnDecision.CONTINUE or conversation.owner != 'AI':
         return result
     db.flush()
+    repeated = not is_agreement(message) and earlier == [stored_reply(result.reply)] * 2
+    if conversation.revision == revision and not repeated and (since is None or offer_text(shown, conversation.language) in result.reply):
+        db.commit()
+        return result  # No offer was opened or left behind, so there is nothing to lock again for.
     db.refresh(conversation, with_for_update=True)
     if conversation.owner != 'AI' or conversation.state not in OPEN_STATES:
         return result
     reply, current = result.reply, current_proposal(db, conversation)
-    if conversation.revision == revision and not is_agreement(message) and earlier == [stored_reply(reply)] * 2:
+    offered = current is not None and current.confirmation_status == 'pending'
+    if repeated and (conversation.revision == revision or not offered):
         # The same reply for the third time helps nobody. A person is asked to look, and the customer may still go on.
         reply = outcome('stuck', conversation.language)
         flag_for_person(db, conversation, event)
@@ -231,42 +242,34 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
                 Message.conversation_id == conversation.id, Message.tenant_id == conversation.tenant_id, Message.actor == 'agent',
         ).order_by(Message.created_at.desc(), Message.id.desc()).limit(1))):
             latest.protected_text = reply
-    if current and current.confirmation_status == 'pending' and offer_text(current, conversation.language) not in reply:
+    if offered and offer_text(current, conversation.language) not in reply:
         # A yes always answers the last thing the customer read. An offer that is not in this reply can no longer be confirmed.
         withdraw(db, conversation, current)
     db.commit()
     return replace(result, reply=reply)
 
 
-def unfinished_move(db, conversation):
+def unfinished_move(last):
     """The last address draft of a customer who has moved and never confirmed the new address.
 
     Talk about something else must not bring the old address back.
     """
-    last = db.scalar(select(Proposal).where(
-        Proposal.tenant_id == conversation.tenant_id, Proposal.conversation_id == conversation.id, Proposal.action == 'address',
-    ).order_by(Proposal.revision.desc()).limit(1))
     return last if last and last.confirmation_status != 'confirmed' and draft_of(last)['moved'] else None
 
 
-async def _take_turn(db, conversation, event, shipment, key, message, *, channel, confirmable=True) -> Recovered:
-    proposal = db.scalar(select(Proposal).where(
-        Proposal.conversation_id == conversation.id, Proposal.tenant_id == conversation.tenant_id,
-        Proposal.revision == conversation.revision))
+async def _take_turn(db, conversation, event, shipment, key, message, *, channel, confirmable, proposal, last_address,
+                     last_reply) -> Recovered:
     confirmation_requested = confirmable and proposal is not None and decide_turn(
         message, state='AWAITING_CONFIRMATION', current_revision=conversation.revision,
         presented_revision=proposal.revision, action=proposal.action,
     ) == TurnDecision.CONFIRMED
-    last_reply = db.scalar(select(Message.protected_text).where(
-        Message.tenant_id == conversation.tenant_id, Message.conversation_id == conversation.id, Message.actor == 'agent',
-    ).order_by(Message.created_at.desc(), Message.id.desc()).limit(1))
     result = process_turn(db, conversation, event, Turn(
         text=message, proposal_id=proposal.id if proposal and confirmable else None), channel=channel)
     decision = result['decision']
     # Read before the turn is applied, because a new request can replace this draft.
     prior = proposal if (proposal and proposal.action == 'address' and proposal.revision == conversation.revision
                          and proposal.confirmation_status in {'pending', 'collecting'}) else None
-    left = None if prior else unfinished_move(db, conversation)
+    left = None if prior or decision != TurnDecision.CONTINUE else unfinished_move(last_address)
     turn = address_turn(message, proposal=prior or left)
     verified = unread_address = False
     if decision == TurnDecision.STOP_CONTACT:

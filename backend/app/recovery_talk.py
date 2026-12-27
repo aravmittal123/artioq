@@ -57,7 +57,7 @@ CONDITION = _regex(r'(?<!\w)(?:if|unless|provided|as long as|only when|agar|bas 
 WITHDRAWS = _regex(r"(?<!\w)(?:no|not|don't|dont|do not|never|cannot|can't|won't|didn't|nahi|nahin|nhi|nai|mat|na|cancel|nothing|stop|wait|hold on|ruk|ruko|rukiye|नहीं|नही|मत|ना|रुको|रुकिए|रुक|illa|illai|vendam|venda|iru|poru"
                    r'|इनकार)(?!\w)|வேண்டாம்|பொறு|நிறுத்த|இல்லை|வேணாம்|மாட்டேன்|முடியாது|வராது|(?:செய்யா|வரா|அனுப்பா)தீர்கள்|உறுதியில்லை')
 AGREEABLE_NO = _regex(r"(?<!\w)(?:no (?:problem|issue|issues|worries|objection)|why not|koi (?:baat|dikkat|problem|issue) nahi|कोई (?:बात|दिक्कत|समस्या) नहीं|பிரச்சனை இல்லை)")
-_ASKS = _regex(r'^(?:who|what|when|where|why|how|which|is|are|do|does|did|can|could|will|would|kya|kab|kaise|kahan|kaun|kitna|kitne|क्या|कब|कैसे|कहाँ|कौन|कितना|कितने|என்ன|எப்போது|எப்படி|யார்|எவ்வளவு)(?!\w)')
+_ASKS = _regex(r'^(?:who|what|when|where|why|how|which|is|are (?:you|we|they|there|these|those|my)|do|does|did|can|could|will|would|kya|kab|kaise|kahan|kaun|kitna|kitne|क्या|कब|कैसे|कहाँ|कौन|कितना|कितने|என்ன|எப்போது|எப்படி|யார்|எவ்வளவு)(?!\w)')
 _SENTENCE = re.compile(r'[^.?!।\n]+[.?!।\n]*')
 
 

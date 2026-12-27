@@ -165,7 +165,7 @@ def test_additional_evaluator_writes_require_confirmation(monkeypatch, message, 
         path = f'/api/eval/conversations/{start.json()["conversation_id"]}/messages'
         if message.startswith('202'):
             first = client.post(path, json={'text': 'Change my address'})
-            assert 'Which fields' in first.json()['messages'][0]['text']
+            assert 'What should I change in the address' in first.json()['messages'][0]['text']
             assert not requests
         proposal = client.post(path, json={'text': message})
         if message.endswith('11002'):

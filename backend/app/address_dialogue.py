@@ -37,11 +37,11 @@ FIELD_NOUN = {word: name for name, words in {
     'landmark': 'landmark निशानी लैंडमार्क அடையாளம்',
     'line1': 'street gali सड़क गली தெரு',
 }.items() for word in _words(words)}
-PIN_NOUN = _words('postal pin pincode zip postcode code number no पिन पिनकोड कोड नंबर பின் பின்கோடு கோடு அஞ்சல் குறியீடு')
+PIN_NOUN = _words('digit अंक எண் postal pin pincode zip postcode code number no पिन पिनकोड कोड नंबर பின் பின்கோடு கோடு அஞ்சல் குறியீடு')
 CITY_WORD = _words('city town सिटी शहर சிட்டி நகரம்')
 CITY_NAMED = _words('bank mall hospital centre center light plaza market tower school bus walk square')  # "City Bank" is not a city.
 REGION_WORD = _words('district dist zila jila zilla tehsil taluka taluk state जिला ज़िला तहसील तालुका राज्य மாவட்டம் வட்டம் மாநிலம்')
-STREET = _words("""road rd street st lane marg nagar colony sector block phase gali galli mohalla muhalla society apartment
+STREET = _words("""court residences road rd street st lane marg nagar colony sector block phase gali galli mohalla muhalla society apartment
 apartments apt tower towers villa vihar enclave layout cross floor flat house plot bazaar bazar market puram chawl residency heights
 building lines complex village gaon chowk shop ward quarter quarters highway bypass salai theru avenue extension estate wing
 रोड सड़क मार्ग गली नगर कॉलोनी कालोनी मोहल्ला मुहल्ला सेक्टर ब्लॉक सोसाइटी सोसायटी अपार्टमेंट अपार्टमेंट्स टावर विला विहार मंजिल मंज़िल
@@ -60,11 +60,11 @@ NOT = _words("not isn't isnt")
 WRONG = _words('मत mat வேண்டாம் வேணாம் नहीं नही nahi nahin nhi illa illai இல்லை அல்ல இல்ல wrong incorrect galat गलत ग़लत தவறு தவறானது')
 BARE_NO = _words('no nope nah नहीं नही ना nahi nahin nhi இல்லை illa illai')
 RIGHT = _words('correct right sahi theek ok okay सही ठीक சரி சரியாக சரியானது')
-LEAD = _words("""that's thats there's well hmm um just note likho likhiye likhna likhen bhaiya bhai arre अरे भैया लिखो लिखिए लिखें it is it's its the my our your this that then use using these days nowadays currently in at to into from please pls ok okay yes haan han haanji ji actually sorry oh so and
+LEAD = _words("""ஒரு ek एक its place idea its that's thats there's well hmm um just note likho likhiye likhna likhen bhaiya bhai arre अरे भैया लिखो लिखिए लिखें it is it's its the my our your this that then use using these days nowadays currently in at to into from please pls ok okay yes haan han haanji ji actually sorry oh so and
 aur also mera meri mere hamara main mai hum log mujhe yeh ye hai ab abhi aajkal now i am i'm we have live stay of se sir madam
 आजकल मेरा मेरी मेरे हमारा हमारे मैं हम लोग मुझे यह ये वह है अब जी हाँ हां और से माफ़ कीजिए कृपया तो भाई என் எனது எங்கள் நான் இது அது ஆம் ஆமா ஆமாம் இப்போது மற்றும் மன்னிக்கவும்
 நாங்கள் நாம் எங்க enoda ennoda ippo naan naanga idhu""")
-TRAIL = _words("""liya lia li liye लिया लिये ली hai hain hoon hu ka ki ke mein me main par pe ko please ji thanks only now tha is and aur se rehta rehti rehte raha rahi rahe wala
+TRAIL = _words("""hoga hogi honge होगा होगी होंगे liya lia li liye लिया लिये ली hai hain hoon hu ka ki ke mein me main par pe ko please ji thanks only now tha is and aur se rehta rehti rehte raha rahi rahe wala
 है हैं हूँ हूं का की के में पर को जी था और से रहता रहती रहते ஆகும் தான் உள்ளது இருக்கிறது irukku dhan thaan sir madam bhai भाई""")
 CHATTER = _words("""confirm confirmed confirmation i we you he she they why what how when who where which maybe later will would can could should do don't dont did does change
 update deliver delivery delivered come coming call called want need wait check checking tell told said say already again parcel order package cash
@@ -112,6 +112,8 @@ MOVED = tuple(_regex(r'(?<!\S)(?:' + pattern + r')(?!\S)') for pattern in (
     r"(?:not|no longer) (?:at|in) (?:that|this|the old) (?:address|house|place)(?: any ?more| now)?", r"(?:live|living|stay|staying) (?:at|in) (?:a |my |our )?new (?:address|place|house|home|flat)(?: now)?",
     r"(?:naye|नए|नये) (?:address|pate|ghar|पते|घर|एड्रेस) (?:par|pe|mein|पर|में|पे)(?: (?:rehta|rehti|rehte|रहता|रहती|रहते))(?: (?:hoon|hu|hain|हूँ|हूं|हैं))?",
     r"(?:us|उस|is|इस|purane|पुराने) (?:address|pate|ghar|पते|घर) (?:se|से) (?:nikal|ja|निकल|जा) (?:gaye|chuke|गए|गये|चुके)(?: (?:hain|हैं))?",
+    r"(?:you have|aapke paas|आपके पास|உங்களிடம்|உங்ககிட்ட) (?:my |the |mera |मेरा |என் )?(?:old|purana|puraana|पुराना|பழைய) (?:flat|house|" + _ADDRESS + r')(?: (?:hai|है|இருக்கு|உள்ளது|இருக்கிறது))?',
+    r'(?:வீடு |வீட்டை )?(?:மாறினோம்|மாறினேன்|மாத்திட்டோம்|மாத்திட்டேன்|மாறியாச்சு)',
     r'(?:வேறு|புதிய) (?:முகவரியில்|வீட்டில்|இடத்தில்) (?:இருக்கிறேன்|இருக்கிறோம்|வசிக்கிறேன்|வசிக்கிறோம்)',
     r'(?:அந்த |பழைய )?வீட்டிலிருந்து (?:கிளம்பி\S*|மாறி\S*|வெளியேறி\S*)',
     r'(?:my |our )?(?:' + _HOUSE + '|' + _ADDRESS + r') (?:has |have )changed',
@@ -503,7 +505,7 @@ def draft_of(proposal):
 HOUSE = r'\d+[a-z]?(?:[/-]\d*[a-z]?)?'
 _HOUSE_LABEL = _regex(r'(?<!\S)(?:house|flat|door|plot|apartment|room|home|makaan|makan|ghar ka|ghar|मकान|घर का|घर|फ्लैट|फ़्लैट|प्लॉट|வீட்டு|வீடு|கதவு|பிளாட்|veettu|kadhavu)'
                       r' ?(?:number|no|num|nr|nambar|नंबर|नम्बर|न|எண்ணை|எண்|நம்பர்|நம்பரை|enn?)\.?(?!\S)')
-_HOUSE_TALK = _words("""liya diya gaya लिया लिये दिया गया गए is it it's its should be to change update correct correction wrong incorrect one right you wrote written have put but was ke kr badalkar badlo likha likhi i we not my the a please pls sorry no yes and of from instead actually make set new right
+_HOUSE_TALK = _words("""hoga होगा know idea remember forgot yaad याद पता தெரியாது தெரியல என்று போடுங்க place is my moved shifted liya diya gaya लिया लिये दिया गया गए is it it's its should be to change update correct correction wrong incorrect one right you wrote written have put but was ke kr badalkar badlo likha likhi i we not my the a please pls sorry no yes and of from instead actually make set new right
 hai hain nahi nahin nhi galat sahi hona chahiye kar karo do dijiye dena mera meri likho likhiye badal badlo se ko ka par
 के बदलकर लिखा है हैं नहीं नही गलत सही होना चाहिए कर करो दो दीजिए दीजिये मेरा मेरे लिखो लिखिए बदल बदलो बदलकर से को का की जगह माफ़ माफ कीजिए और
 என் எனது இல்லை அல்ல தவறு சரி சரியான ஆக என்று தான் மாற்றுங்கள் மாற்றவும் இருக்க வேண்டும் illa ennoda""")
@@ -593,10 +595,21 @@ def plausible(turn):
         value = turn.given.get(name)
         if not value:
             continue
+        said = value.split()
+        if len(said) > 2 and _fold(said[0]) in NEW and _fold(said[1]) in ADDRESS_NOUN | {'place'}:
+            said.pop(0)
+        while len(said) > 1 and _fold(said[0]) in _TALK | LEAD | ADDRESS_NOUN:
+            said.pop(0)  # "New place is 44 Lake Road" keeps only the road.
+        value = turn.given[name] = ' '.join(said)
         words = {_fold(word) for word in value.split()}
         timed = has_time_reference(value) and not words & STREET
-        if words & _TALK or name != 'line1' and (words & _PIN_TALK or any(char.isdigit() for char in value) and name == 'city') or timed:
+        if words & _TALK or words & (_PIN_TALK - {'one'}) or name != 'line1' and (words & _PIN_TALK or any(char.isdigit() for char in value) and name == 'city') or timed:
             del turn.given[name]
+    denied = [_fold(word) for word in turn.rejected.get('city', '').split()]
+    if any(word in _PIN_TALK - {'one'} or word.startswith(_norm('பின்கோ')) for word in denied):
+        del turn.rejected['city']  # "One digit of the PIN is wrong" says nothing about the city.
+        if 'pincode' not in turn.given:
+            turn.rejected['pincode'] = ''
     return turn
 
 
@@ -609,6 +622,8 @@ def compose(draft, current):
         base = {}  # A whole address was given, so the old landmark does not belong to it.
     elif ('city' in given or 'city' in draft['cleared']) and not same_place(given.get('city'), current.get('city')):
         base.pop('pincode', None)  # The old PIN code belongs to the old city.
+    elif 'city' not in given and given.get('pincode') and current.get('pincode') and given['pincode'][:2] != current['pincode'][:2]:
+        base.pop('city', None)  # The first two digits name the postal region, so this PIN code is not in the old city.
     if house and not given.get('line1'):
         given['line1'] = _with_house(base.pop('line1', None) or '', house)
     if region and given.get('city') and not well_known(given['city']):

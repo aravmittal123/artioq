@@ -266,6 +266,9 @@ async def prepare(gateway, awb, action, *, draft=None, language='en'):
     if desired == current and not draft['moved']:
         return None, outcome('address_same', language)  # Offering the address already on file would change nothing.
     if missing := missing_parts(draft, current):
+        # There is no point in asking for the city of a PIN code that the courier cannot reach.
+        if missing == ['city'] and (issue := await address_pin_issue(desired['pincode'], gateway)):
+            return None, outcome(issue, language)
         return None, address_question(missing, language, moved=draft['moved'])
     if any(len(value) > 200 for value in desired.values()):
         return None, outcome('address_missing', language)

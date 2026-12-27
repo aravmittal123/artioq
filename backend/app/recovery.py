@@ -439,11 +439,14 @@ def without_request(db, conversation, event, message, interpretation, current):
     if is_far(message):
         withdraw(db, conversation, current)
         return outcome('outside_window', language)
+    if pending and not on_address and has_words(simplify(message)) and '?' not in message:
+        withdraw(db, conversation, current)  # A time that was not understood may be a correction, so the old offer must not stand.
+        return outcome('declined', language)
     if is_question(message):
         return then(outcome('unknown_question', language))
     if pending and is_conditional(message):
         return then(outcome('condition', language))
-    if pending and not on_address and (withdraws(message) or has_words(simplify(message))):  # An unread time may be a correction.
+    if pending and not on_address and withdraws(message):
         withdraw(db, conversation, current)
         return outcome('declined', language)
     return None

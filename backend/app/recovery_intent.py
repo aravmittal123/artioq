@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from app.address_dialogue import STREET, has_moved
-from app.recovery_language import _CLOCK, SLOTS, find_date, find_days, find_slots, find_weekdays, has_term, is_contact_stop, simplify
+from app.recovery_language import _CLOCK, SLOTS, find_date, fix_typing, find_days, find_slots, find_weekdays, has_term, is_contact_stop, is_unsure, simplify
 from app.recovery_policy import STOP_PHRASES
 from app.recovery_talk import FAR
 
@@ -71,9 +71,9 @@ REFUSAL = re.compile(
     + r"|(?:^|[,.;!] ?|\bplease |\bpls |\bkindly |\bjust |want to |can you )(?:cancel|return) (?:it|(?:this|the|my)(?: (?:parcel|order|package|delivery|shipment))?)\b"
     r"|(?:^|[,.;!] ?|\bplease |\bpls |\bkindly |\bjust |\bwant to )cancel[.! ]*$|\b(?:send|take) (?:it|this|the (?:parcel|order|package)|(?:this|the) parcel) back\b"
     r"|\breturn (?:this |the |it )?(?:parcel |order )?to (?:origin|sender|the seller|seller)"
-    r"|\b(?:nahi|nahin) chahiye\b|\bcancel (?:kar|karo|kr)\w*|\bwapas (?:le ja|bhej|kar)\w*"
+    r"|\b(?:nahi|nahin) (?:chahiye|lena|lenge|lunga|lungi)\b|\bcancel (?:kar|karo|kr)\w*|\bwapas (?:le ja|bhej|kar)\w*"
     r"|\border (?:hi )?(?:nahi|nahin) kiya\b|\bmana kar (?:do|dijiye|raha|rahi)"
-    r'|नहीं चाहिए|(?:रद्द|कैंसिल) कर|वापस (?:ले जा|भेज|कर)|ऑर्डर (?:ही )?नहीं किया'
+    r'|नहीं (?:चाहिए|लेना|लेंगे|लूँगा|लूंगा|लूँगी|लूंगी)(?!\w)|(?:रद्द|कैंसिल) कर|वापस (?:ले जा|भेज|कर)|ऑर्डर (?:ही )?नहीं किया'
     r'|(?:பார்சல்|ஆர்டர்|பொருள்|இது|இனி)[^.,!]{0,20}வேண்டாம்|^வேண்டாம்$|ரத்து செய்|கேன்சல்|திருப்பி (?:அனுப்பு|அனுப்பி(?:விடு|டு|வை)|எடுத்து)'
     r'|ஆர்டர் செய்யவில்லை')
 # "Not today" and "do not cancel" are not refusals of the parcel.
@@ -110,12 +110,16 @@ _MEANT = re.compile(r"(?<!\w)(?:(?:mera |my )?matlab|(?:मेरा )?मतल
 _SAID = re.compile(r'(?<!\w)(?:kaha|bola|bataya|likha|कहा|बोला|बताया|लिखा) (?:tha|thi|था|थी)(?!\w)')
 
 
+# "Bring it by tonight" names the time. "I am away till Friday" does not.
+_BRING = re.compile(unicodedata.normalize('NFKC', r'(?:pahu(?:n)?cha|bhej|de do|de dena|le aa|deliver kar|पहुँचा|पहुंचा|भेज|दे दो|दे देना|ले आ|डिलीवर कर)'))
+
+
 def wanted_times(clause):
     """Split one clause into the words that name a wanted time and the words that name a refused one.
 
     "Tomorrow not morning, evening" refuses only the morning, so the day is kept.
     """
-    clause = _UNTIL.sub(' ', clause)
+    clause = clause if _BRING.search(clause) else _UNTIL.sub(' ', clause)
     if match := _IN_PLACE_OF.search(clause):
         return clause[match.end():], clause[:match.start()]
     if match := _INSTEAD_OF.search(clause):
@@ -171,13 +175,13 @@ def says_language(text):
     return bool(re.search(r'[\u0900-\u097f\u0b80-\u0bff]', value) or HINGLISH.search(value) or TANGLISH.search(value) or ENGLISH.search(value))
 
 
-_NO_WAIT = re.compile(r'^(?:no|nahi|nahin|nhi|नहीं|नही|இல்லை)[ ,]+(?:no[ ,]+)?(?:wait|sorry|actually|i mean|make it|ruko|रुको)[ ,]+')
+_NO_WAIT = re.compile(r'^(?:(?:are|arre|arey|oh|अरे|ஐயோ|அய்யோ)[ ,]+)?(?:no|nahi|nahin|nhi|नहीं|नही|இல்லை)[ ,]+(?:no[ ,]+)?(?:yaar|yar|bhai|bro|यार|भाई|wait|sorry|actually|i mean|make it|ruko|रुको)[ ,]+')
 
 
 def interpret(text: str, *, collecting_slot: bool = False) -> Interpretation:
     # The "no" in "house no is missing" means number, not refusal.
     normalized = re.sub(r'\b(house|flat|plot|door|room|shop|building|block|lane|street|gali|phone|contact|h) no\b',
-                        r'\1 number', simplify(text)).strip(' .!?।')
+                        r'\1 number', fix_typing(simplify(text))).strip(' .!?।')
     # "No wait, Friday evening" replaces what was said. It does not rule out Friday.
     normalized = _NO_WAIT.sub('', normalized)
     language = 'en'
@@ -195,6 +199,8 @@ def interpret(text: str, *, collecting_slot: bool = False) -> Interpretation:
     if is_explicit_refusal(text):
         return Interpretation(primary=Intent.REFUSAL, secondary=[], negated=[],
                               language=language, needs_clarification=False)
+    if is_unsure(text):
+        return Interpretation(primary=Intent.UNKNOWN, secondary=[], negated=[], language=language, needs_clarification=True)
     positive, negated = [], []
     clauses = [part for part in re.split(r'[,;।.!?](?:\s+|$)|\b(?:but|instead(?! of)|so|please|lekin)\b|लेकिन|ஆனால்', normalized)
                if part and part.strip()]
