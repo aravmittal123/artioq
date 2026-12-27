@@ -4,7 +4,7 @@
 
 ## Conversation audit, local, evening of 27 December
 
-914 passed, 0 failed, 0 skipped on `7e462ec`, on PostgreSQL 16 with stand-ins for every outside service. Conversations that the code had not seen passed 478 of 500, 426 of 500, 58 of 80 and 28 of 40 on their first run. The causes were then fixed. Defects, limits and speed are in [the adversarial evaluation](ADVERSARIAL_EVALUATION.md). The pilot replay was not repeated, because the pilot file is not in the repository. Nothing in this section has run on the live site.
+918 passed, 0 failed, 0 skipped on `101ed37`, on PostgreSQL 16 with stand-ins for every outside service. Conversations that the code had not seen passed 478 of 500, 426 of 500, 58 of 80 and 28 of 40 on their first run. The causes were then fixed. Defects, limits and speed are in [the adversarial evaluation](ADVERSARIAL_EVALUATION.md). The pilot replay was not repeated, because the pilot file is not in the repository. Nothing in this section has run on the live site.
 
 The rest of this report describes the earlier revisions it names.
 

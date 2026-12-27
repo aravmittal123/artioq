@@ -81,7 +81,7 @@ More in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | Check | Result | Kind |
 | --- | --- | --- |
-| Automated tests | 914 passed, 0 failed, 0 skipped, 27 December | Local PostgreSQL with stand-ins |
+| Automated tests | 918 passed, 0 failed, 0 skipped, 27 December | Local PostgreSQL with stand-ins |
 | Conversations the code had not seen, [first run](docs/ADVERSARIAL_EVALUATION.md) | 478 of 500, 426 of 500, 58 of 80 and 28 of 40, in four languages. Fixed since. | **Simulated courier** |
 | Pilot replay | 300 of 300 conversations, 152 of 152 change details | **Simulated courier** |
 | Pilot replay with a courier that fails at random | 251 of 300 with write retries off, 300 of 300 with them on. No duplicate changes. | **Simulated courier** |
