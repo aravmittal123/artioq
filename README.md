@@ -4,7 +4,7 @@
 
 Artioq turns failed cash-on-delivery parcels into second chances. It reads failed deliveries from the Dellivery TMS, talks to the customer in English, Hindi, Hinglish or Tamil, and turns the reply into one exact, confirmed change. It then reads the courier's own record before calling the change done.
 
-**[Open the live site](https://artioq.onrender.com)** · **[Judge guide](docs/JUDGE_GUIDE.md)** · **[Architecture](ARCHITECTURE.md)** · **[API](docs/API.md)** · **[Test evidence](docs/FINAL_ACCEPTANCE_REPORT.md)**
+**[Open the live site](https://artioq.onrender.com)** ([same site on Vercel](https://artioq.vercel.app)) · **[Judge guide](docs/JUDGE_GUIDE.md)** · **[Architecture](ARCHITECTURE.md)** · **[API](docs/API.md)** · **[Test evidence](docs/FINAL_ACCEPTANCE_REPORT.md)**
 
 ![Landing page](docs/screenshots/landing.png)
 
@@ -134,7 +134,7 @@ npm --prefix frontend run build
 
 ## Deployment
 
-One free Render service runs the API and the site. Neon holds the data. cron-job.org calls the job endpoint. Steps, settings and rollback are in [the production guide](docs/PRODUCTION_ENVIRONMENT.md).
+One free Render service runs the API and the site. Vercel serves a second copy of the site and [forwards its API calls](docs/VERCEL_DEPLOYMENT.md) to Render. Neon holds the data. cron-job.org calls the job endpoint. Steps, settings and rollback are in [the production guide](docs/PRODUCTION_ENVIRONMENT.md).
 
 ## Security and privacy
 
