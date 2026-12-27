@@ -12,6 +12,7 @@ import pytest
 from app.address_dialogue import has_moved, read_turn
 from app.db import engine
 from app.recovery import INDIA_TIME
+from app.recovery_copy import outcome
 from app.recovery_intent import interpret
 from app.recovery_policy import decide_turn
 from conversation_lab import Chat as LabChat, WEDNESDAY, laboratory
@@ -62,6 +63,13 @@ def test_a_move_survives_another_topic(open_chat, language):
     assert not any(old in reply for reply in replies for old in OLD_ADDRESS), replies
     chat.say(YES[language])
     assert chat.writes[0][1]['pincode'] == pin and chat.writes[0][1]['line1'] == street
+
+
+@pytest.mark.parametrize('language,state', [('en', 'Rajasthan'), ('hi', 'राजस्थान'), ('hinglish', 'Rajasthan'), ('ta', 'தமிழ்நாடு')])
+def test_a_customer_who_gives_another_part_is_not_told_that_nothing_was_understood(open_chat, language, state):
+    chat = open_chat(reason='ADDRESS_ISSUE', language=language)
+    replies = chat.talk(MOVES[language][0], YES[language], state)
+    assert replies[2] != outcome('stuck', language) and chat.writes == []
 
 
 # A yes counts only for the offer last shown

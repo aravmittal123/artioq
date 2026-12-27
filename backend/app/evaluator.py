@@ -219,6 +219,7 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
     # Two different addresses are stored as the same words, so replies from before the open offer do not count.
     since = shown.created_at if shown and shown.confirmation_status == 'pending' else None
     earlier = [words for words, at in said if since is None or at >= since]
+    told = draft_of(shown)['given'] if shown and shown.action == 'address' else {}
     result = await _take_turn(db, conversation, event, shipment, key, message, channel=channel, confirmable=confirmable,
                               proposal=shown, last_address=next((row for row in proposals if row.action == 'address'), None),
                               last_reply=said[0].protected_text if said else None)
@@ -234,6 +235,8 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
         return result
     reply, current = result.reply, current_proposal(db, conversation)
     offered = current is not None and current.confirmation_status == 'pending'
+    if repeated and current and current.action == 'address' and draft_of(current)['given'] != told:
+        repeated = False  # The customer gave another part of the address, so the conversation is moving on.
     if repeated and (conversation.revision == revision or not offered):
         # The same reply for the third time helps nobody. A person is asked to look, and the customer may still go on.
         reply = outcome('stuck', conversation.language)
