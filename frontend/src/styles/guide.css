@@ -1,0 +1,51 @@
+/* Evaluation guide. Every drawing's plain style is its finished picture. Motion is added on top and can be removed. */
+.tour-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px 24px; flex-wrap: wrap; } .tour-head h2 { font-size: 18px; }
+.tour-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.tour-steps li { position: relative; display: flex; flex-direction: column; overflow: hidden; transition: border-color var(--fast), background var(--fast); } .tour-steps li:hover { border-color: var(--brand); background: var(--raised); }
+.tour-steps li:has(a:focus-visible) { outline: 2px solid var(--brand-strong); outline-offset: 2px; } .tour-steps a:focus-visible { outline: 0; }
+.tour-text { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; padding: 16px 18px 18px; } .tour-text > b { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; font-size: 14px; }
+.tour-text h3 { font-size: 16px; line-height: 28px; } .tour-text p { color: var(--muted); font-size: 14.5px; } .tour-text a::after { content: ''; position: absolute; inset: 0; }
+.ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .ways > div { padding: 2px 22px; border-left: 1px solid var(--border); } .ways > div:first-child { padding-left: 0; border: 0; } .ways > div:last-child { padding-right: 0; }
+.ways dt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; font-weight: 600; } .ways dd { color: var(--muted); max-width: 58ch; }
+.documents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .documents a { display: flex; align-items: center; gap: 11px; height: 100%; min-height: 48px; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-small); transition: background var(--fast), border-color var(--fast); }
+.documents a:hover { background: var(--hover); border-color: var(--brand); } .documents span { flex: 1; min-width: 0; }
+
+.scene { display: block; width: 100%; height: auto; background: var(--page); border-bottom: 1px solid var(--border); --loop: 9s; --ease: cubic-bezier(.2, .7, .3, 1); }
+.scene text { fill: var(--text); font-size: 12px; font-weight: 500; } .scene .strong { font-weight: 600; } .scene .soft { fill: var(--muted); } .scene .ink { color: var(--muted); }
+.scene .panel { fill: var(--surface); stroke: var(--border-strong); } .scene .strong-edge { stroke: var(--brand); } .scene .paper { fill: var(--page); } .scene .line { fill: var(--border-strong); } .scene .tape { fill: var(--brand); } .scene .bright { fill: var(--muted); }
+.scene .track { fill: none; stroke: var(--border-strong); stroke-width: 1.5; } .scene .off { stroke-dasharray: 3 5; } .scene .rail { fill: none; stroke: var(--brand); stroke-width: 2; stroke-dasharray: 1; }
+.scene .customer { fill: var(--brand-soft); } .scene .operator { fill: var(--info-soft); } .scene .thumb { fill: var(--brand-soft); stroke: var(--brand); } .scene .lid-top { fill: var(--raised); stroke: var(--border-strong); }
+.scene [data-tone=good] { --tone: var(--good); --soft: var(--good-soft); } .scene [data-tone=warn] { --tone: var(--warn); --soft: var(--warn-soft); } .scene [data-tone=bad] { --tone: var(--bad); --soft: var(--bad-soft); }
+.scene [data-tone=info] { --tone: var(--info); --soft: var(--info-soft); } .scene [data-tone=brand] { --tone: var(--brand-strong); --soft: var(--brand-soft); } .scene [data-tone=neutral] { --tone: var(--muted); --soft: var(--neutral-soft); }
+.scene .tone-soft { fill: var(--soft); } .scene text.tone-text { fill: var(--tone); } .scene .tone-line { color: var(--tone); stroke: var(--tone); fill: none; }
+.scene .signal, .scene .packet { fill: var(--brand-strong); } .scene .ping { fill: none; stroke: var(--brand-strong); stroke-width: 1.5; } .scene .typing-dot { fill: var(--brand-strong); }
+.scene .bar { fill: var(--chart-2); } .scene .trend { fill: none; stroke: var(--chart-3); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; } .scene .sheet { fill: var(--raised); stroke: var(--border-strong); } .scene .tray { fill: var(--page); stroke: var(--border-strong); }
+.scene .before, .scene .table, .scene .signal, .scene .ping, .scene .packet { opacity: 0; } .scene .lid { transform: rotate(-24deg); }
+.scene :is(.enter, .before, .after, .ping, .bar, .lost, .found, .saved) { transform-box: fill-box; transform-origin: center; } .scene .bar { transform-origin: bottom; } .scene .lid { transform-box: fill-box; transform-origin: left bottom; }
+
+.scene .enter { animation: scene-enter var(--loop) var(--ease) var(--d, 0s) infinite backwards; } @keyframes scene-enter { 0% { opacity: 0; transform: translate(var(--x, 0), var(--y, 0)); } 7%, 82% { opacity: 1; transform: none; } 88%, 100% { opacity: 0; transform: none; } }
+.scene .before { animation: scene-before var(--loop) linear var(--d, 0s) infinite backwards; } @keyframes scene-before { 0%, 27% { opacity: 1; } 30%, 100% { opacity: 0; } }
+.scene .after { animation: scene-after var(--loop) var(--ease) var(--d, 0s) infinite backwards; } @keyframes scene-after { 0%, 29% { opacity: 0; transform: scale(.94); } 34%, 82% { opacity: 1; transform: none; } 88%, 100% { opacity: 0; transform: none; } }
+.scene .lid { animation: scene-lid var(--loop) var(--ease) infinite; } @keyframes scene-lid { 0%, 3% { transform: none; } 10%, 90% { transform: rotate(-24deg); } 97%, 100% { transform: none; } }
+.scene .rail { animation: scene-rail var(--loop) var(--ease) infinite; } @keyframes scene-rail { 0%, 9% { stroke-dashoffset: 1; opacity: 1; } 30%, 86% { stroke-dashoffset: 0; opacity: 1; } 92% { stroke-dashoffset: 0; opacity: 0; } 100% { stroke-dashoffset: 1; opacity: 0; } }
+.scene .signal { animation: scene-signal 4.8s ease-in-out var(--d) infinite backwards; } @keyframes scene-signal { 0% { opacity: 0; transform: none; } 6% { opacity: 1; } 28% { opacity: 1; transform: translate(var(--x), var(--y)); } 34% { opacity: 1; transform: translate(var(--x), var(--y)); } 56% { opacity: 1; transform: none; } 60%, 100% { opacity: 0; transform: none; } }
+.scene .ping { animation: scene-ping 4.8s ease-out var(--d) infinite backwards; } @keyframes scene-ping { 0%, 27% { opacity: 0; transform: none; } 29% { opacity: .9; transform: none; } 48%, 100% { opacity: 0; transform: scale(1.5); } }
+[data-scene=takeover] .thumb { animation: scene-control var(--loop) var(--ease) .8s infinite backwards; } @keyframes scene-control { 0%, 26% { transform: translateX(-100px); } 32%, 84% { transform: none; } 90%, 100% { transform: translateX(-100px); } }
+.scene .view { animation: scene-view var(--loop) var(--ease) infinite; } @keyframes scene-view { 0%, 52% { transform: none; } 57%, 93% { transform: translateX(54px); } 98%, 100% { transform: none; } }
+.scene .chart { animation: scene-chart var(--loop) linear infinite; } @keyframes scene-chart { 0%, 52% { opacity: 1; } 56%, 100% { opacity: 0; } }
+.scene .table { animation: scene-table var(--loop) linear infinite; } @keyframes scene-table { 0%, 54% { opacity: 0; } 58%, 93% { opacity: 1; } 98%, 100% { opacity: 0; } }
+.scene .bar { animation: scene-bar var(--loop) var(--ease) var(--d) infinite backwards; } @keyframes scene-bar { 0% { transform: scaleY(0); } 9%, 60% { transform: none; } 90%, 100% { transform: scaleY(0); } }
+.scene .trend { stroke-dasharray: 1; animation: scene-trend var(--loop) var(--ease) infinite; } @keyframes scene-trend { 0%, 10% { stroke-dashoffset: 1; opacity: 0; } 11% { opacity: 1; } 28%, 100% { stroke-dashoffset: 0; opacity: 1; } }
+.scene .typing-dot { animation: scene-type 700ms ease-in-out var(--d) infinite alternate; } @keyframes scene-type { to { opacity: .25; } }
+.scene .send { animation: scene-send var(--loop) ease-in-out infinite; } @keyframes scene-send { 0%, 4% { opacity: 1; transform: none; } 17% { opacity: 1; transform: translateX(196px); } 18%, 100% { opacity: 0; transform: translateX(196px); } }
+.scene .answer { animation: scene-answer var(--loop) ease-in-out infinite; } @keyframes scene-answer { 0%, 20% { opacity: 0; transform: none; } 21% { opacity: 1; transform: none; } 28% { opacity: 1; transform: translateX(-98px); } 30%, 100% { opacity: 0; transform: translateX(-98px); } }
+.scene .read { animation: scene-read var(--loop) ease-in-out infinite; } @keyframes scene-read { 0%, 41% { opacity: 0; transform: none; } 42% { opacity: 1; transform: none; } 51% { opacity: 1; transform: translateX(196px); } 60% { opacity: 1; transform: translateX(98px); } 62%, 100% { opacity: 0; transform: translateX(98px); } }
+.scene .saved { animation: scene-saved var(--loop) var(--ease) infinite; } @keyframes scene-saved { 0%, 17% { opacity: 0; transform: scale(.6); } 20%, 92% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+.scene .lost { animation: scene-lost var(--loop) var(--ease) infinite; } @keyframes scene-lost { 0%, 28% { opacity: 0; transform: scale(.8); } 32%, 92% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+.scene .found { animation: scene-found var(--loop) var(--ease) infinite; } @keyframes scene-found { 0%, 60% { opacity: 0; transform: scale(.8); } 64%, 92% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+
+.tour-steps[data-paused=true] .scene * { animation: none; }
+@media (prefers-reduced-motion: reduce) { .scene * { animation: none !important; } .motion-toggle { display: none; } }
+@media (max-width: 1280px) { .tour-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .ways, .documents { grid-template-columns: minmax(0, 1fr); } .ways > div, .ways > div:first-child, .ways > div:last-child { padding: 14px 0; border: 0; } .ways > div + div:nth-child(n) { border-top: 1px solid var(--border); } .ways > div:first-child { padding-top: 0; } .ways > div:last-child { padding-bottom: 0; } }
+@media (max-width: 640px) { .tour-steps { grid-template-columns: minmax(0, 1fr); } .tour-steps .scene { max-height: 210px; } }

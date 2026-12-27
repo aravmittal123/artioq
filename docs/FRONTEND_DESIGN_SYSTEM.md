@@ -24,6 +24,7 @@ Text uses Geist, with Noto Sans Devanagari and Noto Sans Tamil for Hindi and Tam
 | `ui/kit.tsx` | PageHeader, Card, StatusBadge, CaseBadge, EmptyState, ErrorState, LoadingSkeleton, Notice, Tooltip, Freshness, SearchBox, Segments, Tabs, Drawer, ConfirmationDialog, Toast, ErrorBoundary |
 | `ui/charts.tsx` | ChartCard with a table view, DataTable, TrendChart, BarList, Funnel, ShareBar |
 | `ui/case.tsx` | Timeline, Journey, chat Thread, PolicyChecks, Offer |
+| `ui/scenes.tsx` | The small looping drawings on the evaluation guide |
 | `pages/shell.tsx` | Sidebar, top bar, command search, demo banner, workspace context |
 | `lib/api.ts` | Session, typed requests, and a small cache that shares, cancels and refreshes reads |
 
@@ -34,7 +35,7 @@ Text uses Geist, with Noto Sans Devanagari and Noto Sans Tamil for Hindi and Tam
 - Simulated things say so where they are shown.
 - An unknown number reads "No data". It is never shown as zero.
 - Times are in IST.
-- Motion takes 160 to 240 ms and shows a change of state. It is off when the system asks for reduced motion.
+- Motion takes 160 to 240 ms and shows a change of state. It is off when the system asks for reduced motion. The evaluation guide is the one exception: its drawings loop, hold no data and can be paused.
 - Dialogs and drawers use the native `<dialog>`, which keeps focus inside and closes with Escape.
 - Nothing may be inlined as a `data:` address in CSS. The production content policy blocks it.
 
