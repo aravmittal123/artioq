@@ -2,7 +2,13 @@
 
 27 December 2026. The live site ran `a7b12fe` during every hosted check. Revision `36c1f0b` adds the public chat page and does not change the recovery engine. The local tests ran on `68a462a`. Voice stayed off. No real shipment was changed and nobody was contacted.
 
-## Automated tests, local
+## Conversation audit, local, evening of 27 December
+
+914 passed, 0 failed, 0 skipped on `7e462ec`, on PostgreSQL 16 with stand-ins for every outside service. Conversations that the code had not seen passed 478 of 500, 426 of 500, 58 of 80 and 28 of 40 on their first run. The causes were then fixed. Defects, limits and speed are in [the adversarial evaluation](ADVERSARIAL_EVALUATION.md). The pilot replay was not repeated, because the pilot file is not in the repository. Nothing in this section has run on the live site.
+
+The rest of this report describes the earlier revisions it names.
+
+## Automated tests, local, `68a462a`
 
 733 passed, 0 failed, 0 skipped, on PostgreSQL 16 with stand-ins for every outside service. That includes 56 address correction cases and 41 scheduling cases. The pilot replay was not repeated. Its 300 of 300 is from `efb3621`, used a simulated courier, and does not predict accuracy on hidden tests.
 

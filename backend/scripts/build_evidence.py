@@ -5,7 +5,7 @@ Usage: python backend/scripts/build_evidence.py REPLAY_DIR INTENT_JSON JUNIT_XML
        python backend/scripts/build_evidence.py --tests JUNIT_XML...
 
 --tests replaces the automated rows only. The rows it replaces move to `earlier`, and every other result keeps its own
-date and revision. `observed`, `telegram` and `performance` are measurements written by hand, so both forms keep them.
+date and revision. `observed`, `adversarial`, `telegram` and `performance` are measurements written by hand, so both forms keep them.
 """
 import json
 import subprocess
@@ -19,6 +19,7 @@ OUTPUT = ROOT / 'backend/app/evidence/evaluation.json'
 WRITES = ('reattempt', 'address_update', 'prepaid', 'rto')
 GROUPS = {
     'Evaluator API contract': ('test_evaluator',), 'Courier client, sync, write-back and PIN codes': ('tms', 'serviceability'),
+    'Adversarial conversations, addresses and random checks': ('regressions', 'properties', 'address_dialogue'),
     'Language and unseen phrasing': ('unseen', 'recovery_intent', 'nvidia'), 'Guest access and workspace isolation': ('guest_demo', 'web_security', 'foundation'),
     'Telegram, with a stand-in for its servers': ('telegram',),
     'Voice, with a stand-in for Sarvam': ('voice', 'sarvam'), 'Recovery rules, web chat and brand policies': ('recovery_policy', 'customer_chat', 'brand_policy'),
@@ -125,7 +126,7 @@ def main(replay, intent, *reports):
     ]
     suites += automated(reports, revision)
     # Hand-written rows for checks this script cannot run.
-    suites += [row for row in before['suites'] if row['group'] == 'observed']
+    suites += [row for row in before['suites'] if row['group'] in ('observed', 'adversarial')]
     suites.append(suite('voice-live', 'live', 'Genuine phone call through Sarvam', 'live', 'Not run', None, None, None, None, None, None,
                         'Voice is turned off. No genuine call has been placed.', 'docs/VOICE_LIVE_VERIFICATION.md'))
     evidence = {
