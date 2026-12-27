@@ -4,11 +4,12 @@ from datetime import date
 import httpx
 import pytest
 
+from app import tms
 from app.tms import Attempt, Event, Gateway, TMSError, UncertainWrite, retry_after
 
 
 @pytest.mark.parametrize('scenario,category,attempts', [
-    ('unauthorized', 'authentication', 1),
+    ('unauthorized', 'authentication', 2),  # once at each sandbox address
     ('forbidden', 'authorization', 1),
     ('server_error', 'transient', 4),
     ('malformed', 'invalid_schema', 1),
@@ -133,3 +134,50 @@ def test_lost_write_response_is_not_retried():
         assert calls == ['POST', 'GET']
 
     asyncio.run(run())
+
+
+STATE = {'awb': 'awb-1', 'status': 'NDR', 'next_attempt': {'date': '2026-12-28', 'slot': 'evening'}}
+
+
+@pytest.mark.parametrize('issuer', [tms.BASE, tms.OTHER_BASE])
+def test_a_key_works_at_the_sandbox_address_that_issued_it(issuer, monkeypatch):
+    monkeypatch.setattr(tms, 'other_keys', set())
+    hosts, writes = [], []
+
+    def handler(request):
+        hosts.append(f'https://{request.url.host}')
+        if hosts[-1] != issuer:
+            return httpx.Response(401)
+        if request.method == 'POST':
+            writes.append(request.headers['Idempotency-Key'])
+        return httpx.Response(200, json=STATE)
+
+    async def run(write_first):
+        async with Gateway('judge-key', Budget(), transport=httpx.MockTransport(handler)) as gateway:
+            if write_first:
+                await gateway.reattempt('awb-1', Attempt(date=date(2026, 12, 28), slot='evening'), 'op-1')
+            assert (await gateway.get_shipment('awb-1')).next_attempt.slot == 'evening'
+
+    asyncio.run(run(True))
+    assert writes == ['op-1']
+    assert hosts == ([issuer] * 2 if issuer == tms.BASE else [tms.BASE, issuer, issuer])
+    hosts.clear()
+    asyncio.run(run(False))
+    assert hosts == [issuer]
+
+
+def test_a_lost_write_is_never_sent_to_the_other_address(monkeypatch):
+    monkeypatch.setattr(tms, 'other_keys', set())
+    hosts = []
+
+    def handler(request):
+        hosts.append(request.url.host)
+        raise httpx.ReadTimeout('lost', request=request)
+
+    async def run():
+        async with Gateway('judge-key', Budget(), transport=httpx.MockTransport(handler)) as gateway:
+            with pytest.raises(UncertainWrite):
+                await gateway.reattempt('awb-1', Attempt(date=date(2026, 12, 28), slot='evening'), 'op-1')
+
+    asyncio.run(run())
+    assert hosts == [httpx.URL(tms.BASE).host]

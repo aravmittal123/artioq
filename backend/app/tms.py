@@ -1,5 +1,6 @@
 """Transport for the verified Dellivery sandbox contract."""
 import asyncio
+import hashlib
 import logging
 import random
 import time
@@ -14,6 +15,8 @@ from pydantic import AwareDatetime, BaseModel, Field, ValidationError, model_val
 from app.config import settings
 
 BASE = 'https://d2fx6o52qv8n2b.cloudfront.net'
+# The competition brief names a second sandbox address. Each address accepts only the keys it issued.
+OTHER_BASE = 'https://em6eedf3kv.ap-south-1.awsapprunner.com'
 logging.getLogger('httpx').setLevel(logging.WARNING)
 logging.getLogger('httpcore').setLevel(logging.WARNING)
 
@@ -100,6 +103,10 @@ def retry_after(value: str | None) -> float:
     return 60
 
 
+# Hashes of keys that OTHER_BASE accepted, so later requests start there. Losing it costs one extra request.
+other_keys: set[str] = set()
+
+
 class Gateway:
     def __init__(self, api_key, budget, *, transport=None, deadline=25, jitter=random.uniform, observe=None):
         if not api_key:
@@ -108,8 +115,9 @@ class Gateway:
         self.deadline = deadline
         self.jitter = jitter
         self.observe = observe
+        self.key_id = hashlib.sha256(api_key.encode()).hexdigest()
         self.client = httpx.AsyncClient(
-            base_url=BASE, headers={'Authorization': f'Bearer {api_key}'},
+            base_url=OTHER_BASE if self.key_id in other_keys else BASE, headers={'Authorization': f'Bearer {api_key}'},
             follow_redirects=False, trust_env=False, transport=transport,
             timeout=httpx.Timeout(connect=4, read=7, write=5, pool=3),
             limits=httpx.Limits(max_connections=8, max_keepalive_connections=4),
@@ -121,12 +129,39 @@ class Gateway:
     async def __aexit__(self, *_):
         await self.client.aclose()
 
-    async def _request(self, method, path, schema, *, bulk=False, before_dispatch=None, **kwargs):
+    async def _request(self, method, path, schema, **options):
+        """Send a request. If the address does not know the key, send it once to the other address."""
+        until = time.monotonic() + self.deadline
+        try:
+            return await self._send(method, path, schema, until=until, **options)
+        except UncertainWrite:
+            raise
+        except TMSError as error:
+            # 401 means nothing was read or changed, so even a write can go to the other address.
+            if error.category != 'authentication':
+                raise
+        first = self.client.base_url
+        self.client.base_url = BASE if first.host == httpx.URL(OTHER_BASE).host else OTHER_BASE
+        try:
+            result = await self._send(method, path, schema, until=until, **options)
+        except TMSError as error:
+            if error.category == 'authentication':
+                self.client.base_url = first
+            raise
+        if self.client.base_url.host == httpx.URL(OTHER_BASE).host:
+            if len(other_keys) >= 10_000:
+                other_keys.clear()
+            other_keys.add(self.key_id)
+        else:
+            other_keys.discard(self.key_id)
+        return result
+
+    async def _send(self, method, path, schema, *, until, bulk=False, before_dispatch=None, **kwargs):
         writing = method == 'POST'
         dispatched = uncertain = False
         attempts = 4 if not writing or settings().tms_retry_writes else 1
         try:
-            async with asyncio.timeout(self.deadline):
+            async with asyncio.timeout(until - time.monotonic()):
                 for number in range(attempts):
                     await self.budget.acquire(bulk=bulk)
                     if before_dispatch is not None:

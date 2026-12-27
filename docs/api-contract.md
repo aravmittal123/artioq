@@ -2,6 +2,8 @@
 
 Verified against the live sandbox on 23 Dec 2026: https://d2fx6o52qv8n2b.cloudfront.net/ . The key is stored locally outside Git. Do not paste it into issues, logs, or chat.
 
+The competition brief names a second address, https://em6eedf3kv.ap-south-1.awsapprunner.com . It has the same documentation, but on 27 Dec 2026 a key it issued was refused by the first address with HTTP 401. Artioq accepts keys from both: after a 401 it repeats the request once at the other address and then stays there for that key.
+
 ## Documented contract
 
 Authentication: `Authorization: Bearer <key>`. `POST /v1/sandbox/tenants` with JSON `{"name":"Artioq development"}` issued a tenant ID and API key. The documentation states 30 requests/minute/key, HTTP 429 with `Retry-After`, intermittent 5xx responses, and `Idempotency-Key` on writes.
