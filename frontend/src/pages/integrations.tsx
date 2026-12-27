@@ -5,6 +5,7 @@ import { Component, CourierReport, Evidence, SystemStatus } from '../lib/types'
 import { Card, ErrorState, Freshness, LoadingSkeleton, Notice, PageHeader, StatusBadge } from '../ui/kit'
 import { Reality } from '../ui/reality'
 import { TelegramPanel } from '../ui/telegram'
+import { WebTestPanel } from '../ui/webtest'
 import { useWorkspace } from './shell'
 
 type Owner = { report: CourierReport; events_stored: number; uncertain_writes: number; reconciled_operations: number }
@@ -64,6 +65,7 @@ export default function Integrations() {
     </div>
     <div className="integrations">{parts.map(([key, name, text]) => { const part = status[key] as Component
       return <section className="card integration" key={key}><div className="row between"><h2>{name}</h2><StatusBadge value={part.state}>{stateNames[part.state]}</StatusBadge></div><p>{text[part.state] ?? 'No further detail.'}</p>{part.observed_at && <p>Observed {ago(part.observed_at)}</p>}</section> })}</div>
+    {!guest && <WebTestPanel base={base} admin={role === 'admin'} />}
     {!guest && <TelegramPanel base={base} admin={role === 'admin'} />}
     <Card title="How it fits together" description="Choose a step to see what it does and where it lives in the code.">
       <ol className="flow">{flow.map(item => { const part = item.component === 'courier' ? { state: courier.state } : item.component ? status[item.component] as Component : null

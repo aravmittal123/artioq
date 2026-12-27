@@ -21,7 +21,8 @@ export type Stage = { key: string; status: 'done' | 'current' | 'waiting' | 'sto
 export type Case = Row & {
   shipment_status: string; opted_out: boolean; has_older_messages: boolean; messages: Message[]
   proposal: { id: string; action: string; confirmation: string; operation: string | null; created_at: string | null; details: Record<string, string | null> } | null
-  timeline: JourneyEvent[]; stages: Stage[]; checks: { key: string; passed: boolean | null }[]; human_requested: boolean; played: boolean
+  timeline: JourneyEvent[]; stages: Stage[]; checks: { key: string; passed: boolean | null }[]; human_requested: boolean; played: boolean; web_test: boolean
+  courier: 'sandbox' | 'simulated' | null
   telegram: { status: 'waiting' | 'connected' | 'closed' | 'expired'; tester: string | null; connected_at: string | null; expires_at: string } | null
   simulated_courier: { changes_received: number; answering: boolean; status: string; payment_mode: string | null; next_attempt: { date: string; slot: string } | null; opted_out: boolean } | null
 }

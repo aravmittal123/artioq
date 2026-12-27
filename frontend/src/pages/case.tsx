@@ -4,7 +4,7 @@ import { put, refreshAll, request, useQuery } from '../lib/api'
 import { at, label, slots, today } from '../lib/format'
 import { Link } from '../lib/router'
 import { Case } from '../lib/types'
-import { Journey, Offer, PolicyChecks, Thread, Timeline } from '../ui/case'
+import { CourierBadge, Journey, Offer, PolicyChecks, Thread, Timeline } from '../ui/case'
 import { Card, CaseBadge, ErrorState, LoadingSkeleton, Notice, StatusBadge, useAction } from '../ui/kit'
 import { useWorkspace } from './shell'
 import { VoiceEligibility } from './voice-live'
@@ -82,8 +82,8 @@ export function CaseView({ event }: { event: string }) {
   if (!record) return error ? <ErrorState error={error} retry={reload} /> : <LoadingSkeleton rows={6} height={56} text="Loading shipment" />
   const shown = offset && older.data ? older.data : record
   return <>
-    <div className="row between"><div><h2 ref={heading} tabIndex={-1} style={{ fontSize: 20, outline: 'none' }}>{record.awb}</h2><p className="muted">{record.brand}</p></div><div className="row"><CaseBadge state={record.state} uncertain={record.uncertain} optedOut={record.opted_out} />{record.human_requested && record.owner !== 'HUMAN' && <StatusBadge value="attention" tone="warn">Asked for a person</StatusBadge>}</div></div>
-    <Journey stages={record.stages} />
+    <div className="row between"><div><h2 ref={heading} tabIndex={-1} style={{ fontSize: 20, outline: 'none' }}>{record.awb}</h2><p className="muted">{record.brand}</p></div><div className="row"><CourierBadge courier={record.courier} /><CaseBadge state={record.state} uncertain={record.uncertain} optedOut={record.opted_out} />{record.human_requested && record.owner !== 'HUMAN' && <StatusBadge value="attention" tone="warn">Asked for a person</StatusBadge>}</div></div>
+    <Journey stages={record.stages} courier={record.courier} />
     <Card title="Recovery action" level="h3"><div className="stack"><Offer record={record} /><CourierActions record={record} /><PolicyChecks checks={record.checks} /></div></Card>
     <Card title="Conversation" level="h3" actions={<><Ownership record={record} />{guest && !record.played && record.conversation_id && !record.opted_out && <Link className="button compact" to={'/app/demo?case=' + event}><PlayCircle size={14} aria-hidden />Reply as customer</Link>}</>}>
       <div className="stack">{shown.messages.length ? <Thread messages={shown.messages} /> : <p className="muted">The customer has not been contacted yet.</p>}

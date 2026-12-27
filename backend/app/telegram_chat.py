@@ -10,30 +10,27 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from secrets import compare_digest, token_urlsafe
-from typing import Literal
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import delete, func, select, update
+from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app import evaluator
 from app.brand_policy import shipment_policy
 from app.config import settings
 from app.console_health import observe
 from app.db import SessionLocal, get_db
-from app.evaluator import VERIFIED, record_reply, recover_turn
+from app.evaluator import VERIFIED, keep_words, latest_message, newest_at, record_reply, recover_turn, told_already
 from app.models import (Conversation, Message, MessageDelivery, NDREvent, Proposal, Shipment, TelegramLink,
                         TelegramUpdate, TimelineEvent, User)
 from app.reconciliation_jobs import courier_linked
-from app.recovery import blocked
+from app.recovery import LONG_NUMBER, blocked
 from app.recovery_copy import opening, outcome
 from app.security import current_user, require_membership
 from app.state import transition
 from app.telegram import MessagingError, TelegramMessenger
-from app.tms import Page, TMSError
-from app.tms_sync import checkpoint, persist_page
+from app.web_chat_test import NewTest, sandbox_parcel
 from app.web_security import Throttle
 
 router = APIRouter(prefix='/api/v1')
@@ -46,10 +43,8 @@ STUCK = timedelta(minutes=3)
 MAX_WORDS = 2000
 sender_turns = Throttle(limit=20, seconds=60)
 stranger_replies = Throttle(limit=2, seconds=3600)
-new_tests = Throttle(limit=10, seconds=600)
 SECRET_FORM = re.compile(r'[A-Za-z0-9_-]{32,256}')
 START = re.compile(r'/start(?:@\w+)?(?:\s+(\S+))?\s*')
-LONG_NUMBER = re.compile(r'\+?\d(?:[ -]?\d){9,}')
 
 
 # Configuration
@@ -283,16 +278,7 @@ def connect_parcel(db, account, label, token):
 def reply(db, conversation, words):
     record_reply(db, conversation, words, 'telegram')
     db.flush()
-    return queue_reply(db, conversation, latest(db, conversation), words)
-
-
-def latest(db, conversation, *actors, after=None):
-    query = select(Message).where(Message.conversation_id == conversation.id, Message.tenant_id == conversation.tenant_id)
-    if actors:
-        query = query.where(Message.actor.in_(actors))
-    if after:
-        query = query.where(Message.created_at > after)
-    return db.scalar(query.order_by(Message.created_at.desc(), Message.id.desc()).limit(1))
+    return queue_reply(db, conversation, latest_message(db, conversation), words)
 
 
 def offer_was_seen(db, conversation, at):
@@ -300,29 +286,24 @@ def offer_was_seen(db, conversation, at):
     proposal = db.scalar(select(Proposal).where(
         Proposal.conversation_id == conversation.id, Proposal.tenant_id == conversation.tenant_id,
         Proposal.revision == conversation.revision))
-    message = latest(db, conversation, 'agent', 'operator')
+    message = latest_message(db, conversation, 'agent', 'operator')
     delivery = db.get(MessageDelivery, message.id) if message else None
     return bool(proposal and proposal.created_at and delivery and delivery.status == 'sent'
                 and message.created_at >= proposal.created_at and delivery.sent_at <= at)
 
 
 def take_turn(db, conversation, event, shipment, words, at):
-    previous = latest(db, conversation, 'agent', 'operator')
-    before = db.scalar(select(func.max(Message.created_at)).where(Message.conversation_id == conversation.id))
+    previous = latest_message(db, conversation, 'agent', 'operator')
+    before = newest_at(db, conversation)
     result = asyncio.run(recover_turn(
         db, conversation, event, shipment, settings().tms_api_key.get_secret_value(), words,
         channel='telegram', confirmable=offer_was_seen(db, conversation, at)))
     # The tester is approved and the parcel is disposable, so their words are kept, except long numbers.
     shown = LONG_NUMBER.sub('•••', words)
-    if spoken := latest(db, conversation, 'customer', after=before):
-        spoken.protected_text = shown
-    else:
-        db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id, actor='customer',
-                       channel='telegram', protected_text=shown))
-        db.flush()
-    if conversation.owner == 'HUMAN' and previous and (previous.actor == 'operator' or previous.protected_text == result.reply):
-        return None  # The customer was already told that a person is replying.
-    if recorded := latest(db, conversation, 'agent', after=before):
+    keep_words(db, conversation, shown, 'telegram', before)
+    if told_already(conversation, previous, result.reply):
+        return None
+    if recorded := latest_message(db, conversation, 'agent', after=before):
         return queue_reply(db, conversation, recorded, result.reply)
     return reply(db, conversation, result.reply)
 
@@ -349,13 +330,6 @@ def report_settled_change(tenant_id, operation_id):
 
 
 # Console
-
-class NewTest(BaseModel):
-    model_config = ConfigDict(extra='forbid')
-    language: Literal['en', 'hi', 'hinglish', 'ta'] = 'en'
-    reason: Literal['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'FUTURE_DELIVERY_REQUESTED', 'CUSTOMER_REFUSED',
-                    'COD_NOT_READY'] = 'CUSTOMER_NOT_REACHABLE'
-
 
 def ready_admin(tenant_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)) -> User:
     require_membership(tenant_id, user, db, ('admin',))
@@ -396,40 +370,13 @@ def create_test(tenant_id: str, data: NewTest, user: User = Depends(ready_admin)
     """Make a disposable sandbox parcel and a private link to it. Nobody is messaged until a tester presses Start."""
     if missing := missing_settings():
         raise HTTPException(409, 'Set these first: ' + ', '.join(missing))
-    if new_tests.blocked(tenant_id):
-        raise HTTPException(429, 'Too many new tests. Try again in a few minutes.')
-    new_tests.hit(tenant_id)
     user_id = user.id
-    db.rollback()  # No connection is held while the courier answers.
-
-    async def make():
-        async with evaluator.gateway_for(settings().tms_api_key.get_secret_value()) as gateway:
-            awb = await gateway.create_sandbox_event(data.reason, data.language)
-            return await gateway.find_open_events(awb)
-
-    try:
-        events = asyncio.run(make())
-    except TMSError:
-        events = []
-    if len(events) != 1:
-        raise HTTPException(503, 'The Dellivery sandbox did not create a test parcel. Try again.')
-    checkpoint(tenant_id)
-    persist_page(tenant_id, Page(data=events, page=1, per_page=50, total=1, next_page=None), None)
+    awb, event, conversation = sandbox_parcel(db, tenant_id, data)
     token = token_urlsafe(32)
-    event = db.scalar(select(NDREvent).where(
-        NDREvent.tenant_id == tenant_id, NDREvent.external_event_id == events[0].ndr_id).with_for_update())
-    conversation = db.scalar(select(Conversation).where(
-        Conversation.tenant_id == tenant_id, Conversation.ndr_event_id == event.id).with_for_update())
-    if conversation is None:  # Its existence also keeps the outreach simulator away from this parcel.
-        policy = shipment_policy(db, tenant_id, event.shipment_id)
-        conversation = Conversation(tenant_id=tenant_id, ndr_event_id=event.id, state='NEW',
-                                    language=policy.language(events[0].preferred_language or data.language))
-        db.add(conversation)
-        db.flush()
     link = TelegramLink(tenant_id=tenant_id, shipment_id=event.shipment_id, conversation_id=conversation.id,
                         created_by=user_id, token_hash=sha256(token.encode()).hexdigest(),
                         expires_at=datetime.now(timezone.utc) + timedelta(minutes=settings().telegram_link_minutes))
     db.add(link)
     db.commit()
-    return {'url': f'https://t.me/{bot_name()}?start={token}', 'expires_at': link.expires_at, 'awb': events[0].awb,
+    return {'url': f'https://t.me/{bot_name()}?start={token}', 'expires_at': link.expires_at, 'awb': awb,
             'event_id': event.id}

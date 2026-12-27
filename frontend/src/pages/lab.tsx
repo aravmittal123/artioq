@@ -59,10 +59,10 @@ export function Room({ event, leave, reset }: { event: string; leave: () => void
   const [text, setText] = useState('')
   const [pending, setPending] = useState<string | null>(null)
   const [understood, setUnderstood] = useState<Understood | null>(null)
-  const [step, setStep] = useState(0)
   const [chosen, setChosen] = useState<Speech | null>(null)
   const { busy, run } = useAction()
   const body = useRef<HTMLDivElement>(null)
+  const attempt = useRef({ words: '', id: '' })
   const input = useRef<HTMLTextAreaElement>(null)
   const plan = saved()[event]
   const count = record?.messages.length
@@ -71,27 +71,31 @@ export function Room({ event, leave, reset }: { event: string; leave: () => void
   async function send(words: string) {
     if (!words.trim() || busy) return
     setPending(words); setText('')
-    const result = await run(() => request<{ understood: Understood; case: Case }>(`/api/v1/demo/conversations/${record!.conversation_id}/messages`, { body: { text: words } }))
-    if (result) { save(result.case); setUnderstood(result.understood); setStep(value => value + 1) } else setText(words)
+    // A message sent again after a lost answer keeps its ID, so the server answers it once.
+    if (attempt.current.words !== words) attempt.current = { words, id: crypto.randomUUID() }
+    const result = await run(() => request<{ understood: Understood; case: Case }>(`/api/v1/demo/conversations/${record!.conversation_id}/messages`, { body: { text: words, message_id: attempt.current.id, proposal_id: record!.proposal?.id ?? null } }))
+    if (result) { attempt.current = { words: '', id: '' }; save(result.case); setUnderstood(result.understood) } else setText(words)
     setPending(null); input.current?.focus({ preventScroll: true })
   }
   const finished = record.opted_out || record.state === 'RESOLVED'
   const played = record.played
   const speech = chosen ?? (record.language as Speech | null) ?? 'en'
+  const step = record.messages.filter(item => item.actor === 'customer').length
   const planned = plan && (plan.replies?.[speech] ?? plan.suggestions)
   const replies = planned ? planned.slice(Math.min(step, planned.length)) : anyReply[speech]
   const uncertain = record.uncertain
-  const dashboard = '/app/queue?case=' + event
+  const dashboard = '/app/conversations/' + event
   return <><PageHeader title={reset ? 'Chat with the AI agent' : played ? 'Simulated conversation' : 'You are the customer'} description={<>Parcel <span className="num">{record.awb}</span> from {record.brand}. {label(record.reason)}.</>}>
       {reset && <button className="button" disabled={busy} onClick={reset}><RotateCcw size={15} aria-hidden />Reset chat</button>}<button className="button" onClick={leave}><Shuffle size={15} aria-hidden />{reset ? 'New scenario' : 'Choose another scenario'}</button>
       {reset && <Link className="button" to={dashboard}><LayoutDashboard size={15} aria-hidden />Inspect in the dashboard</Link>}</PageHeader>
-    <Card className="lab-progress"><Journey stages={record.stages} /></Card>
+    <Card className="lab-progress"><Journey stages={record.stages} courier={record.courier} /></Card>
     <div className="lab">
       <section className="card lab-chat" aria-label="Customer chat"><div className="conversation-head"><div className="row"><button className="button icon compact quiet" onClick={leave} aria-label="Back to scenarios"><ArrowLeft size={17} aria-hidden /></button><span className="avatar" aria-hidden>{(record.brand ?? 'A').slice(0, 1)}</span><div><h2>{record.brand ?? 'Delivery help'}</h2><p className="small muted">{busy ? 'typing…' : record.owner === 'HUMAN' ? 'A person is replying' : 'Artioq delivery help, simulated chat'}</p></div></div><CaseBadge state={record.state} uncertain={uncertain} optedOut={record.opted_out} /></div>
         <div className="conversation-body wallpaper" ref={body} tabIndex={0} role="log" aria-label="Messages"><Thread messages={record.messages} pending={pending} phone /></div>
         <div className="conversation-foot">
           {uncertain && <Notice tone="warn"><strong>Simulated lost response.</strong> The courier saved the change, but its answer never arrived. Artioq will not send it again. It checks by reading. <div style={{ marginTop: 10 }}><CourierActions record={record} onChange={save} /></div></Notice>}
           {finished && <Notice tone="good">{record.opted_out ? 'Contact ended, and the simulated courier was told once.' : 'Resolved. The simulated courier’s record matches what you confirmed.'} <Link to={dashboard}>Open it in the operations console</Link></Notice>}
+          {reset && record.human_requested && !finished && <Notice>{record.owner === 'HUMAN' ? 'A person has taken over.' : 'You asked for a person.'} <Link to={dashboard}>Open this conversation in the dashboard</Link> to {record.owner === 'HUMAN' ? 'reply as' : 'take over as'} the delivery team.</Notice>}
           {record.owner === 'HUMAN' && !reset ? <OperatorComposer record={record} /> : null}
           {played && <Notice>Artioq played the customer in this conversation. It counts only in the simulation results.</Notice>}
           {!played && !finished && !uncertain && <div className="row between"><span className="small muted">Reply in</span><Segments name="Language to reply in" value={speech} options={languages} onChange={setChosen} /></div>}
@@ -104,6 +108,6 @@ export function Room({ event, leave, reset }: { event: string; leave: () => void
             {understood.pincode && <div><dt>PIN code (masked)</dt><dd className="num">{understood.pincode}</dd></div>}{understood.ruled_out.length > 0 && <div><dt>Ruled out by the customer</dt><dd>{understood.ruled_out.map(label).join(', ')}</dd></div>}{understood.intent !== 'unknown' && <div><dt>Clear enough to act on</dt><dd>{understood.needs_clarification ? 'No, Artioq asks first' : 'Yes'}</dd></div>}</dl> : <p className="muted">Send a reply to see how it is read.</p>}</Card>}
         <Card title="Proposed change"><div className="stack"><Offer record={record} /><PolicyChecks checks={record.checks} /></div></Card>
         <Card><div className="stack"><SimulatedCourier record={record} />{!finished && !reset && <div className="row"><Ownership record={record} />{record.owner !== 'HUMAN' && <span className="small muted">Step in as the delivery team.</span>}</div>}</div></Card>
-        {!reset && <Card title="Timeline"><Timeline events={record.timeline} /></Card>}</div>
+        <Card title="Timeline" description="Every saved step of this conversation, oldest first."><Timeline events={record.timeline} /></Card></div>
     </div></>
 }

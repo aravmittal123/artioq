@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { ApiError, put, request, session, useQuery } from '../lib/api'
+import { label } from '../lib/format'
 import { useTitle } from '../lib/prefs'
 import { Link, useSearch } from '../lib/router'
 import { Identity } from '../lib/types'
@@ -65,7 +66,7 @@ export default function Try() {
   else if (event) body = workspace ? <WorkspaceContext.Provider value={workspace}><Room key={event} event={event} leave={choose} reset={reset} /></WorkspaceContext.Provider> : <Opening />
   else body = <><PageHeader title="Try the AI agent" description="You are a customer whose delivery failed. Choose what went wrong, and Artioq will message you."><Segments name="Chat language" value={language} options={languages} onChange={setLanguage} /></PageHeader>
     {params.get('expired') && <Notice tone="warn">Your last chat expired and its data was deleted. Choose a scenario to start again.</Notice>}
-    {Array.isArray(scenarios) ? <div className="scenarios">{scenarios.map(item => <button key={item.id} className="scenario" data-special={item.id === 'lost_response'} onClick={() => start(item.id, language)}><strong>{item.title}</strong><span>{item.summary}</span></button>)}</div>
+    {Array.isArray(scenarios) ? <div className="scenarios">{scenarios.map(item => <button key={item.id} className="scenario" data-special={item.id === 'lost_response'} onClick={() => start(item.id, language)}><strong>{item.title}</strong><span>{item.summary}</span><small className="muted">Courier reason: {label(item.reason)}</small></button>)}</div>
       : scenarios ? <Card><ErrorState error={scenarios} retry={list} /></Card> : <LoadingSkeleton rows={4} height={90} />}
     <Notice>Reply however you like, but leave out real personal details. The recovery engine is real. The parcel and courier are made up, no real shipment can change, and everything is deleted after three hours.</Notice></>
   return <div className="try"><a className="skip" href="#main">Skip to content</a>

@@ -109,7 +109,7 @@ export function SimulationView({ simulation }: { simulation: Simulation }) {
     {run.error && <Notice tone="bad"><strong>The simulation stopped.</strong> {run.error}</Notice>}
     {run.over && <Results report={results.data} error={results.error} reload={results.reload} />}
     {!shown ? run.over ? null : <LoadingSkeleton rows={5} height={90} text="Starting the conversation" /> : <>
-      <Card><Journey stages={shown.stages} /></Card>
+      <Card><Journey stages={shown.stages} courier={shown.courier} /></Card>
       <div className="lab">
         <section className="card lab-chat" aria-label="Simulated chat"><div className="conversation-head"><div><h2>{name(steps[active])}</h2><p className="small muted">Parcel <span className="num">{shown.awb}</span> · {label(shown.reason)}</p></div><CaseBadge state={shown.state} uncertain={shown.uncertain} optedOut={shown.opted_out} /></div>
           <div className="conversation-body wallpaper" ref={body} tabIndex={0} role="log" aria-label="Messages"><Thread messages={shown.messages} pending={pending} played phone /></div></section>

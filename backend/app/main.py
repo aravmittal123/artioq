@@ -32,6 +32,7 @@ from app.brand_policy import router as brand_router
 from app.demo import purge_expired, router as demo_router
 from app.insights import router as insights_router
 from app.telegram_chat import router as telegram_router
+from app.web_chat_test import router as web_test_router
 from app.models import DemoWorkspace
 from app.system_status import courier_report, router as status_router
 from app.web_security import Throttle, WebSecurity
@@ -50,6 +51,7 @@ app.include_router(insights_router)
 app.include_router(demo_router)
 app.include_router(status_router)
 app.include_router(telegram_router)
+app.include_router(web_test_router)
 
 
 @app.exception_handler(RequestValidationError)

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app import telegram_chat
 from app.db import get_db
 from app.config import settings
-from app.demo_courier import NOT_OPERATIONAL
+from app.demo_courier import NOT_OPERATIONAL, WEB_TEST_EVENT
 from app.models import Brand, Conversation, Message, MessageDelivery, NDREvent, Outcome, Proposal, Shipment, TelegramLink, TimelineEvent, TMSOperation, User
 from app.recovery import INDIA_TIME, blocked
 from app.security import CONSOLE, current_user, require_membership
@@ -20,11 +20,13 @@ router = APIRouter(prefix='/api/v1/tenants/{tenant_id}/operations')
 @router.get('/overview')
 def overview(tenant_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_membership(tenant_id, user, db, CONSOLE)
-    tested = select(TelegramLink.conversation_id).where(TelegramLink.tenant_id == tenant_id)
+    parcels = select(TelegramLink.shipment_id).where(TelegramLink.tenant_id == tenant_id).union_all(
+        select(TimelineEvent.shipment_id).where(TimelineEvent.tenant_id == tenant_id, TimelineEvent.event_type == WEB_TEST_EVENT))
+    tested = select(Conversation.id).join(NDREvent, NDREvent.id == Conversation.ndr_event_id).where(
+        Conversation.tenant_id == tenant_id, NDREvent.shipment_id.in_(parcels))
     counts = dict(db.execute(select(Conversation.state, func.count()).where(
         Conversation.tenant_id == tenant_id, Conversation.id.not_in(tested)).group_by(Conversation.state)).all())
-    events = and_(NDREvent.tenant_id == tenant_id, NDREvent.shipment_id.not_in(
-        select(TelegramLink.shipment_id).where(TelegramLink.tenant_id == tenant_id)))
+    events = and_(NDREvent.tenant_id == tenant_id, NDREvent.shipment_id.not_in(parcels))
     total = db.scalar(select(func.count()).select_from(NDREvent).where(events))
     reasons = dict(db.execute(select(NDREvent.reason, func.count()).where(events).group_by(NDREvent.reason)).all())
     trend = db.execute(text("""WITH days AS (
@@ -34,11 +36,17 @@ def overview(tenant_id: str, user: User = Depends(current_user), db: Session = D
         FROM timeline_events WHERE tenant_id=:tenant AND event_type='tms_operation'
           AND metadata_json->>'status' IN ('verified','observed_match')
           AND shipment_id NOT IN (SELECT shipment_id FROM telegram_links WHERE tenant_id=:tenant)
+          AND shipment_id NOT IN (SELECT shipment_id FROM timeline_events WHERE tenant_id=:tenant AND event_type=:web_test)
           AND created_at >= current_date - 6 GROUP BY 1
     )
     SELECT days.day, coalesce(tab.count,0) AS count
-    FROM days LEFT JOIN tab USING (day) ORDER BY days.day"""), {'tenant': tenant_id}).mappings().all()
-    recovery = db.execute(text("""WITH verified AS (
+    FROM days LEFT JOIN tab USING (day) ORDER BY days.day"""), {'tenant': tenant_id, 'web_test': WEB_TEST_EVENT}).mappings().all()
+    recovery = db.execute(text("""WITH tested AS (
+        SELECT conversation_id FROM telegram_links WHERE tenant_id = :tenant
+        UNION ALL
+        SELECT c.id FROM timeline_events t JOIN ndr_events e ON e.shipment_id = t.shipment_id
+        JOIN conversations c ON c.ndr_event_id = e.id WHERE t.tenant_id = :tenant AND t.event_type = :web_test
+    ), verified AS (
         SELECT p.conversation_id, min(r.updated_at) AS at FROM tms_reattempts r
         JOIN proposals p ON p.id = r.operation_id::text AND p.tenant_id = r.tenant_id
         WHERE r.tenant_id = :tenant AND r.status IN ('verified','observed_match') GROUP BY 1
@@ -49,7 +57,7 @@ def overview(tenant_id: str, user: User = Depends(current_user), db: Session = D
           AND t.metadata_json->>'operation_id' = p.id AND t.metadata_json->>'status' IN ('verified','observed_match')
         WHERE o.tenant_id = :tenant AND o.status IN ('verified','observed_match') GROUP BY 1
     ), rescued AS (SELECT conversation_id, min(at) AS at FROM verified
-        WHERE conversation_id NOT IN (SELECT conversation_id FROM telegram_links WHERE tenant_id = :tenant) GROUP BY 1),
+        WHERE conversation_id NOT IN (SELECT conversation_id FROM tested) GROUP BY 1),
     contacted AS (
         SELECT conversation_id, min(at) AS at FROM (
             SELECT conversation_id, created_at AS at FROM messages
@@ -57,13 +65,13 @@ def overview(tenant_id: str, user: User = Depends(current_user), db: Session = D
             UNION ALL
             SELECT conversation_id, answered_at FROM voice_calls
             WHERE tenant_id = :tenant AND mode = 'live' AND dispatched_at IS NOT NULL AND answered_at IS NOT NULL
-        ) reached WHERE conversation_id NOT IN (SELECT conversation_id FROM telegram_links WHERE tenant_id = :tenant) GROUP BY 1
+        ) reached WHERE conversation_id NOT IN (SELECT conversation_id FROM tested) GROUP BY 1
     )
     SELECT (SELECT count(*) FROM contacted) AS contacted, (SELECT count(*) FROM rescued) AS rescued,
         (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM rescued.at - contacted.at) / 60)
          FROM rescued JOIN contacted USING (conversation_id)) AS median_minutes,
         (SELECT coalesce(sum(settled_paise), 0) FROM voice_calls
-         WHERE tenant_id = :tenant AND mode = 'live') AS call_cost_paise"""), {'tenant': tenant_id}).mappings().one()
+         WHERE tenant_id = :tenant AND mode = 'live') AS call_cost_paise"""), {'tenant': tenant_id, 'web_test': WEB_TEST_EVENT}).mappings().one()
     share = lambda value: round(100 * value / recovery['contacted'], 1) if recovery['contacted'] else None
     return {'contacted': recovery['contacted'], 'rescued': recovery['rescued'], 'rescued_percent': share(recovery['rescued']),
             'resolved_percent': share(counts.get('RESOLVED', 0)),

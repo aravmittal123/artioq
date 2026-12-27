@@ -8,7 +8,7 @@ from uuid import UUID
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.address_dialogue import advance, draft_of, empty_draft, missing_parts
@@ -203,7 +203,54 @@ def record_reply(db, conversation, reply, channel):
                    protected_text=stored_reply(reply)))
 
 
-async def recover_turn(db, conversation, event, shipment, key, message, *, channel, confirmable=True) -> Recovered:
+def latest_message(db, conversation, *actors, after=None):
+    query = select(Message).where(Message.conversation_id == conversation.id, Message.tenant_id == conversation.tenant_id)
+    if actors:
+        query = query.where(Message.actor.in_(actors))
+    if after:
+        query = query.where(Message.created_at > after)
+    return db.scalar(query.order_by(Message.created_at.desc(), Message.id.desc()).limit(1))
+
+
+def newest_at(db, conversation):
+    return db.scalar(select(func.max(Message.created_at)).where(Message.conversation_id == conversation.id))
+
+
+def keep_words(db, conversation, words, channel, since):
+    """Replace this turn's stored decision with what the tester typed. Earlier messages are never touched."""
+    db.flush()
+    if spoken := latest_message(db, conversation, 'customer', after=since):
+        spoken.protected_text, spoken.channel = words, channel
+    else:
+        db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id, actor='customer',
+                       channel=channel, protected_text=words))
+        db.flush()
+
+
+def told_already(conversation, last_said, reply):
+    """A customer waiting for a person hears so once, not after every message."""
+    return bool(conversation.owner == 'HUMAN' and last_said
+                and (last_said.actor == 'operator' or last_said.protected_text == reply))
+
+
+def finish_turn(db, conversation, result, channel, since, words=None, *, spoken_as=None):
+    """Save what the web chat shows after a turn. `since` is the time of the last message before it.
+
+    `words` is given only for made-up or disposable parcels. There the chat keeps both sides in full.
+    """
+    if words:
+        keep_words(db, conversation, words, spoken_as or channel, since)
+    if result.recorded or told_already(conversation, latest_message(db, conversation, 'agent', 'operator'), result.reply):
+        return
+    if words:
+        db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id, actor='agent', channel=channel,
+                       protected_text=result.reply))
+    else:
+        record_reply(db, conversation, result.reply, channel)
+
+
+async def recover_turn(db, conversation, event, shipment, key, message, *, channel, confirmable=True,
+                       message_id=None) -> Recovered:
     """Run one customer turn through the shared rules. The caller holds the conversation lock.
 
     Callers without trustworthy evidence that the customer answered the current offer pass confirmable=False.
@@ -221,6 +268,7 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
     earlier = [words for words, at in said if since is None or at >= since]
     told = draft_of(shown)['given'] if shown and shown.action == 'address' else {}
     result = await _take_turn(db, conversation, event, shipment, key, message, channel=channel, confirmable=confirmable,
+                              message_id=message_id,
                               proposal=shown, last_address=next((row for row in proposals if row.action == 'address'), None),
                               last_reply=said[0].protected_text if said else None)
     if result.decision != TurnDecision.CONTINUE or conversation.owner != 'AI':
@@ -260,14 +308,14 @@ def unfinished_move(last):
     return last if last and last.confirmation_status != 'confirmed' and draft_of(last)['moved'] else None
 
 
-async def _take_turn(db, conversation, event, shipment, key, message, *, channel, confirmable, proposal, last_address,
-                     last_reply) -> Recovered:
+async def _take_turn(db, conversation, event, shipment, key, message, *, channel, confirmable, message_id, proposal,
+                     last_address, last_reply) -> Recovered:
     confirmation_requested = confirmable and proposal is not None and decide_turn(
         message, state='AWAITING_CONFIRMATION', current_revision=conversation.revision,
         presented_revision=proposal.revision, action=proposal.action,
     ) == TurnDecision.CONFIRMED
     result = process_turn(db, conversation, event, Turn(
-        text=message, proposal_id=proposal.id if proposal and confirmable else None), channel=channel)
+        text=message, proposal_id=proposal.id if proposal and confirmable else None, message_id=message_id), channel=channel)
     decision = result['decision']
     # Read before the turn is applied, because a new request can replace this draft.
     prior = proposal if (proposal and proposal.action == 'address' and proposal.revision == conversation.revision
@@ -410,8 +458,9 @@ async def _take_turn(db, conversation, event, shipment, key, message, *, channel
         elif hint:
             reply = (outcome(f'advisory_{hint.value}', conversation.language)
                      + outcome('advisory_instructions', conversation.language))
-    # process_turn already stores its own agent reply for customer-facing channels.
-    return Recovered(reply, decision, verified, recorded=channel != 'evaluator' and bool(result.get('reply')))
+    # process_turn already stores its own agent reply for customer-facing channels, except the notice that a person has taken over.
+    return Recovered(reply, decision, verified,
+                     recorded=channel != 'evaluator' and bool(result.get('reply')) and conversation.owner == 'AI')
 
 
 async def execute_reattempt(key, shipment, proposal, attempt, language):

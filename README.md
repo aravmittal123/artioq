@@ -139,7 +139,7 @@ One free Render service runs the API and the site. Neon holds the data. cron-job
 ## Security and privacy
 
 - Guests are limited on the server to their own synthetic workspace. See [demo security](docs/DEMO_SECURITY.md).
-- Customer names and phone numbers from Dellivery are dropped on arrival. Customer messages are stored as decisions, not words, except in the demo and approved Telegram tests.
+- Customer names and phone numbers from Dellivery are dropped on arrival. Customer messages are stored as decisions, not words, except in the demo, approved Telegram tests and an administrator's web chat tests.
 - Evaluator keys are encrypted and never logged or returned.
 - Voice rules are in [voice security](docs/VOICE_SECURITY.md).
 

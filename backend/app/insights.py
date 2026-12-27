@@ -7,10 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.brand_policy import BrandPolicy, shipment_policy
 from app.db import get_db
-from app.demo_courier import NOT_OPERATIONAL, PLAYED, PLAYED_PREFIX, TELEGRAM_TEST, is_demo
+from app.demo_courier import NOT_OPERATIONAL, PLAYED, PLAYED_PREFIX, TELEGRAM_TEST, WEB_TEST, WEB_TEST_EVENT, is_demo
 from app.models import Brand, DemoCourierShipment, Message, NDREvent, Proposal, TelegramLink, TimelineEvent, User
 from app.operations import SIMULATED_ONLY, detail
-from app.recovery import INDIA_TIME
+from app.recovery import INDIA_TIME, courier_kind, is_web_test
 from app.security import CONSOLE, current_user, require_membership
 
 router = APIRouter(prefix='/api/v1/tenants/{tenant_id}/operations')
@@ -20,7 +20,7 @@ RTO_COST_RUPEES = (150, 200)
 
 # "contacted" needs a customer who replied in chat or answered a genuine call. A simulated message reaches nobody.
 # One row for each failed delivery in the range. "verified" needs the courier's own record, never the customer's yes alone.
-# Automatic guest runs simulate the customer, and Telegram tests use a tester, so both are left out here.
+# Automatic guest runs simulate the customer, and channel tests use a tester, so they are left out here.
 SCOPE = """
 WITH played AS MATERIALIZED (
     SELECT c.id AS conversation_id FROM shipments s JOIN ndr_events e ON e.shipment_id = s.id AND e.tenant_id = s.tenant_id
@@ -225,7 +225,7 @@ def inbox(tenant_id: str, q: str = Query('', max_length=100), view: str = Query(
     escaped = q.strip().replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
     rows = db.execute(text("""SELECT * FROM (SELECT e.id AS event_id, e.reason, s.awb, b.name AS brand, c.id AS conversation_id,
             c.state, c.owner, c.language, """ + SIMULATED_ONLY.format(conversation='c.id') + """ AS simulated,
-            CASE WHEN """ + TELEGRAM_TEST.format(shipment='s') + """ THEN 'telegram' ELSE 'chat' END AS channel, m.actor AS last_actor, m.protected_text AS last_text,
+            CASE WHEN """ + TELEGRAM_TEST.format(shipment='s') + """ THEN 'telegram' WHEN """ + WEB_TEST.format(shipment='s') + """ THEN 'web_test' ELSE 'chat' END AS channel, m.actor AS last_actor, m.protected_text AS last_text,
             coalesce(m.created_at, e.occurred_at) AS last_at,
             (c.state IN ('NEEDS_REVIEW', 'HUMAN_OWNED') OR (c.state IN ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION')
                 AND EXISTS (SELECT 1 FROM outcomes o WHERE o.conversation_id = c.id AND o.resolution = 'human_request'))) AS attention,
@@ -275,7 +275,7 @@ def offer_details(proposal):
 SOURCES = {'customer_turn': ('customer', 'chat'), 'opt_out': ('customer', 'chat'), 'human_requested': ('customer', 'chat'),
            'ownership_changed': ('operator', 'console'), 'operator_message': ('operator', 'console'),
            'tms_operation': ('system', 'courier'), 'courier_opt_out': ('system', 'courier'),
-           'simulated_reminder': ('ai', 'simulator'), 'telegram_connected': ('customer', 'telegram'),
+           'simulated_reminder': ('ai', 'simulator'), 'telegram_connected': ('customer', 'telegram'), WEB_TEST_EVENT: ('operator', 'console'),
            'telegram_delivery': ('system', 'telegram')}
 
 
@@ -363,6 +363,8 @@ def case(db, tenant_id, event_id, message_offset=0):
         for event in record['timeline']:
             if event['source'] == 'chat':
                 event['source'] = 'telegram'
+    record['web_test'] = is_web_test(db, tenant_id, record['shipment_id'])
+    record['courier'] = courier_kind(db, tenant_id)
     record['simulated_courier'], record['played'] = None, False
     if is_demo(db, tenant_id):
         record['played'] = record['awb'].startswith(PLAYED_PREFIX)

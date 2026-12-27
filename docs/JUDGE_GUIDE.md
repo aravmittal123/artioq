@@ -17,10 +17,10 @@ Open <https://artioq.onrender.com>. If the server was asleep, the first page can
 | Step | Do this | Look for |
 | --- | --- | --- |
 | 1 | **Try AI Agent** → a language → **Customer unreachable** | Artioq writes first, in that language |
-| 2 | Reply in your own words, then say yes | The offer, the policy checks, and "Courier update verified" |
+| 2 | Reply in your own words, then say yes | The offer, the policy checks, "Verified by the simulated courier", and every saved step in the timeline |
 | 3 | **New scenario** → **Lost courier response**. Use the suggested replies, then **Check the courier now**. | "Courier response uncertain", then verified by reading. The courier received one change. |
-| 4 | **Inspect in the dashboard** | The same parcel in a private workspace with 60 other made-up ones, and every saved step in order |
-| 5 | **Conversations** → **Take over**, write a message, then return it | Automation stops while you are in control |
+| 4 | **Inspect in the dashboard** | The same conversation in a private workspace with 60 other made-up parcels |
+| 5 | **Take over**, write a message, then return it | Automation stops while you are in control |
 | 6 | **Evaluation lab** | What is live, simulated, tested locally or not verified. The genuine Telegram test and the measured speeds, local and hosted, have their own sections. |
 
 Also worth trying:
@@ -33,6 +33,12 @@ Also worth trying:
 - **Voice recovery** runs a typed call simulation. There is no phone or audio.
 
 **Reset chat** starts the same scenario again. **Reset** in the console restores the whole workspace. It is deleted after three hours. Please do not type real personal details.
+
+Refreshing the page keeps the conversation. A message sent twice by a poor connection is answered once, and a yes counts only for the offer on the screen.
+
+## Web chat on the real sandbox
+
+An administrator can also open the web chat about a disposable Dellivery sandbox parcel, from **Integration health** → **Web chat test**. It uses the same engine and is labelled **Real Dellivery sandbox**. Guests cannot open one, and no operational number counts it.
 
 ## Telegram test
 

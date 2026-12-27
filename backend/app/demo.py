@@ -12,18 +12,18 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import SessionLocal, get_db
 from app.demo_courier import PLAYED_PREFIX, DemoKey
 from app.demo_data import ADDRESSES, ASKS, BRANDS, YES, courier_state, seed
-from app.evaluator import recover_turn
+from app.evaluator import finish_turn, latest_message, newest_at, recover_turn
 from app.insights import case
 from app.models import (Brand, Conversation, DemoCourierShipment, DemoWorkspace, Membership, Message, NDREvent, Proposal,
                         Shipment, Tenant, TimelineEvent, TMSOperation, User, VoiceCall, VoiceCallEvent, uid)
-from app.recovery import INDIA_TIME
+from app.recovery import INDIA_TIME, already_received, answers_current_offer
 from app.recovery_copy import REMINDERS, opening
 from app.recovery_intent import interpret
 from app.security import current_user, issue_token
@@ -210,6 +210,8 @@ class Start(BaseModel):
 class Words(BaseModel):
     model_config = ConfigDict(extra='forbid')
     text: str = Field(min_length=1, max_length=500)
+    message_id: UUID | None = None  # The same message sent twice is answered once.
+    proposal_id: UUID | None = None  # The offer on screen. When this field is present, a yes to any other offer confirms nothing.
 
 
 @router.get('/scenarios')
@@ -291,19 +293,6 @@ def simulations(workspace: DemoWorkspace = Depends(guest), db: Session = Depends
                                     **{key: count(key) for key in ('change_verified', 'return_verified', 'stopped', 'person', 'unfinished')}}}
 
 
-def show_words(db, conversation, words, channel, played=False):
-    """Keep what the guest typed, so the transcript reads naturally. Live workspaces store only the decision.
-
-    Words from an automatic run are stored as simulated.
-    """
-    latest = db.scalar(select(Message.id).where(
-        Message.conversation_id == conversation.id, Message.tenant_id == conversation.tenant_id, Message.actor == 'customer',
-        Message.channel == channel).order_by(Message.created_at.desc(), Message.id.desc()).limit(1))
-    if latest:
-        db.execute(update(Message).where(Message.id == latest).values(
-            protected_text=words, channel='simulator' if played else channel))
-
-
 def understood(words):
     value = interpret(words)
     return {'intent': value.primary, 'also': value.secondary, 'ruled_out': value.negated, 'language': value.language,
@@ -327,13 +316,17 @@ def customer_message(conversation_id: UUID, data: Words, workspace: DemoWorkspac
         raise HTTPException(404, 'Conversation not found')
     event = db.get(NDREvent, conversation.ndr_event_id)
     shipment = db.get(Shipment, event.shipment_id)
-    stopped = conversation.state == 'OPTED_OUT'
-    result = asyncio.run(recover_turn(db, conversation, event, shipment, DemoKey(tenant_id), words, channel='chat'))
+    if already_received(db, conversation, data.message_id):
+        return {'reply': None, 'decision': 'DUPLICATE', 'verified': False, 'understood': understood(words),
+                'case': case(db, tenant_id, event.id)}
+    stopped, since = conversation.state == 'OPTED_OUT', newest_at(db, conversation)
+    seen = 'proposal_id' not in data.model_fields_set or answers_current_offer(db, conversation, data.proposal_id)
+    result = asyncio.run(recover_turn(db, conversation, event, shipment, DemoKey(tenant_id), words, channel='chat',
+                                      confirmable=seen, message_id=data.message_id))
     if not stopped:
-        show_words(db, conversation, words, 'chat', shipment.awb.startswith(PLAYED_PREFIX))
-        if not result.recorded:
-            db.add(Message(tenant_id=tenant_id, conversation_id=conversation.id, actor='agent', channel='chat',
-                           protected_text=result.reply))
+        # A guest reads their own words, so the transcript keeps them. Those of an automatic run are stored as simulated.
+        finish_turn(db, conversation, result, 'chat', since, words,
+                    spoken_as='simulator' if shipment.awb.startswith(PLAYED_PREFIX) else None)
     db.commit()
     return {'reply': result.reply, 'decision': result.decision, 'verified': result.verified,
             'understood': understood(words), 'case': case(db, tenant_id, event.id)}
@@ -427,11 +420,16 @@ def voice_event(call_id: UUID, data: VoiceEvent, workspace: DemoWorkspace = Depe
     tenant_id = workspace.tenant_id
     if data.transcript and len(data.transcript) > 500:
         raise HTTPException(422, 'That is too long for one spoken turn')
+    newest = db.scalar(select(func.max(Message.created_at)).join(
+        VoiceCall, VoiceCall.conversation_id == Message.conversation_id).where(
+        VoiceCall.id == str(call_id), VoiceCall.tenant_id == tenant_id))
     result = advance_call(db, tenant_id, call_id, data)
     call = db.scalar(select(VoiceCall).where(VoiceCall.id == str(call_id), VoiceCall.tenant_id == tenant_id))
     if data.kind == 'final':
         conversation = db.get(Conversation, call.conversation_id)
-        show_words(db, conversation, data.transcript.strip(), 'voice')
+        if spoken := latest_message(db, conversation, 'customer', after=newest):
+            spoken.protected_text = data.transcript.strip()
+            db.flush()
         if result.get('reply') and db.scalar(select(Message.actor).where(
                 Message.conversation_id == conversation.id).order_by(Message.created_at.desc(), Message.id.desc()).limit(1)) == 'customer':
             db.add(Message(tenant_id=tenant_id, conversation_id=conversation.id, actor='agent', channel='voice',

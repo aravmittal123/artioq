@@ -23,8 +23,11 @@ PLAYED = f"""EXISTS (SELECT 1 FROM demo_courier played WHERE played.tenant_id = 
 
 # Parcels made to try the Telegram bot. The chat is genuine, but the customer is an approved tester.
 TELEGRAM_TEST = 'EXISTS (SELECT 1 FROM telegram_links tested WHERE tested.shipment_id = {shipment}.id)'
-# Neither kind may reach an operational number.
-NOT_OPERATIONAL = f'({PLAYED} OR {TELEGRAM_TEST})'
+# Parcels an administrator made to try the web chat. The event is written with the link, so no parcel is ever unmarked.
+WEB_TEST_EVENT = 'web_test_created'
+WEB_TEST = f"{{shipment}}.id IN (SELECT shipment_id FROM timeline_events WHERE event_type = '{WEB_TEST_EVENT}')"
+# None of these may reach an operational number.
+NOT_OPERATIONAL = f'({PLAYED} OR {TELEGRAM_TEST} OR {WEB_TEST})'
 
 
 @dataclass(frozen=True)

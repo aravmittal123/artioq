@@ -22,7 +22,7 @@ GROUPS = {
     'Adversarial conversations, addresses and random checks': ('regressions', 'properties', 'address_dialogue'),
     'Language and unseen phrasing': ('unseen', 'recovery_intent', 'nvidia'), 'Guest access and workspace isolation': ('guest_demo', 'web_security', 'foundation'),
     'Telegram, with a stand-in for its servers': ('telegram',),
-    'Voice, with a stand-in for Sarvam': ('voice', 'sarvam'), 'Recovery rules, web chat and brand policies': ('recovery_policy', 'customer_chat', 'brand_policy'),
+    'Voice, with a stand-in for Sarvam': ('voice', 'sarvam'), 'Recovery rules, web chat and brand policies': ('recovery_policy', 'customer_chat', 'web_chat', 'brand_policy'),
 }
 
 # Cases chosen from the same run because they test one skill. They are also counted in the groups above.

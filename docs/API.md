@@ -31,7 +31,7 @@ The reply to a yes comes after the courier write and a separate read. Starting a
 | `GET /api/v1/demo/scenarios` | List the ten scenarios. `automatic` marks those Artioq can play alone. |
 | `POST /api/v1/demo/scenarios` | Start one: `{"scenario": "unreachable", "language": "ta"}`. Languages: `en`, `hi`, `hinglish`, `ta`. Add `"automatic": true` when the replies are the suggested ones and not a visitor's. The answer holds suggested `replies` in all four languages. |
 | `GET /api/v1/demo/simulations` | Results of the automatic runs, which `/analytics`, `/queue`, `/inbox`, `/activity` and `/brands` leave out |
-| `POST /api/v1/demo/conversations/{id}/messages` | Reply as the customer: `{"text": "…"}` |
+| `POST /api/v1/demo/conversations/{id}/messages` | Reply as the customer: `{"text": "…"}`. Optional: `message_id`, a UUID that makes a repeated send count once (`"decision": "DUPLICATE"`), and `proposal_id`, the offer on screen, so a yes to a replaced offer confirms nothing. |
 | `POST /api/v1/demo/conversations/{id}/check-courier` | Settle a lost response by reading |
 | `GET`, `POST /api/v1/demo/voice/calls` and `POST …/{id}/events` | Call simulator, without audio |
 | `POST /api/v1/demo/reset` | Restore the workspace |
@@ -51,11 +51,12 @@ Needs a token from `POST /api/v1/auth/login` or the guest session. `GET /api/v1/
 | `GET /operations/brands`, `POST /brands/{id}/policy` | Brand rules |
 | `POST /tms/reattempts/{proposal_id}` | Send a confirmed slot. Staff only. |
 | `GET /telegram`, `POST /telegram/connect`, `POST /telegram/tests` | State of the test bot, register its webhook, create a test parcel and link. The last two are for administrators. |
+| `POST /web-tests` | Administrators only. Create a disposable sandbox parcel and a private web chat link: `{"reason": "ADDRESS_ISSUE", "language": "ta"}`. Ten each 10 minutes, shared with Telegram tests. |
 | `/voice/…` | Live calling. Staff only, and turned off. |
 
 ## Customer chat
 
-`GET /api/v1/customer/recovery/{id}` and `POST …/messages` use the expiring token in the customer's link.
+`GET /api/v1/customer/recovery/{id}` and `POST …/messages` use the expiring token in the customer's link. `message_id` and `proposal_id` work as in the guest demo. `courier` in the reply is `sandbox` or `simulated`, and `test` marks an administrator's test parcel. Only a test parcel keeps the customer's words.
 
 ## Telegram
 

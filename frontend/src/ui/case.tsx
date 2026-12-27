@@ -23,6 +23,7 @@ export function describe({ type, data, source }: Pick<JourneyEvent, 'type' | 'da
     case 'opt_out': return { title: 'Contact ended', text: 'No further messages or calls', tone: 'warn', Icon: Ban }
     case 'human_requested': return { title: 'Customer asked for a person', tone: 'warn', Icon: Hand }
     case 'ownership_changed': return data.owner === 'HUMAN' ? { title: 'A person took over', text: 'Automation is paused', tone: 'warn', Icon: UserRound } : { title: 'Returned to automation', tone: 'brand', Icon: RotateCcw }
+    case 'web_test_created': return { title: 'Administrator opened a web chat test', text: 'On a disposable Dellivery sandbox parcel', tone: 'brand', Icon: MessageCircle }
     case 'telegram_connected': return { title: 'Tester opened the chat in Telegram', text: 'With a private link that works once', tone: 'brand', Icon: MessageCircle }
     case 'telegram_delivery': return status === 'uncertain' ? { title: 'Telegram did not confirm a message', text: 'It is not sent again, so the customer never gets it twice', tone: 'warn', Icon: ShieldAlert } : { title: 'Telegram message not delivered', tone: 'bad', Icon: X }
     case 'operator_message': return { title: 'Operator replied', tone: 'info', Icon: UserRound }
@@ -51,15 +52,21 @@ export function Timeline({ events }: { events: JourneyEvent[] }) {
   })}</ol>
 }
 
+type Courier = Case['courier']
+/** Says whose record a verified change was read from. */
+export function CourierBadge({ courier }: { courier: Courier }) {
+  return courier === 'simulated' ? <StatusBadge value="simulated">Simulated courier</StatusBadge> : courier === 'sandbox' ? <StatusBadge value="sandbox" tone="good">Real Dellivery sandbox</StatusBadge> : null
+}
+const verifiedNames: Record<string, string> = { simulated: 'Verified by the simulated courier', sandbox: 'Verified in the Dellivery sandbox' }
 const stageNames: Record<string, string> = { failed: 'Failed delivery', contacted: 'First message', resolution: 'Resolution collected', confirmed: 'Customer confirmed', courier: 'Courier update verified' }
 const courierNames: Record<string, string> = { uncertain: 'Courier response uncertain, verifying outcome', failed: 'Courier did not apply it', review: 'A person must check the courier', waiting: 'Courier update', stopped: 'No courier change' }
 const stageWords: Record<Stage['status'], string> = { done: 'done', current: 'waiting for the customer', waiting: 'not reached', stopped: 'stopped by opt-out', verified: 'verified', uncertain: 'uncertain', failed: 'failed', review: 'needs a person' }
 
-export function Journey({ stages }: { stages: Stage[] }) {
+export function Journey({ stages, courier }: { stages: Stage[]; courier?: Courier }) {
   return <ol className="journey" aria-label="Recovery progress">{stages.map((stage, index) => {
     const Icon = stage.status === 'verified' ? CheckCheck : stage.status === 'done' ? Check : stage.status === 'failed' ? X : stage.status === 'uncertain' || stage.status === 'review' ? CircleHelp : stage.status === 'stopped' ? Ban : [PackageX, MessageCircle, FileText, Check, Truck][index]
     return <li key={stage.key} data-status={stage.status} data-reached={!['waiting', 'stopped'].includes(stage.status)}><span className="journey-dot"><Icon size={15} aria-hidden /></span>
-      <b>{stage.key === 'courier' ? courierNames[stage.status] ?? stageNames.courier : stageNames[stage.key]}</b><span className="sr-only">{stageWords[stage.status]}</span></li>
+      <b>{stage.key === 'courier' ? courierNames[stage.status] ?? verifiedNames[courier ?? ''] ?? stageNames.courier : stageNames[stage.key]}</b><span className="sr-only">{stageWords[stage.status]}</span></li>
   })}</ol>
 }
 
@@ -68,13 +75,13 @@ const kept: Record<string, string> = { CONTINUE: 'Replied. The words are not sto
 
 const deliveries: Record<string, [string, typeof Bot]> = { sending: ['Sending', Clock], sent: ['Sent', Check], failed: ['Not delivered', X], uncertain: ['Delivery not confirmed', CircleHelp] }
 
-/** `phone` looks like the customer's messaging app: tails, a time in each bubble, and ticks once Artioq has the message. */
-export function Thread({ messages, pending, played, phone }: { messages: Message[]; pending?: string | null; played?: boolean; phone?: boolean }) {
+/** `mine` is for the customer's own screen. `phone` looks like the customer's messaging app: tails, a time in each bubble, and ticks once Artioq has the message. */
+export function Thread({ messages, pending, played, phone, mine }: { messages: Message[]; pending?: string | null; played?: boolean; phone?: boolean; mine?: boolean }) {
   return <div className={phone ? 'chat phone' : 'chat'}>
     {messages.map(item => { const hidden = item.actor === 'customer' && item.text in kept
       return <div className="bubble" key={item.id} data-actor={item.actor} data-hidden={hidden}>{hidden ? kept[item.text] : item.text}
-        <small>{item.actor === 'customer' && item.channel === 'simulator' ? 'Simulated customer' : { customer: 'Customer', operator: 'Delivery team', agent: 'Artioq' }[item.actor] ?? label(item.actor)}{item.channel === 'simulator' && item.actor !== 'customer' ? ' · simulated outreach' : item.channel === 'voice' ? ' · spoken' : item.channel === 'telegram' ? ' · Telegram' : ''} · <time dateTime={item.at} title={precisely(item.at)}>{phone ? time(item.at) : at(item.at)}</time>{phone && item.actor === 'customer' && <CheckCheck size={14} aria-label="Received" />}{item.delivery && <Delivery status={item.delivery} />}</small></div> })}
-    {pending && <><div className="bubble" data-actor="customer">{pending}<small>{played ? 'Simulated customer' : 'Customer'} · sending</small></div><div className="bubble" data-actor="agent" role="status"><span className="typing"><i /><i /><i /></span><span className="sr-only">Artioq is replying</span></div></>}
+        <small>{item.actor === 'customer' && item.channel === 'simulator' ? 'Simulated customer' : { customer: mine ? 'You' : 'Customer', operator: 'Delivery team', agent: 'Artioq' }[item.actor] ?? label(item.actor)}{item.channel === 'simulator' && item.actor !== 'customer' ? ' · simulated outreach' : item.channel === 'voice' ? ' · spoken' : item.channel === 'telegram' ? ' · Telegram' : ''} · <time dateTime={item.at} title={precisely(item.at)}>{phone ? time(item.at) : at(item.at)}</time>{phone && item.actor === 'customer' && <CheckCheck size={14} aria-label="Received" />}{item.delivery && <Delivery status={item.delivery} />}</small></div> })}
+    {pending && <><div className="bubble" data-actor="customer">{pending}<small>{played ? 'Simulated customer' : mine ? 'You' : 'Customer'} · sending</small></div><div className="bubble" data-actor="agent" role="status"><span className="typing"><i /><i /><i /></span><span className="sr-only">Artioq is replying</span></div></>}
   </div>
 }
 
@@ -102,7 +109,7 @@ export function Offer({ record }: { record: Case }) {
   if (record.opted_out) return <div className="offer" data-state="stopped"><StatusBadge value="OPTED_OUT" tone="warn" /><p>The customer opted out. Nothing more will be sent.</p></div>
   if (!offer || ['superseded', 'collecting'].includes(offer.confirmation)) return <div className="offer"><p className="muted">No active offer. A change is proposed once the customer’s request is clear.</p></div>
   const state = offer.operation ?? offer.confirmation
-  const text = offer.operation === 'verified' || offer.operation === 'observed_match' ? 'The courier’s own record shows this change.' : offer.operation === 'uncertain' ? 'The courier’s answer did not arrive. Artioq reads the record and never sends the change again.'
+  const text = offer.operation === 'verified' || offer.operation === 'observed_match' ? record.courier === 'simulated' ? 'The simulated courier’s record shows this change. No real shipment changed.' : record.courier === 'sandbox' ? 'The Dellivery sandbox’s own record shows this change.' : 'The courier’s own record shows this change.' : offer.operation === 'uncertain' ? 'The courier’s answer did not arrive. Artioq reads the record and never sends the change again.'
     : offer.operation === 'rejected' ? 'The courier did not apply this. A person should follow up.' : offer.confirmation === 'pending' ? 'Proposed only. Nothing reaches the courier without a clear yes.' : 'The customer said yes. The courier has not been updated yet.'
   return <div className="offer" data-state={state}><div className="row between"><strong>{label(offer.action)}</strong><StatusBadge value={state} /></div>{offerText(offer.action, offer.details) && <p className="offer-value">{offerText(offer.action, offer.details)}</p>}<p className="muted small">{text}</p></div>
 }
