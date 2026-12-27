@@ -33,6 +33,10 @@ Dellivery's sandbox sometimes answers a write with a server error. Artioq then r
 
 `TMS_RETRY_WRITES=true` sends the same write again, up to three more times, with the same `Idempotency-Key`. The client brief asks for this and says Dellivery deduplicates on that key. A sandbox check confirmed a replay for opt-out only. The project rule against repeating unclear writes keeps it off until the owner approves.
 
+### Telegram
+
+Off unless `ENABLE_TELEGRAM=true`. The values and the order to set them are in [the Telegram guide](TELEGRAM_INTEGRATION.md#set-up-the-bot).
+
 ### Voice
 
 Leave voice off until the first call is approved. Then set:
@@ -71,6 +75,8 @@ A push to `main` may not deploy by itself. On 25 December it did not, and the ow
 3. Wait for `/api/v1/system/info` to show `"phase": 8` and the new revision.
 4. Run the checks below.
 
+Migration `0014` only adds three Telegram tables. It was applied, removed and applied again locally.
+
 Migration `0013` only adds: two demo tables, three indexes, one function and an empty column on `proposals`. It was applied, removed and applied again locally.
 
 Earlier, the hosted revision expected migration `0009`. A database built by that exact revision was upgraded locally to `0012`. Rows were kept, and the schema matched a fresh install.
@@ -91,7 +97,7 @@ Keep the old service until the new one passes. The gain is expected, not measure
 
 ## Roll back
 
-**Redeploying an older revision alone will not start.** Its Alembic does not know the newest migration. To close only the guest demo, set `ENABLE_GUEST_DEMO=false`. To undo `0013`, run `python -m alembic -c backend/alembic.ini downgrade 0012_preferred_language` from this revision against the hosted database, then redeploy `0f981db`. For anything older, fix forward or:
+**Redeploying an older revision alone will not start.** Its Alembic does not know the newest migration. To close only the guest demo, set `ENABLE_GUEST_DEMO=false`. To close only Telegram, set `ENABLE_TELEGRAM=false`. To undo `0014`, run `python -m alembic -c backend/alembic.ini downgrade 0013_demo_workspaces` from this revision against the hosted database, then redeploy the revision before it. This deletes the Telegram links and delivery records, not the chats. To undo `0013` as well, downgrade to `0012_preferred_language` and redeploy `0f981db`. For anything older, fix forward or:
 
 1. Suspend the service.
 2. Point `DATABASE_URL` at the Neon restore branch. Data written since the deploy stays on the other branch.
@@ -107,6 +113,7 @@ Keep the old service until the new one passes. The gain is expected, not measure
 | `POST /internal/run-jobs` without a token | 401 |
 | `POST /api/eval/conversations` with `{}` | 422, not 404 |
 | `POST /api/v1/voice/sarvam/begin` with `{}` | 404 while voice is off |
+| `POST /api/v1/telegram/webhook` with `{}` | 404 while Telegram is off, 401 without its secret when on |
 | `GET /`, `GET /start`, `GET /app` | 200 |
 | `GET /api/v1/system/status` | 200, with no workspace ID |
 | Continue as guest | A demo workspace opens |

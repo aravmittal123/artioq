@@ -6,10 +6,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Boolean, and_, bindparam, exists, func, literal_column, not_, or_, select, text
 from sqlalchemy.orm import Session
 
+from app import telegram_chat
 from app.db import get_db
 from app.config import settings
-from app.demo_courier import PLAYED
-from app.models import Brand, Conversation, Message, NDREvent, Outcome, Proposal, Shipment, TimelineEvent, TMSOperation, User
+from app.demo_courier import NOT_OPERATIONAL
+from app.models import Brand, Conversation, Message, MessageDelivery, NDREvent, Outcome, Proposal, Shipment, TelegramLink, TimelineEvent, TMSOperation, User
 from app.recovery import INDIA_TIME, blocked
 from app.security import CONSOLE, current_user, require_membership
 
@@ -19,17 +20,20 @@ router = APIRouter(prefix='/api/v1/tenants/{tenant_id}/operations')
 @router.get('/overview')
 def overview(tenant_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_membership(tenant_id, user, db, CONSOLE)
+    tested = select(TelegramLink.conversation_id).where(TelegramLink.tenant_id == tenant_id)
     counts = dict(db.execute(select(Conversation.state, func.count()).where(
-        Conversation.tenant_id == tenant_id).group_by(Conversation.state)).all())
-    total = db.scalar(select(func.count()).select_from(NDREvent).where(NDREvent.tenant_id == tenant_id))
-    reasons = dict(db.execute(select(NDREvent.reason, func.count()).where(
-        NDREvent.tenant_id == tenant_id).group_by(NDREvent.reason)).all())
+        Conversation.tenant_id == tenant_id, Conversation.id.not_in(tested)).group_by(Conversation.state)).all())
+    events = and_(NDREvent.tenant_id == tenant_id, NDREvent.shipment_id.not_in(
+        select(TelegramLink.shipment_id).where(TelegramLink.tenant_id == tenant_id)))
+    total = db.scalar(select(func.count()).select_from(NDREvent).where(events))
+    reasons = dict(db.execute(select(NDREvent.reason, func.count()).where(events).group_by(NDREvent.reason)).all())
     trend = db.execute(text("""WITH days AS (
         SELECT generate_series(current_date - 6, current_date, interval '1 day')::date AS day
     ), tab AS (
         SELECT (created_at AT TIME ZONE 'UTC')::date AS day, count(*) AS count
         FROM timeline_events WHERE tenant_id=:tenant AND event_type='tms_operation'
           AND metadata_json->>'status' IN ('verified','observed_match')
+          AND shipment_id NOT IN (SELECT shipment_id FROM telegram_links WHERE tenant_id=:tenant)
           AND created_at >= current_date - 6 GROUP BY 1
     )
     SELECT days.day, coalesce(tab.count,0) AS count
@@ -44,7 +48,8 @@ def overview(tenant_id: str, user: User = Depends(current_user), db: Session = D
         JOIN timeline_events t ON t.tenant_id = o.tenant_id AND t.event_type = 'tms_operation'
           AND t.metadata_json->>'operation_id' = p.id AND t.metadata_json->>'status' IN ('verified','observed_match')
         WHERE o.tenant_id = :tenant AND o.status IN ('verified','observed_match') GROUP BY 1
-    ), rescued AS (SELECT conversation_id, min(at) AS at FROM verified GROUP BY 1),
+    ), rescued AS (SELECT conversation_id, min(at) AS at FROM verified
+        WHERE conversation_id NOT IN (SELECT conversation_id FROM telegram_links WHERE tenant_id = :tenant) GROUP BY 1),
     contacted AS (
         SELECT conversation_id, min(at) AS at FROM (
             SELECT conversation_id, created_at AS at FROM messages
@@ -52,7 +57,7 @@ def overview(tenant_id: str, user: User = Depends(current_user), db: Session = D
             UNION ALL
             SELECT conversation_id, answered_at FROM voice_calls
             WHERE tenant_id = :tenant AND mode = 'live' AND dispatched_at IS NOT NULL AND answered_at IS NOT NULL
-        ) reached GROUP BY 1
+        ) reached WHERE conversation_id NOT IN (SELECT conversation_id FROM telegram_links WHERE tenant_id = :tenant) GROUP BY 1
     )
     SELECT (SELECT count(*) FROM contacted) AS contacted, (SELECT count(*) FROM rescued) AS rescued,
         (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM rescued.at - contacted.at) / 60)
@@ -160,7 +165,7 @@ def queue(tenant_id: str, q: str = Query('', max_length=100), state: str = Query
           view: Literal['', 'new', 'simulated', 'awaiting', 'attention', 'verified', 'closed'] = '',
           user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_membership(tenant_id, user, db, CONSOLE)
-    query = event_rows(tenant_id).where(not_(literal_column(PLAYED.format(shipment='shipments'), Boolean)))
+    query = event_rows(tenant_id).where(not_(literal_column(NOT_OPERATIONAL.format(shipment='shipments'), Boolean)))
     if conversations:
         query = query.where(Conversation.id.is_not(None))
     if q.strip():
@@ -218,7 +223,9 @@ def detail(db, tenant_id, event_id, message_offset=0):
             Message.tenant_id == tenant_id, Message.conversation_id == conversation.id,
         ).order_by(Message.created_at.desc(), Message.id.desc()).offset(message_offset).limit(51)).all()
         result['has_older_messages'] = len(messages) > 50
-        result['messages'] = [{'id': m.id, 'actor': m.actor, 'channel': m.channel,
+        delivered = dict(db.execute(select(MessageDelivery.message_id, MessageDelivery.status).where(
+            MessageDelivery.tenant_id == tenant_id, MessageDelivery.message_id.in_([m.id for m in messages]))).all())
+        result['messages'] = [{'id': m.id, 'actor': m.actor, 'channel': m.channel, 'delivery': delivered.get(m.id),
                                'text': m.protected_text, 'at': m.created_at} for m in reversed(messages[:50])]
         proposal = db.scalar(select(Proposal).where(
             Proposal.tenant_id == tenant_id, Proposal.conversation_id == conversation.id,
@@ -260,8 +267,10 @@ def message(tenant_id: str, conversation_id: str, data: OperatorMessage,
     entry = Message(tenant_id=tenant_id, conversation_id=conversation.id, actor='operator',
                     channel='chat', protected_text=cleaned)
     db.add(entry)
+    outgoing = telegram_chat.queue_reply(db, conversation, entry, cleaned)
     db.add(TimelineEvent(tenant_id=tenant_id, shipment_id=event.shipment_id,
                          event_type='operator_message', metadata_json={'conversation_id': conversation.id,
                                                                       'actor_id': user.id}))
     db.commit()
+    telegram_chat.dispatch(outgoing)
     return {'id': entry.id}

@@ -1,6 +1,6 @@
-import { Ban, Bot, Check, CheckCheck, CircleHelp, FileText, Hand, MessageCircle, MessageSquareReply, PackageX, RotateCcw, Send, ShieldAlert, Truck, UserRound, X } from 'lucide-react'
+import { Ban, Bot, Check, CheckCheck, CircleHelp, Clock, FileText, Hand, MessageCircle, MessageSquareReply, PackageX, RotateCcw, Send, ShieldAlert, Truck, UserRound, X } from 'lucide-react'
 import React from 'react'
-import { at, day, label, precisely, slots } from '../lib/format'
+import { at, day, label, precisely, slots, time } from '../lib/format'
 import { Case, JourneyEvent, Message, Stage } from '../lib/types'
 import { StatusBadge, Tone } from './kit'
 
@@ -23,6 +23,8 @@ export function describe({ type, data, source }: Pick<JourneyEvent, 'type' | 'da
     case 'opt_out': return { title: 'Contact ended', text: 'No further messages or calls', tone: 'warn', Icon: Ban }
     case 'human_requested': return { title: 'Customer asked for a person', tone: 'warn', Icon: Hand }
     case 'ownership_changed': return data.owner === 'HUMAN' ? { title: 'A person took over', text: 'Automation is paused', tone: 'warn', Icon: UserRound } : { title: 'Returned to automation', tone: 'brand', Icon: RotateCcw }
+    case 'telegram_connected': return { title: 'Tester opened the chat in Telegram', text: 'With a private link that works once', tone: 'brand', Icon: MessageCircle }
+    case 'telegram_delivery': return status === 'uncertain' ? { title: 'Telegram did not confirm a message', text: 'It is not sent again, so the customer never gets it twice', tone: 'warn', Icon: ShieldAlert } : { title: 'Telegram message not delivered', tone: 'bad', Icon: X }
     case 'operator_message': return { title: 'Operator replied', tone: 'info', Icon: UserRound }
     default: return { title: label(type), text: status && label(status), tone: 'neutral', Icon: CircleHelp }
   }
@@ -44,7 +46,7 @@ export function Timeline({ events }: { events: JourneyEvent[] }) {
     const { title, text, tone, Icon } = describe(event)
     const extra = Object.entries(event.data).filter(([, value]) => value !== null && value !== undefined)
     return <li key={`${event.type}${event.at}${index}`}><span className="timeline-icon" data-tone={tone}><Icon size={15} aria-hidden /></span>
-      <div><strong>{title}</strong>{text && <p>{text}</p>}<time dateTime={event.at} title={precisely(event.at)}>{at(event.at)} · {actors[event.actor] ?? label(event.actor)}{event.source === 'simulator' ? ' · simulated' : ''}</time>
+      <div><strong>{title}</strong>{text && <p>{text}</p>}<time dateTime={event.at} title={precisely(event.at)}>{at(event.at)} · {actors[event.actor] ?? label(event.actor)}{event.source === 'simulator' ? ' · simulated' : event.source === 'telegram' ? ' · Telegram' : ''}</time>
         {extra.length > 0 && <details><summary>Details</summary><dl><dt>Exact time</dt><dd>{precisely(event.at)}</dd>{extra.map(([key, value]) => <React.Fragment key={key}><dt>{label(key)}</dt><dd>{String(value)}</dd></React.Fragment>)}</dl></details>}</div></li>
   })}</ol>
 }
@@ -64,13 +66,21 @@ export function Journey({ stages }: { stages: Stage[] }) {
 // Live workspaces keep the decision, not the customer's words.
 const kept: Record<string, string> = { CONTINUE: 'Replied. The words are not stored.', CONFIRMED: 'Said yes to the offer', STOP_CONTACT: 'Asked to stop', close_politely: 'Sent an abusive message', no_promise: 'Asked for a discount or refund', redirect: 'Asked about something else', human_request: 'Asked for a person', declined: 'Declined the offer' }
 
-export function Thread({ messages, pending, played }: { messages: Message[]; pending?: string | null; played?: boolean }) {
-  return <div className="chat">
+const deliveries: Record<string, [string, typeof Bot]> = { sending: ['Sending', Clock], sent: ['Sent', Check], failed: ['Not delivered', X], uncertain: ['Delivery not confirmed', CircleHelp] }
+
+/** `phone` looks like the customer's messaging app: tails, a time in each bubble, and ticks once Artioq has the message. */
+export function Thread({ messages, pending, played, phone }: { messages: Message[]; pending?: string | null; played?: boolean; phone?: boolean }) {
+  return <div className={phone ? 'chat phone' : 'chat'}>
     {messages.map(item => { const hidden = item.actor === 'customer' && item.text in kept
       return <div className="bubble" key={item.id} data-actor={item.actor} data-hidden={hidden}>{hidden ? kept[item.text] : item.text}
-        <small>{item.actor === 'customer' && item.channel === 'simulator' ? 'Simulated customer' : { customer: 'Customer', operator: 'Delivery team', agent: 'Artioq' }[item.actor] ?? label(item.actor)}{item.channel === 'simulator' && item.actor !== 'customer' ? ' · simulated outreach' : item.channel === 'voice' ? ' · spoken' : ''} · {at(item.at)}</small></div> })}
+        <small>{item.actor === 'customer' && item.channel === 'simulator' ? 'Simulated customer' : { customer: 'Customer', operator: 'Delivery team', agent: 'Artioq' }[item.actor] ?? label(item.actor)}{item.channel === 'simulator' && item.actor !== 'customer' ? ' · simulated outreach' : item.channel === 'voice' ? ' · spoken' : item.channel === 'telegram' ? ' · Telegram' : ''} · <time dateTime={item.at} title={precisely(item.at)}>{phone ? time(item.at) : at(item.at)}</time>{phone && item.actor === 'customer' && <CheckCheck size={14} aria-label="Received" />}{item.delivery && <Delivery status={item.delivery} />}</small></div> })}
     {pending && <><div className="bubble" data-actor="customer">{pending}<small>{played ? 'Simulated customer' : 'Customer'} · sending</small></div><div className="bubble" data-actor="agent" role="status"><span className="typing"><i /><i /><i /></span><span className="sr-only">Artioq is replying</span></div></>}
   </div>
+}
+
+function Delivery({ status }: { status: string }) {
+  const [text, Icon] = deliveries[status] ?? [label(status), CircleHelp]
+  return <span className="delivery" data-status={status}><Icon size={13} aria-hidden />{text}</span>
 }
 
 const checkNames: Record<string, [string, string, string]> = {

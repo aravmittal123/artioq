@@ -439,7 +439,7 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
             db.execute(text('DELETE FROM recovery_slots WHERE conversation_id=:id'), {'id': conversation.id})
     db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                    actor='customer', channel=channel, protected_text=decision.value))
-    if channel in {'chat', 'voice'} and reply:
+    if channel in {'chat', 'voice', 'telegram'} and reply:
         db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                        actor='agent', channel=channel, protected_text=reply))
     db.commit() if commit else db.flush()

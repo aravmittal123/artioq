@@ -112,7 +112,7 @@ export function SimulationView({ simulation }: { simulation: Simulation }) {
       <Card><Journey stages={shown.stages} /></Card>
       <div className="lab">
         <section className="card lab-chat" aria-label="Simulated chat"><div className="conversation-head"><div><h2>{name(steps[active])}</h2><p className="small muted">Parcel <span className="num">{shown.awb}</span> · {label(shown.reason)}</p></div><CaseBadge state={shown.state} uncertain={shown.uncertain} optedOut={shown.opted_out} /></div>
-          <div className="conversation-body" ref={body} tabIndex={0} role="log" aria-label="Messages"><Thread messages={shown.messages} pending={pending} played /></div></section>
+          <div className="conversation-body wallpaper" ref={body} tabIndex={0} role="log" aria-label="Messages"><Thread messages={shown.messages} pending={pending} played phone /></div></section>
         <div className="stack"><Card title="Proposed change"><div className="stack"><Offer record={shown} /><PolicyChecks checks={shown.checks} /></div></Card>
           <Card><SimulatedCourier record={shown} /></Card><Card title="Timeline"><Timeline events={shown.timeline} /></Card></div>
       </div></>}</>

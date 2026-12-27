@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 from threading import Lock
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
 
@@ -253,3 +253,38 @@ class VoiceControl(Base):
     renewal_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_by: Mapped[str | None] = mapped_column(ForeignKey('users.id'))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class TelegramLink(Base):
+    """Ties one approved Telegram account to one sandbox parcel. The account number stays in the environment."""
+    __tablename__ = 'telegram_links'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
+    shipment_id: Mapped[str] = mapped_column(ForeignKey('shipments.id'), unique=True)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey('conversations.id'), unique=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey('users.id'))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    recipient_label: Mapped[str | None] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TelegramUpdate(Base):
+    __tablename__ = 'telegram_updates'
+    update_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    status: Mapped[str] = mapped_column(String(12), default='processing')
+    attempts: Mapped[int] = mapped_column(Integer, default=1)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class MessageDelivery(Base):
+    """What the messaging provider answered for one outgoing message."""
+    __tablename__ = 'message_deliveries'
+    message_id: Mapped[str] = mapped_column(ForeignKey('messages.id'), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey('tenants.id'), index=True)
+    status: Mapped[str] = mapped_column(String(12), default='sending')
+    provider_message_id: Mapped[str | None] = mapped_column(String(40))
+    error: Mapped[str | None] = mapped_column(String(24))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

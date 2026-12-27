@@ -1,5 +1,7 @@
 from typing import Protocol
 
+from app.telegram import SentMessage
+
 
 class TMSProvider(Protocol):
     async def get_shipment(self, tenant_id: str, awb: str) -> dict: ...
@@ -30,4 +32,4 @@ class ServiceabilityProvider(Protocol):
 
 
 class MessagingProvider(Protocol):
-    async def send(self, recipient: str, text: str) -> str: ...
+    async def send(self, recipient: str, text: str) -> SentMessage: ...

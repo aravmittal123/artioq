@@ -255,7 +255,8 @@ def start_scenario(data: Start, workspace: DemoWorkspace = Depends(acting), db: 
                    protected_text=opening(reason, data.language), created_at=now))
     db.commit()
     return {'event_id': event.id, 'conversation_id': conversation.id,
-            'suggestions': suggestions(data.scenario, data.language), 'case': case(db, workspace.tenant_id, event.id)}
+            'suggestions': suggestions(data.scenario, data.language),
+            'replies': {language: suggestions(data.scenario, language) for language in DAY}, 'case': case(db, workspace.tenant_id, event.id)}
 
 
 RUNS = text("""

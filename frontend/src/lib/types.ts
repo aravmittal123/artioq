@@ -15,18 +15,19 @@ export type Row = {
   event_id: string; shipment_id: string; awb: string; brand: string | null; reason: string; occurred_at: string; attempt: number
   payment_mode: string | null; conversation_id: string | null; state: string; owner: string | null; language: string | null; verified: boolean; attention: boolean; uncertain: boolean; simulated?: boolean
 }
-export type Message = { id: string; actor: string; channel: string; text: string; at: string }
+export type Message = { id: string; actor: string; channel: string; text: string; at: string; delivery?: string | null }
 export type JourneyEvent = { type: string; at: string; actor: string; source: string; data: Record<string, string | number | null> }
 export type Stage = { key: string; status: 'done' | 'current' | 'waiting' | 'stopped' | 'verified' | 'uncertain' | 'failed' | 'review' }
 export type Case = Row & {
   shipment_status: string; opted_out: boolean; has_older_messages: boolean; messages: Message[]
   proposal: { id: string; action: string; confirmation: string; operation: string | null; created_at: string | null; details: Record<string, string | null> } | null
   timeline: JourneyEvent[]; stages: Stage[]; checks: { key: string; passed: boolean | null }[]; human_requested: boolean; played: boolean
+  telegram: { status: 'waiting' | 'connected' | 'closed' | 'expired'; tester: string | null; connected_at: string | null; expires_at: string } | null
   simulated_courier: { changes_received: number; answering: boolean; status: string; payment_mode: string | null; next_attempt: { date: string; slot: string } | null; opted_out: boolean } | null
 }
 export type InboxItem = {
   event_id: string; conversation_id: string; awb: string; brand: string | null; reason: string; state: string; owner: string
-  language: string; last_actor: string | null; last_text: string | null; last_at: string; attention: boolean; uncertain: boolean; simulated: boolean
+  language: string; last_actor: string | null; last_text: string | null; last_at: string; attention: boolean; uncertain: boolean; simulated: boolean; channel: string
 }
 export type Component = { state: string; observed_at?: string | null }
 export type CourierReport = {
@@ -34,7 +35,8 @@ export type CourierReport = {
   requests: number | null; retries: number | null; rate_limited: number | null; server_errors: number | null; average_latency_ms: number | null
 }
 export type SystemStatus = { revision: string; environment: string; courier: CourierReport } & Record<
-  'database' | 'jobs' | 'ai' | 'web_chat' | 'voice' | 'outreach' | 'evaluator_api' | 'guest_demo', Component>
+  'database' | 'jobs' | 'ai' | 'web_chat' | 'telegram' | 'voice' | 'outreach' | 'evaluator_api' | 'guest_demo', Component>
+export type TelegramStatus = { state: 'disabled' | 'incomplete' | 'configured'; missing: string[]; bot: string | null; testers: string[]; linked: boolean }
 export type Policy = { version: number; default_language: string; languages: string[]; actions: string[]; allow_voice: boolean; tone: string }
 export type Brand = { id: string; name: string; shipments: number; policy: Policy }
 export type Suite = {

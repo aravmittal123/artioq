@@ -47,6 +47,13 @@ class Settings(BaseSettings):
     sarvam_connection_id: str = ''
     sarvam_agent_phone_number: SecretStr = SecretStr('')
     sarvam_tool_auth_secret: SecretStr = SecretStr('')
+    # Genuine Telegram chats with approved test accounts, on sandbox parcels made for the test.
+    enable_telegram: bool = False
+    telegram_bot_token: SecretStr = SecretStr('')
+    telegram_bot_username: str = ''
+    telegram_webhook_secret: SecretStr = SecretStr('')
+    telegram_test_allowlist: SecretStr = SecretStr('')
+    telegram_link_minutes: int = Field(default=30, ge=5, le=1440)
     enable_automated_outreach: bool = False
     enable_outreach_simulator: bool = False
     recovery_reminder_minutes: int = Field(default=20, ge=1, le=1440)

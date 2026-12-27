@@ -33,7 +33,7 @@ const names: Record<string, string> = {
   en: 'English', hi: 'Hindi', hinglish: 'Hinglish', ta: 'Tamil', unknown: 'Not known yet',
   uncertain: 'Checking with courier', verified: 'Verified', observed_match: 'Verified by reading', rejected: 'Not applied', pending: 'Awaiting confirmation',
   confirmed: 'Confirmed', superseded: 'Replaced', collecting: 'Collecting details', AI: 'Automation', HUMAN: 'Person',
-  not_observed: 'Not observed', no_answer: 'No answer', web_chat: 'Web chat', simulator: 'Simulated outreach', chat: 'Web chat', voice: 'Voice', evaluator: 'Evaluator',
+  not_observed: 'Not observed', no_answer: 'No answer', web_chat: 'Web chat', simulator: 'Simulated outreach', chat: 'Web chat', voice: 'Voice', telegram: 'Telegram', evaluator: 'Evaluator',
 }
 export const label = (value: string | null | undefined) => !value ? '—' : names[value] ?? value.toLowerCase().replace(/[_-]/g, ' ').replace(/^./, first => first.toUpperCase())
 export const slots: Record<string, string> = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' }

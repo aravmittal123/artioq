@@ -3,6 +3,7 @@ import { useQuery } from '../lib/api'
 import { ago, at, number } from '../lib/format'
 import { Component, CourierReport, SystemStatus } from '../lib/types'
 import { Card, ErrorState, Freshness, LoadingSkeleton, Notice, PageHeader, StatusBadge } from '../ui/kit'
+import { TelegramPanel } from '../ui/telegram'
 import { useWorkspace } from './shell'
 
 type Owner = { report: CourierReport; events_stored: number; uncertain_writes: number; reconciled_operations: number }
@@ -16,6 +17,7 @@ const parts: [keyof SystemStatus, string, Record<string, string>][] = [
   ['database', 'PostgreSQL', { healthy: 'Answered a query for this page just now.' }],
   ['jobs', 'Job runner', { healthy: 'The last scheduler visit finished its jobs.', degraded: 'A job failed on the last visit. It is retried up to three times, then given to a person.', stale: 'No visit in the last 40 minutes.', not_observed: 'No visit has been recorded.' }],
   ['web_chat', 'Customer web chat', { configured: 'Built in. Each customer link is private and expires after 24 hours.' }],
+  ['telegram', 'Telegram test bot', { disabled: 'Built but turned off. No message has been sent from this server.', not_observed: 'Turned on. No message has been sent yet.', healthy: 'The last message reached Telegram.', degraded: 'Telegram refused or did not confirm the last message.', stale: 'Turned on. Not used recently.' }],
   ['ai', 'NVIDIA clarification', { disabled: 'Off. Built-in rules handle every reply.', not_observed: 'Set up, but not needed yet. It only suggests a question when a reply is unclear.', healthy: 'The last suggestion was usable.', degraded: 'The last suggestion was not usable, so the built-in reply was sent.', stale: 'Set up. Not needed recently.' }],
   ['voice', 'Sarvam voice', { disabled: 'Built but turned off. No genuine call has been placed.', configured: 'Turned on by the owner. Every call still passes the safety checks.' }],
   ['outreach', 'Outreach simulator', { simulated: 'First messages and reminders are recorded, not sent to a phone.', disabled: 'Off. First messages and reminders are not scheduled on this server.' }],
@@ -29,14 +31,14 @@ const flow: { key: string; name: string; component?: keyof SystemStatus; text: s
   { key: 'db', name: 'PostgreSQL', component: 'database', text: 'Holds every conversation, offer, change and event, and the job queue. Each row belongs to one workspace.', code: 'models.py' },
   { key: 'engine', name: 'Recovery orchestrator', text: 'Runs one customer turn at a time for each conversation, for chat, voice and the evaluator API.', code: 'recovery.py, evaluator.py' },
   { key: 'ai', name: 'Rules and NVIDIA advice', component: 'ai', text: 'Rules read the request in four languages. NVIDIA may suggest which question to ask. It sees only labels and cannot confirm or change anything.', code: 'recovery_intent.py, nvidia.py' },
-  { key: 'channel', name: 'Web chat and voice', component: 'web_chat', text: 'Customers reply in web chat. Sarvam voice uses the same engine but is off until the owner approves it.', code: 'recovery.py, voice_live.py' },
+  { key: 'channel', name: 'Web chat, Telegram and voice', component: 'web_chat', text: 'Customers reply in web chat. Approved testers can use Telegram. Sarvam voice uses the same engine but is off until the owner approves it.', code: 'recovery.py, telegram_chat.py, voice_live.py' },
   { key: 'policy', name: 'Policy and confirmation', text: 'A change needs an allowed action, a current offer and a clear yes. A correction cancels the earlier offer.', code: 'recovery_policy.py, write_authorization.py' },
   { key: 'write', name: 'Writeback and reconciliation', component: 'jobs', text: 'The change is saved before it is sent, sent once with an idempotency key, then checked by reading the courier’s record.', code: 'tms_writes.py, tms_reconciliation.py' },
   { key: 'timeline', name: 'Operations timeline', text: 'Every step is saved as an event and shown on the shipment.', code: 'insights.py' },
 ]
 
 export default function Integrations() {
-  const { base, guest, tenant } = useWorkspace()
+  const { base, guest, role, tenant } = useWorkspace()
   const { data: status, error, loading, at: updated, reload } = useQuery<SystemStatus>('/api/v1/system/status', { poll: 30_000 })
   const owner = useQuery<Owner>(guest ? null : base + '/integrations/tms', { poll: 30_000 })
   const [node, setNode] = useState('tms')
@@ -56,6 +58,7 @@ export default function Integrations() {
     </div>
     <div className="integrations">{parts.map(([key, name, text]) => { const part = status[key] as Component
       return <section className="card integration" key={key}><div className="row between"><h2>{name}</h2><StatusBadge value={part.state}>{stateNames[part.state]}</StatusBadge></div><p>{text[part.state] ?? 'No further detail.'}</p>{part.observed_at && <p>Observed {ago(part.observed_at)}</p>}</section> })}</div>
+    {!guest && <TelegramPanel base={base} admin={role === 'admin'} />}
     <Card title="How it fits together" description="Choose a step to see what it does and where it lives in the code.">
       <ol className="flow">{flow.map(item => { const part = item.component === 'courier' ? { state: courier.state } : item.component ? status[item.component] as Component : null
         return <li key={item.key}><button aria-pressed={item.key === node} onClick={() => setNode(item.key)}>{item.name}{part && <StatusBadge value={part.state}>{item.component === 'courier' ? words[part.state]?.[0] : stateNames[part.state]}</StatusBadge>}</button></li> })}</ol>

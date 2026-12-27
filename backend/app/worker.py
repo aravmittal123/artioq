@@ -12,6 +12,7 @@ from app.courier_opt_out import record_exhausted_opt_out, run_opt_out_job
 from app.db import SessionLocal
 from app.jobs import claim_due, finish
 from app.recovery_outreach import simulate_first_contact, simulate_reminder
+from app.telegram_chat import report_settled_change
 from app.tms import TMSError
 from app.voice_live import dispatch_call, provider_configured, reconcile_call
 from app.voice_simulator import enabled as voice_simulator_enabled, run_scheduled_call
@@ -57,6 +58,8 @@ def run_batch():
                     logging.warning('Courier job deferred: %s', error.category)
                     success = False
                 finish(db, job, success, on_exhaustion=exhausted)
+                if success and job.kind == 'tms_reconcile':
+                    report_settled_change(job.tenant_id, job.payload.get('operation_id'))
                 completed += int(success)
                 failed += int(not success)
             else:

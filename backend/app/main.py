@@ -31,6 +31,7 @@ from app.voice_tools import router as voice_tools_router
 from app.brand_policy import router as brand_router
 from app.demo import purge_expired, router as demo_router
 from app.insights import router as insights_router
+from app.telegram_chat import router as telegram_router
 from app.models import DemoWorkspace
 from app.system_status import courier_report, router as status_router
 from app.web_security import Throttle, WebSecurity
@@ -48,6 +49,7 @@ app.include_router(brand_router)
 app.include_router(insights_router)
 app.include_router(demo_router)
 app.include_router(status_router)
+app.include_router(telegram_router)
 
 
 @app.exception_handler(RequestValidationError)
@@ -57,6 +59,8 @@ async def validation_error(request: Request, error: RequestValidationError):
     if request.url.path.startswith('/api/v1/voice/'):
         # The default response echoes the body, which carries a session token and customer words.
         return JSONResponse(status_code=422, content={'detail': 'Invalid voice request'})
+    if request.url.path.startswith('/api/v1/telegram/'):
+        return JSONResponse(status_code=422, content={'detail': 'Invalid update'})
     return await request_validation_exception_handler(request, error)
 app.add_middleware(CORSMiddleware, allow_origins=settings().allowed_origins.split(','), allow_methods=['GET', 'POST'], allow_headers=['Authorization', 'Content-Type'])
 

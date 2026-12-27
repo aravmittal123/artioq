@@ -76,6 +76,7 @@ def status(db: Session = Depends(get_db)):
         'ai': component('ai_clarification', bool(config.enable_nvidia_clarification and config.nvidia_model
                                                  and config.nvidia_api_key.get_secret_value())),
         'web_chat': {'state': 'configured'},
+        'telegram': (component('telegram') if config.enable_telegram else {'state': 'disabled'}),
         'voice': {'state': 'configured' if voice_ready else 'disabled'},
         'outreach': {'state': 'simulated' if config.enable_outreach_simulator else 'disabled'},
         'evaluator_api': {'state': 'configured' if config.enable_eval_api else 'disabled'},

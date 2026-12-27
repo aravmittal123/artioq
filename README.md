@@ -40,6 +40,7 @@ About 18% of cash-on-delivery orders fail at first, and each return costs ₹150
 | Safety | Clear yes to the current offer, brand rules, STOP, no promise of refund or discount | Tests and pilot replay |
 | Console | Metrics, queue, timelines, takeover, policies, integration health, evidence | Tests and browser checks |
 | Outreach | First message and one reminder | Simulated. No SMS or WhatsApp provider is connected. |
+| Telegram test chat | Approved testers on disposable sandbox parcels, with the same engine | Tests with stand-ins. **No real Telegram message yet.** Turned off. [Guide](docs/TELEGRAM_INTEGRATION.md) |
 | Brand settings | Tone, languages and allowed actions for each brand | Tests and live guest demo |
 | Voice | Built for Sarvam with consent, credit limits, STOP at any moment, and a person checking every spoken yes | Tests with a stand-in and Sarvam's published contract. **No genuine call has been made.** Turned off. [Status](docs/VOICE_LIVE_VERIFICATION.md) |
 
@@ -80,7 +81,7 @@ More in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | Check | Result | Kind |
 | --- | --- | --- |
-| Automated tests | 655 passed, 0 failed, 0 skipped | Local PostgreSQL with stand-ins |
+| Automated tests | 723 passed, 0 failed, 0 skipped | Local PostgreSQL with stand-ins |
 | Pilot replay | 300 of 300 conversations, 152 of 152 change details | **Simulated courier** |
 | Pilot replay with a courier that fails at random | 251 of 300 with write retries off, 300 of 300 with them on. No duplicate changes. | **Simulated courier** |
 | Evaluator on the hosted site | 25 of 25 outcomes, every recovery flow in four languages, 26 December, revision `443f2ab`. One Tamil street kept an extra word, [now fixed](docs/FINAL_ACCEPTANCE_REPORT.md#faults-found-and-fixed). | Real Dellivery sandbox |
@@ -135,7 +136,7 @@ One free Render service runs the API and the site. Neon holds the data. cron-job
 ## Security and privacy
 
 - Guests are limited on the server to their own synthetic workspace. See [demo security](docs/DEMO_SECURITY.md).
-- Customer names and phone numbers from Dellivery are dropped on arrival. Outside the demo, customer messages are stored as decisions, not words.
+- Customer names and phone numbers from Dellivery are dropped on arrival. Customer messages are stored as decisions, not words, except in the demo and approved Telegram tests.
 - Evaluator keys are encrypted and never logged or returned.
 - Voice rules are in [voice security](docs/VOICE_SECURITY.md).
 
@@ -164,4 +165,4 @@ The product understands customers with its own rules. AI coding assistants, incl
 
 ## More documents
 
-[Discovery note](docs/discovery.md) · [Requirements and evidence](docs/COMPETITION_REQUIREMENTS_MATRIX.md) · [Design system](docs/FRONTEND_DESIGN_SYSTEM.md) · [Uptime and cost](docs/UPTIME_AND_COST_PLAN.md) · [Courier API as observed](docs/api-contract.md) · [Overhaul report](docs/PRODUCT_OVERHAUL_REPORT.md) · [Sarvam setup](docs/SARVAM_ACCOUNT_SETUP.md) · [Use of AI](docs/AI_USAGE.md)
+[Discovery note](docs/discovery.md) · [Requirements and evidence](docs/COMPETITION_REQUIREMENTS_MATRIX.md) · [Design system](docs/FRONTEND_DESIGN_SYSTEM.md) · [Uptime and cost](docs/UPTIME_AND_COST_PLAN.md) · [Courier API as observed](docs/api-contract.md) · [Overhaul report](docs/PRODUCT_OVERHAUL_REPORT.md) · [Sarvam setup](docs/SARVAM_ACCOUNT_SETUP.md) · [Telegram test chat](docs/TELEGRAM_INTEGRATION.md) · [Use of AI](docs/AI_USAGE.md)

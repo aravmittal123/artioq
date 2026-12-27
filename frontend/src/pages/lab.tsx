@@ -12,7 +12,8 @@ import { Simulation, SimulationCard, SimulationResults, SimulationView, useSimul
 
 type Scenario = { id: string; title: string; summary: string; reason: string; automatic: boolean }
 type Understood = { intent: string; also: string[]; ruled_out: string[]; language: string; slot: string | null; pincode: string | null; needs_clarification: boolean }
-type Saved = { scenario: string; suggestions: string[] }
+type Speech = typeof languages[number][0]
+type Saved = { scenario: string; suggestions: string[]; replies?: Record<Speech, string[]> }
 const languages = [['en', 'English'], ['hi', 'हिन्दी'], ['hinglish', 'Hinglish'], ['ta', 'தமிழ்']] as const
 const KEY = 'artioq:lab'
 const saved = (): Record<string, Saved> => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? '{}') } catch { return {} } }
@@ -32,13 +33,13 @@ function Home({ start }: { start: (event: string) => void }) {
 }
 
 function Picker({ start, simulation }: { start: (event: string) => void; simulation: Simulation }) {
-  const [language, setLanguage] = useState<typeof languages[number][0]>('en')
+  const [language, setLanguage] = useState<Speech>('en')
   const [starting, setStarting] = useState('')
   const { data, error, reload } = useQuery<Scenario[]>('/api/v1/demo/scenarios', { fresh: 600_000 })
   const { busy, run } = useAction()
   const launch = (scenario: string) => { setStarting(scenario); run(async () => {
-    const result = await request<{ event_id: string; suggestions: string[] }>('/api/v1/demo/scenarios', { body: { scenario, language } })
-    sessionStorage.setItem(KEY, JSON.stringify({ ...saved(), [result.event_id]: { scenario, suggestions: result.suggestions } })); start(result.event_id)
+    const result = await request<{ event_id: string; suggestions: string[]; replies: Record<Speech, string[]> }>('/api/v1/demo/scenarios', { body: { scenario, language } })
+    sessionStorage.setItem(KEY, JSON.stringify({ ...saved(), [result.event_id]: { scenario, suggestions: result.suggestions, replies: result.replies } })); start(result.event_id)
   }) }
   return <><PageHeader title="Customer demo lab" description="Pick a failed delivery and reply as the customer, in your own words. The recovery engine answers live. Only the courier is simulated."><Segments name="Customer language" value={language} options={languages} onChange={setLanguage} /></PageHeader>
     {data && <SimulationCard flows={data.filter(item => item.automatic)} language={language} simulation={simulation} />}
@@ -54,6 +55,7 @@ function Room({ event, leave }: { event: string; leave: () => void }) {
   const [pending, setPending] = useState<string | null>(null)
   const [understood, setUnderstood] = useState<Understood | null>(null)
   const [step, setStep] = useState(0)
+  const [chosen, setChosen] = useState<Speech | null>(null)
   const { busy, run } = useAction()
   const body = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -70,20 +72,23 @@ function Room({ event, leave }: { event: string; leave: () => void }) {
   }
   const finished = record.opted_out || record.state === 'RESOLVED'
   const played = record.played
-  const replies = plan ? plan.suggestions.slice(Math.min(step, plan.suggestions.length)) : anyReply[record.language ?? 'en']
+  const speech = chosen ?? (record.language as Speech | null) ?? 'en'
+  const planned = plan && (plan.replies?.[speech] ?? plan.suggestions)
+  const replies = planned ? planned.slice(Math.min(step, planned.length)) : anyReply[speech]
   const uncertain = record.uncertain
   return <><PageHeader title={played ? 'Simulated conversation' : 'You are the customer'} description={<>Parcel <span className="num">{record.awb}</span> from {record.brand}. {label(record.reason)}.</>}><button className="button" onClick={leave}><Shuffle size={15} aria-hidden />Choose another scenario</button></PageHeader>
     <Card><Journey stages={record.stages} /></Card>
     <div className="lab">
-      <section className="card lab-chat" aria-label="Customer chat"><div className="conversation-head"><div className="row"><button className="button icon compact quiet" onClick={leave} aria-label="Back to scenarios"><ArrowLeft size={17} aria-hidden /></button><h2>Delivery help</h2></div><CaseBadge state={record.state} uncertain={uncertain} optedOut={record.opted_out} /></div>
-        <div className="conversation-body" ref={body} tabIndex={0} role="log" aria-label="Messages"><Thread messages={record.messages} pending={pending} /></div>
+      <section className="card lab-chat" aria-label="Customer chat"><div className="conversation-head"><div className="row"><button className="button icon compact quiet" onClick={leave} aria-label="Back to scenarios"><ArrowLeft size={17} aria-hidden /></button><span className="avatar" aria-hidden>{(record.brand ?? 'A').slice(0, 1)}</span><div><h2>{record.brand ?? 'Delivery help'}</h2><p className="small muted">{busy ? 'typing…' : record.owner === 'HUMAN' ? 'A person is replying' : 'Artioq delivery help, simulated chat'}</p></div></div><CaseBadge state={record.state} uncertain={uncertain} optedOut={record.opted_out} /></div>
+        <div className="conversation-body wallpaper" ref={body} tabIndex={0} role="log" aria-label="Messages"><Thread messages={record.messages} pending={pending} phone /></div>
         <div className="conversation-foot">
           {uncertain && <Notice tone="warn"><strong>Simulated lost response.</strong> The courier saved the change, but its answer never arrived. Artioq will not send it again. It checks by reading. <div style={{ marginTop: 10 }}><CourierActions record={record} onChange={save} /></div></Notice>}
           {finished && <Notice tone="good">{record.opted_out ? 'Contact ended, and the simulated courier was told once.' : 'Resolved. The simulated courier’s record matches what you confirmed.'} <Link to={'/app/queue?case=' + event}>Open it in the operations console</Link></Notice>}
           {record.owner === 'HUMAN' ? <OperatorComposer record={record} /> : null}
           {played && <Notice>Artioq played the customer in this conversation. It counts only in the simulation results.</Notice>}
+          {!played && !finished && !uncertain && <div className="row between"><span className="small muted">Reply in</span><Segments name="Language to reply in" value={speech} options={languages} onChange={setChosen} /></div>}
           {!played && !finished && !uncertain && replies.length > 0 && <div className="chips" aria-label="Suggested replies">{replies.map(words => <button key={words} className="chip" disabled={busy} onClick={() => send(words)}>{words}</button>)}</div>}
-          {!played && !record.opted_out && <form className="composer field" onSubmit={event => { event.preventDefault(); send(text) }}><textarea ref={input} rows={1} maxLength={500} aria-label="Reply as the customer" placeholder="Reply as the customer, in any words" value={text} onChange={event => setText(event.target.value)}
+          {!played && !record.opted_out && <form className="composer field" onSubmit={event => { event.preventDefault(); send(text) }}><textarea ref={input} rows={1} maxLength={500} aria-label="Reply as the customer" placeholder="Type a reply" value={text} onChange={event => setText(event.target.value)}
             onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(text) } }} /><button className="button primary" disabled={busy || !text.trim()}><Send size={15} aria-hidden />Send</button></form>}
         </div></section>
       <div className="stack">{!played && <Card title="What Artioq understood" description="Structured decisions from the last reply.">

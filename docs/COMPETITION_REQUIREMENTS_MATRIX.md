@@ -18,6 +18,7 @@ Source: the owner's Round 2 blueprint and client pack, plus the [public page](ht
 | Bonus | up to 30 | Native Hindi and Tamil script | Ready. Native review pending. | `recovery_copy.py` |
 | Bonus | | Real PIN serviceability | Done | [PINCODE_SERVICEABILITY.md](PINCODE_SERVICEABILITY.md) |
 | Bonus | | Genuine outbound call | Blocked. No call has been placed. | [SARVAM_ACCOUNT_SETUP.md](SARVAM_ACCOUNT_SETUP.md) |
+| Extra | | Telegram test chat | Built and off. The rules seen so far do not mention Telegram, so no points are claimed. | [TELEGRAM_INTEGRATION.md](TELEGRAM_INTEGRATION.md) |
 
 ## Evaluator contract
 

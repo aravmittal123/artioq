@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.brand_policy import BrandPolicy, shipment_policy
 from app.db import get_db
-from app.demo_courier import PLAYED, PLAYED_PREFIX, is_demo
-from app.models import Brand, DemoCourierShipment, Message, NDREvent, Proposal, TimelineEvent, User
+from app.demo_courier import NOT_OPERATIONAL, PLAYED, PLAYED_PREFIX, TELEGRAM_TEST, is_demo
+from app.models import Brand, DemoCourierShipment, Message, NDREvent, Proposal, TelegramLink, TimelineEvent, User
 from app.operations import SIMULATED_ONLY, detail
 from app.recovery import INDIA_TIME
 from app.security import CONSOLE, current_user, require_membership
@@ -20,12 +20,12 @@ RTO_COST_RUPEES = (150, 200)
 
 # "contacted" needs a customer who replied in chat or answered a genuine call. A simulated message reaches nobody.
 # One row for each failed delivery in the range. "verified" needs the courier's own record, never the customer's yes alone.
-# Automatic guest runs simulate the customer too, so they are left out here and reported by /demo/simulations.
+# Automatic guest runs simulate the customer, and Telegram tests use a tester, so both are left out here.
 SCOPE = """
 WITH played AS MATERIALIZED (
     SELECT c.id AS conversation_id FROM shipments s JOIN ndr_events e ON e.shipment_id = s.id AND e.tenant_id = s.tenant_id
     JOIN conversations c ON c.ndr_event_id = e.id AND c.tenant_id = s.tenant_id
-    WHERE s.tenant_id = :tenant AND """ + PLAYED.format(shipment='s') + """
+    WHERE s.tenant_id = :tenant AND """ + NOT_OPERATIONAL.format(shipment='s') + """
 ), writes AS (
     SELECT p.conversation_id, 'reattempt' AS action, r.status, r.updated_at AS at
     FROM tms_reattempts r JOIN proposals p ON p.id = r.operation_id::text AND p.tenant_id = r.tenant_id
@@ -198,13 +198,13 @@ def activity(tenant_id: str, limit: int = Query(12, ge=1, le=50),
             (SELECT t.id, t.event_type, t.metadata_json->>'status' AS status, t.metadata_json->>'owner' AS owner, t.created_at,
                 t.shipment_id, CAST(NULL AS varchar) AS event_id, CAST(NULL AS varchar) AS channel
              FROM timeline_events t JOIN shipments p ON p.id = t.shipment_id AND p.tenant_id = t.tenant_id
-             WHERE t.tenant_id = :tenant AND NOT """ + PLAYED.format(shipment='p') + """ ORDER BY t.created_at DESC, t.id DESC LIMIT :limit)
+             WHERE t.tenant_id = :tenant AND NOT """ + NOT_OPERATIONAL.format(shipment='p') + """ ORDER BY t.created_at DESC, t.id DESC LIMIT :limit)
             UNION ALL
             (SELECT o.id, 'outreach_started', NULL, NULL, o.created_at, e.shipment_id, e.id, o.channel
              FROM opened o JOIN conversations c ON c.id = o.conversation_id AND c.tenant_id = :tenant
              JOIN ndr_events e ON e.id = c.ndr_event_id AND e.tenant_id = :tenant
              JOIN shipments p ON p.id = e.shipment_id AND p.tenant_id = :tenant
-             WHERE NOT """ + PLAYED.format(shipment='p') + """ ORDER BY o.created_at DESC, o.id DESC LIMIT :limit)
+             WHERE NOT """ + NOT_OPERATIONAL.format(shipment='p') + """ ORDER BY o.created_at DESC, o.id DESC LIMIT :limit)
         ) SELECT r.event_type, r.status, r.owner, r.channel, r.created_at, s.awb,
             coalesce(r.event_id, (SELECT e.id FROM ndr_events e WHERE e.shipment_id = s.id AND e.tenant_id = :tenant
                 ORDER BY e.occurred_at DESC LIMIT 1)) AS event_id
@@ -218,13 +218,14 @@ def activity(tenant_id: str, limit: int = Query(12, ge=1, le=50),
 
 
 @router.get('/inbox')
-def inbox(tenant_id: str, q: str = Query('', max_length=100), view: str = Query('', pattern='^(attention|open|closed)?$'),
+def inbox(tenant_id: str, q: str = Query('', max_length=100), view: str = Query('', pattern='^(attention|open|closed|telegram)?$'),
           offset: int = Query(0, ge=0), limit: int = Query(30, ge=1, le=60),
           user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_membership(tenant_id, user, db, CONSOLE)
     escaped = q.strip().replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
     rows = db.execute(text("""SELECT * FROM (SELECT e.id AS event_id, e.reason, s.awb, b.name AS brand, c.id AS conversation_id,
-            c.state, c.owner, c.language, """ + SIMULATED_ONLY.format(conversation='c.id') + """ AS simulated, m.actor AS last_actor, m.protected_text AS last_text,
+            c.state, c.owner, c.language, """ + SIMULATED_ONLY.format(conversation='c.id') + """ AS simulated,
+            CASE WHEN """ + TELEGRAM_TEST.format(shipment='s') + """ THEN 'telegram' ELSE 'chat' END AS channel, m.actor AS last_actor, m.protected_text AS last_text,
             coalesce(m.created_at, e.occurred_at) AS last_at,
             (c.state IN ('NEEDS_REVIEW', 'HUMAN_OWNED') OR (c.state IN ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION')
                 AND EXISTS (SELECT 1 FROM outcomes o WHERE o.conversation_id = c.id AND o.resolution = 'human_request'))) AS attention,
@@ -237,12 +238,22 @@ def inbox(tenant_id: str, q: str = Query('', max_length=100), view: str = Query(
         LEFT JOIN LATERAL (SELECT actor, protected_text, created_at FROM messages
             WHERE conversation_id = c.id AND tenant_id = :tenant ORDER BY created_at DESC, id DESC LIMIT 1) m ON true
         WHERE c.tenant_id = :tenant AND NOT """ + PLAYED.format(shipment='s') + """ AND (:q = '' OR s.awb ILIKE '%' || :q || '%' OR b.name ILIKE '%' || :q || '%')) rows
-        WHERE :view = '' OR (:view = 'attention' AND attention)
+        WHERE :view = '' OR (:view = 'telegram' AND channel = 'telegram') OR (:view = 'attention' AND attention)
             OR (:view = 'open' AND state IN ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION', 'HUMAN_OWNED', 'NEEDS_REVIEW'))
             OR (:view = 'closed' AND state IN ('RESOLVED', 'OPTED_OUT', 'CLOSED_REFUSED'))
         ORDER BY last_at DESC, event_id LIMIT :limit OFFSET :offset"""),
         {'tenant': tenant_id, 'q': escaped, 'view': view, 'limit': limit + 1, 'offset': offset}).mappings().all()
     return {'items': [dict(row) for row in rows[:limit]], 'has_more': len(rows) > limit}
+
+
+def link_view(db, tenant_id, conversation_id):
+    link = conversation_id and db.scalar(select(TelegramLink).where(
+        TelegramLink.tenant_id == tenant_id, TelegramLink.conversation_id == conversation_id))
+    if not link:
+        return None
+    return {'status': 'closed' if link.closed_at else 'connected' if link.used_at
+            else 'expired' if link.expires_at <= datetime.now(timezone.utc) else 'waiting',
+            'tester': link.recipient_label, 'connected_at': link.used_at, 'expires_at': link.expires_at}
 
 
 def masked(value, keep):
@@ -264,7 +275,8 @@ def offer_details(proposal):
 SOURCES = {'customer_turn': ('customer', 'chat'), 'opt_out': ('customer', 'chat'), 'human_requested': ('customer', 'chat'),
            'ownership_changed': ('operator', 'console'), 'operator_message': ('operator', 'console'),
            'tms_operation': ('system', 'courier'), 'courier_opt_out': ('system', 'courier'),
-           'simulated_reminder': ('ai', 'simulator')}
+           'simulated_reminder': ('ai', 'simulator'), 'telegram_connected': ('customer', 'telegram'),
+           'telegram_delivery': ('system', 'telegram')}
 
 
 def journey(db, tenant_id, record):
@@ -346,6 +358,11 @@ def case(db, tenant_id, event_id, message_offset=0):
         LEFT JOIN tms_operations o ON o.proposal_id = p.id AND o.tenant_id = p.tenant_id
         WHERE p.tenant_id = :tenant AND p.conversation_id = :conversation AND 'uncertain' IN (r.status, o.status))"""),
         {'tenant': tenant_id, 'conversation': record['conversation_id']})
+    record['telegram'] = link_view(db, tenant_id, record['conversation_id'])
+    if record['telegram']:
+        for event in record['timeline']:
+            if event['source'] == 'chat':
+                event['source'] = 'telegram'
     record['simulated_courier'], record['played'] = None, False
     if is_demo(db, tenant_id):
         record['played'] = record['awb'].startswith(PLAYED_PREFIX)
@@ -372,7 +389,7 @@ def read_case(tenant_id: str, event_id: str, message_offset: int = Query(0, ge=0
 def brands(tenant_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_membership(tenant_id, user, db, CONSOLE)
     counts = dict(db.execute(text('SELECT brand_id, count(*) FROM shipments s WHERE tenant_id = :tenant AND NOT '
-                                  + PLAYED.format(shipment='s') + ' GROUP BY 1'),
+                                  + NOT_OPERATIONAL.format(shipment='s') + ' GROUP BY 1'),
                              {'tenant': tenant_id}).all())
     return [{'id': brand.id, 'name': brand.name, 'shipments': counts.get(brand.id, 0),
              'policy': BrandPolicy.model_validate(brand.policy).model_dump(mode='json')}

@@ -29,7 +29,7 @@ The reply to a yes comes after the courier write and a separate read. Starting a
 | Request | Use |
 | --- | --- |
 | `GET /api/v1/demo/scenarios` | List the ten scenarios. `automatic` marks those Artioq can play alone. |
-| `POST /api/v1/demo/scenarios` | Start one: `{"scenario": "unreachable", "language": "ta"}`. Languages: `en`, `hi`, `hinglish`, `ta`. Add `"automatic": true` when the replies are the suggested ones and not a visitor's. |
+| `POST /api/v1/demo/scenarios` | Start one: `{"scenario": "unreachable", "language": "ta"}`. Languages: `en`, `hi`, `hinglish`, `ta`. Add `"automatic": true` when the replies are the suggested ones and not a visitor's. The answer holds suggested `replies` in all four languages. |
 | `GET /api/v1/demo/simulations` | Results of the automatic runs, which `/analytics`, `/queue`, `/inbox`, `/activity` and `/brands` leave out |
 | `POST /api/v1/demo/conversations/{id}/messages` | Reply as the customer: `{"text": "…"}` |
 | `POST /api/v1/demo/conversations/{id}/check-courier` | Settle a lost response by reading |
@@ -50,11 +50,16 @@ Needs a token from `POST /api/v1/auth/login` or the guest session. `GET /api/v1/
 | `POST /conversations/{id}/ownership/{action}` | Take over or return a conversation |
 | `GET /operations/brands`, `POST /brands/{id}/policy` | Brand rules |
 | `POST /tms/reattempts/{proposal_id}` | Send a confirmed slot. Staff only. |
+| `GET /telegram`, `POST /telegram/connect`, `POST /telegram/tests` | State of the test bot, register its webhook, create a test parcel and link. The last two are for administrators. |
 | `/voice/…` | Live calling. Staff only, and turned off. |
 
 ## Customer chat
 
 `GET /api/v1/customer/recovery/{id}` and `POST …/messages` use the expiring token in the customer's link.
+
+## Telegram
+
+`POST /api/v1/telegram/webhook` is for Telegram only and needs its secret header. It answers 404 while Telegram is off. See [the Telegram guide](TELEGRAM_INTEGRATION.md).
 
 ## System
 

@@ -80,6 +80,15 @@ class Serviceability(BaseModel):
     serviceable: bool = Field(strict=True)
 
 
+class SandboxEvent(BaseModel):
+    awb: str = Field(pattern=r'^[A-Za-z0-9_-]{1,100}$')
+
+    @model_validator(mode='before')
+    @classmethod
+    def unwrap(cls, value):
+        return value['data'] if isinstance(value, dict) and isinstance(value.get('data'), dict) else value
+
+
 def retry_after(value: str | None) -> float:
     if value and value.isascii() and value.isdecimal() and len(value) <= 12:
         return float(value)
@@ -220,6 +229,12 @@ class Gateway:
             json=payload, headers={'Idempotency-Key': operation_key},
             before_dispatch=before_dispatch,
         )
+
+    async def create_sandbox_event(self, reason: str, language: str) -> str:
+        """Create a disposable test parcel with one failed delivery. Dellivery offers this only in its sandbox."""
+        result = await self._request('POST', '/v1/sandbox/ndr', SandboxEvent, json={
+            'reason_code': reason, 'language': language, 'customer_name': 'Synthetic Test'})
+        return result.awb
 
     async def opt_out(self, awb: str, operation_key: str, *, before_dispatch=None) -> ShipmentState:
         if not awb or awb in {'.', '..'} or not operation_key:

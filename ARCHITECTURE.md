@@ -102,7 +102,7 @@ Voice calls, evaluator sessions, guest workspaces and sync checkpoints have thei
 - A customer link holds an expiring token. Only its hash is stored.
 - An evaluator's courier key is encrypted. Each evaluation has its own workspace.
 - Customer names and phone numbers from Dellivery are dropped on arrival. Only the preferred language is kept.
-- Customer messages are stored as decisions, not words.
+- Customer messages are stored as decisions, not words. The guest demo and approved Telegram tests keep the words.
 
 ## Guest demo
 
@@ -126,6 +126,10 @@ Sarvam would run the phone line and speech. Artioq makes every decision.
 4. A job reads Sarvam's record to settle status, duration and cost. An unclear call is never repeated.
 
 `voice_calls.mode` separates `live` from `simulator`. A simulated confirmation cannot reach the courier.
+
+## Telegram tests
+
+`telegram_chat.py` handles approved testers on disposable sandbox parcels. It decides who may write and about which parcel, then calls `recover_turn` like the other channels. A reply is saved with its delivery record, the update is marked done, and only then is it sent, so a crash cannot repeat it. [The guide](docs/TELEGRAM_INTEGRATION.md) lists the rules.
 
 ## Lock order
 

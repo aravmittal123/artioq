@@ -21,6 +21,11 @@ PLAYED_PREFIX = 'TRYS'
 PLAYED = f"""EXISTS (SELECT 1 FROM demo_courier played WHERE played.tenant_id = {{shipment}}.tenant_id
     AND played.awb = {{shipment}}.awb AND played.awb LIKE '{PLAYED_PREFIX}%')"""
 
+# Parcels made to try the Telegram bot. The chat is genuine, but the customer is an approved tester.
+TELEGRAM_TEST = 'EXISTS (SELECT 1 FROM telegram_links tested WHERE tested.shipment_id = {shipment}.id)'
+# Neither kind may reach an operational number.
+NOT_OPERATIONAL = f'({PLAYED} OR {TELEGRAM_TEST})'
+
 
 @dataclass(frozen=True)
 class DemoKey:
