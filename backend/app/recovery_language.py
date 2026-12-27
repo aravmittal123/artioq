@@ -68,7 +68,7 @@ EXTRA = {
                 'pata badal do', 'पता बदल दो', 'பதிவு செய்யுங்கள்', 'மாற்றுங்கள்'),
     'payment-mode': ('send', 'send it', 'send me', 'the link', 'link', 'payment link', 'the payment link', 'upi link',
                      'i will pay', "i'll pay", 'bhej do', 'bhejo', 'bhej dijiye', 'link bhej do', 'link bhejo',
-                     'लिंक', 'भेज दो', 'भेज दीजिए', 'भेजिए', 'லிங்க்', 'இணைப்பு', 'அனுப்புங்கள்'),
+                     'लिंक', 'भेजो', 'भेज दो', 'भेज दीजिए', 'भेजिए', 'லிங்க்', 'இணைப்பு', 'அனுப்புங்கள்'),
     'rto': ('return', 'return it', 'send it back', 'cancel it', 'cancel', 'i refuse', 'i refuse it',
             'i refuse this parcel', 'permanently', "i don't want it", 'i do not want it', 'wapas bhej do',
             'wapas le jao', 'wapas kar do', 'cancel kar do', 'cancel karo', 'nahi chahiye', 'वापस भेज दो',
@@ -132,6 +132,8 @@ _MESSAGE_STOP = re.compile(
     r"|\b(?:message|messages|msg|msgs|sms)\s+(?:\w+\s+){0,2}?(?:mat|band)\s*(?:kar|bhej|do)\w*"
     r"|\b(?:contact|sampark) (?:mat|na) kar\w*|\b(?:messages?|sms) nahi chahiye"
     r"|(?:मैसेज|मेसेज|मेसेज|संदेश|सन्देश|एसएमएस)\S*\s+(?:\S+\s+){0,2}?(?:(?:मत|बंद|न)\s*(?:कर|भेज)|नहीं चाहिए)"
+    r"|\b(?:ab|aage|aur) (?:(?:koi|aur|se) )*(?:messages?|msgs?|sms|calls?) (?:nahi|nahin|nhi|mat)\b(?! (?:aaya|aayi|mila|mili|tha|thi))"
+    r"|(?:अब|आगे|और) (?:(?:कोई|और|से) )*(?:मैसेज|मेसेज|मेसेज|संदेश|एसएमएस|कॉल) (?:नहीं|मत)(?! (?:आया|आई|मिला|मिली|था|थी))"
     r"|संपर्क (?:मत|न) कर"
     r"|(?:மெசேஜ்|மெசேஜ்கள்|செய்தி|செய்திகள்|எஸ்எம்எஸ்)\S*\s+(?:\S+\s+){0,2}?(?:வேண்டாம்|வேணாம்|அனுப்பாத|பண்ணாத|செய்யாத|போடாத|நிறுத்து)"
     r"|\b(?:message|msg|sms)\w* (?:\w+ ){0,1}?(?:panna|anuppa|seyya)(?:dh?eenga|dh?e|theenga|adheenga|vendam|venam)\b"
@@ -159,7 +161,7 @@ def is_contact_stop(text: str) -> bool:
 # Delivery times
 
 SLOTS = {
-    'morning': ('morning', 'mornings', 'mrng', 'subah', 'subha', 'savere', 'sawere', 'subeh', 'subha', 'forenoon', 'सुबह', 'सवेरे', 'सुबेरे', 'காலை', 'kaalai'),
+    'morning': ('morning', 'first thing', 'mornings', 'mrng', 'subah', 'subha', 'savere', 'sawere', 'subeh', 'subha', 'forenoon', 'सुबह', 'सवेरे', 'सुबेरे', 'காலை', 'kaalai'),
     'afternoon': ('afternoon', 'after noon', 'noon', 'lunch time', 'after lunch', 'post lunch', 'lunch ke baad', 'लंच के बाद', 'dopahar', 'dophar', 'dopeher', 'दोपहर', 'மதிய',
                   'midday', 'mid day', 'dupahar', 'dopahr', 'अपराह्न', 'பிற்பகல', 'நண்பகல', 'மத்தியான', 'madhiyam', 'mathiyam', 'mathiyanam'),
     'evening': ('evening', 'evenings', 'evng', 'night', 'tonight', 'shaam', 'sham', 'raat', 'शाम', 'रात', 'रात्रि', 'संध्या', 'सायंकाल', 'साँझ', 'after work', 'nite', 'sandhya',
@@ -236,8 +238,16 @@ def fix_typing(text: str) -> str:
         (word for word in _TYPED if len(word) > 5 and match[0] != word and _one_slip(match[0], word)), match[0]), text)
 
 
+_HOURS = {unicodedata.normalize('NFKC', word): number for number, words in enumerate((
+    'एक ek ஒரு one', 'दो do இரண்டு two', 'तीन teen மூன்று three', 'चार char நான்கு four', 'पांच पाँच paanch panch ஐந்து five', 'छह छः छै chhe chhah che ஆறு six',
+    'सात saat ஏழு seven', 'आठ aath எட்டு eight', 'नौ nau ஒன்பது nine', 'दस das பத்து ten', 'ग्यारह gyarah பதினொன்று பதினோரு eleven', 'बारह barah பன்னிரண்டு twelve'), 1)
+    for word in words.split()}
+_SPOKEN_HOUR = re.compile(r'(?<!\w)(' + '|'.join(sorted(map(re.escape, _HOURS), key=len, reverse=True))
+                          + r")(?= (?:baje|bje|बजे|மணி|o'?clock|am|pm)(?!\w)| மணி)")
+
+
 def find_slots(text: str) -> list[str]:
-    text = _BEFORE_NOON.sub('morning', text)
+    text = _SPOKEN_HOUR.sub(lambda match: str(_HOURS[match[1]]), _BEFORE_NOON.sub('morning', text))
     named = [slot for slot, terms in SLOTS.items() if any(
         has_term(re.sub(r'afternoon|after noon', '~', text) if term == 'noon' else text, term) for term in terms)]
     if named:

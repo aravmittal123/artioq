@@ -12,9 +12,10 @@ from sqlalchemy.dialects.postgresql import insert
 from app.config import settings
 from app.db import SessionLocal
 from app.pin_verification import verify_pin
-from app.address_dialogue import AddressTurn, compose, draft_of, empty_draft, has_moved, house_correction, missing_parts, plausible, read_turn, well_known
+from app.address_dialogue import AddressTurn, compose, draft_of, empty_draft, has_moved, house_correction, missing_parts, plausible, read_turn, same_place, well_known
 from app.recovery_address import corrected_pin, read_sentence, sentence_edits
 from app.recovery_intent import is_explicit_refusal
+from app.recovery_language import has_time_reference
 from app.models import TMSOperation
 from app.tms import TMSError, UncertainWrite
 from app.write_authorization import append_operation_event, dispatch_guard, lock_confirmed_proposal
@@ -155,6 +156,9 @@ _WRONG_PIN = re.compile(r'(?P<label>(?:(?:my|the|mera|new|correct|sahi) )*(?:pin
                         r'(?: is| hai| है|:)? *)?(?P<digits>\d+)(?: hai| है)?', re.I)
 
 
+_REMARK = re.compile(r'\b(?:please|pls|hurry|nice|good|great|here|cool|fine|wow|hey|hi|who|why|jaldi|accha|acha|achha|bhai)\b|जल्दी|अच्छा|भाई|சீக்கிரம்|நன்று', re.I)
+
+
 def address_turn(message, *, proposal=None):
     turn = _address_turn(message, proposal=proposal)
     return turn if ADDRESS_FIELDS.search(normalize_message(message)) else plausible(turn)
@@ -181,6 +185,11 @@ def _address_turn(message, *, proposal=None):
         if FREE_ADDRESS.fullmatch(message) and not turn.rejected:
             return AddressTurn(given=address_edits(message), moved=turn.moved)
         return turn
+    if draft['offered'] and draft['given'].get('line1') and not turn and not {'city', 'region'} & draft['given'].keys() and not has_time_reference(message):
+        # A customer who gave only a new street and then one name is naming the city, which the offer still shows as the old one.
+        named = read_turn(message, known=known, missing=('city',))
+        if named.given.keys() == {'city'} and len(message.split()) <= 2 and not _REMARK.search(message) and not same_place(named.given['city'], known.get('city')):
+            return named
     # The earlier rules read ordinary corrections well. They may not be used when they would lose part of the message.
     edits = address_edits(message, contextual=bool(proposal and proposal.confirmation_status == 'collecting'))
     _, unread = read_sentence(message)

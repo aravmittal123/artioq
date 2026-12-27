@@ -106,6 +106,7 @@ MOVED = tuple(_regex(r'(?<!\S)(?:' + pattern + r')(?!\S)') for pattern in (
     r"(?:completely|totally|entirely) (?:different|new) (?:address|place|house|location)(?: now)?",
     r"(?:living|staying|live|stay|rehte|rehta|rehti|rehne lage|रहते|रहता|रहती|रहने लगे)(?: (?:hain|hoon|हैं|हूँ))? (?:somewhere else|elsewhere|at a (?:new|different) place)(?: now)?",
     r'(?:doosri|dusri|nayi|kisi aur|दूसरी|नई|किसी और) (?:jagah|जगह)(?: (?:pe|par|mein|पर|में))? (?:rehta|rehti|rehte|rehne|aa gaya|aa gaye|chala gaya|रहता|रहती|रहते|रहने|आ गया|आ गए|चला गया)(?: \S+){0,2}',
+    r'(?:kahin|kahi|kahin pe|कहीं|कही) (?:aur|और)(?: (?:pe|par|mein|पर|में))? (?:rehta|rehti|rehte|rehne|shift|chala|chale|रहता|रहती|रहते|रहने|शिफ्ट|चला|चले)(?: \S+){0,2}',
     r'(?:வேறு|புதிய) (?:இடத்துக்கு|இடத்திற்கு|வீட்டுக்கு|வீட்டிற்கு) (?:மாறி\S*|வந்து\S*|போய்\S*)',
     r"(?:recently|just|already) (?:moved|shifted|relocated)(?: (?:to|into))?",
     r"(?:changed|have changed|have switched|switched) (?:my |our )?(?:houses|homes|" + _HOUSE + ')',

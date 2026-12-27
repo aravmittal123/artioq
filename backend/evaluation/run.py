@@ -16,6 +16,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parents[1] / 'tests')]
 
 from evaluation.blind import build_blind  # noqa: E402
+from evaluation.last_look import CASES as LAST_LOOK  # noqa: E402
 from evaluation.scenarios import OLD, build  # noqa: E402
 
 # Expected address words may be written in another script by the city table, so cities are compared by name.
@@ -84,7 +85,7 @@ def summary(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--split', choices=['development', 'held-out', 'fresh', 'blind'], required=True)
+    parser.add_argument('--split', choices=['development', 'held-out', 'fresh', 'blind', 'last-look'], required=True)
     parser.add_argument('--per-language', type=int, default=125)
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--failures', action='store_true', help='Print failing conversations. Never use this on the held-out set while tuning.')
@@ -93,7 +94,7 @@ def main():
     if os.getenv('ARTIOQ_POSTGRES_TESTS') != '1' or not any(host in os.getenv('DATABASE_URL', '') for host in ('localhost', '127.0.0.1')):
         parser.error('Use ARTIOQ_POSTGRES_TESTS=1 with an isolated, migrated local PostgreSQL database')
     os.environ.setdefault('APP_SECRET_KEY', 'evaluation-only')
-    cases = build_blind() if args.split == 'blind' else build(args.split, args.per_language)
+    cases = build_blind() if args.split == 'blind' else build_blind(LAST_LOOK, args.split) if args.split == 'last-look' else build(args.split, args.per_language)
     with ProcessPoolExecutor(args.workers) as pool:
         rows = [row for part in pool.map(replay, [cases[number::args.workers] for number in range(args.workers)]) for row in part]
     result = {'split': args.split, **summary(rows)}

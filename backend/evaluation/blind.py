@@ -106,7 +106,7 @@ CASES = {
 }
 
 
-def build_blind():
-    return [{'id': f'blind-{language}-{number:03}', 'split': 'blind', 'language': language, 'scenario': f'written_{number:02}', 'workflow': {
+def build_blind(cases=CASES, split='blind'):
+    return [{'id': f'{split}-{language}-{number:03}', 'split': split, 'language': language, 'scenario': f'written_{number:02}', 'workflow': {
         C: 'reschedule', A: 'address', D: 'prepaid', R: 'return'}[reason], 'reason': reason, 'turns': turns, 'fault_at': None, 'expected': writes}
-        for language, cases in CASES.items() for number, (reason, turns, writes) in enumerate(cases, 1)]
+        for language, rows in cases.items() for number, (reason, turns, writes) in enumerate(rows, 1)]

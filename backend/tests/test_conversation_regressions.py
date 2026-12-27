@@ -125,6 +125,16 @@ def test_a_house_number_correction_keeps_the_street(open_chat, language, words, 
     assert [(action, body['line1'], body['pincode']) for action, body in chat.writes] == [('address', line, '400013')]
 
 
+@pytest.mark.parametrize('language,street,city', [
+    ('en', '27 Hill Cart Road', 'Siliguri'), ('hi', '27 हिल रोड', 'सिलीगुड़ी'), ('hinglish', '27 Hill Road', 'Siliguri'),
+    ('ta', '27 மலை சாலை', 'மதுரை'),
+])
+def test_a_city_named_alone_replaces_the_old_city_and_its_pin(open_chat, language, street, city):
+    chat = open_chat(reason='ADDRESS_ISSUE', language=language)
+    replies = chat.talk(street, city, YES[language])
+    assert chat.writes == [] and 'Mumbai' not in replies[1] and '400013' not in replies[1]
+
+
 @pytest.mark.parametrize('language,words', [
     ('en', "Don't use the old address"), ('hi', 'पुराना पता मत लिखो'), ('hinglish', 'purana address mat likho'),
     ('ta', 'பழைய முகவரியை எழுத வேண்டாம்'),
@@ -149,7 +159,7 @@ def test_the_courier_s_own_address_is_not_offered_as_a_change(open_chat):
 
 # Stopping, asking for a person, and looping
 
-@pytest.mark.parametrize('words', ['yes stop', 'pls dont message me anymore', 'मुझे मैसेज मत भेजो', 'message mat bhejo',
+@pytest.mark.parametrize('words', ['yes stop', 'pls dont message me anymore', 'मुझे मैसेज मत भेजो', 'message mat bhejo', 'bas karo, ab koi message nahi',
                                    'மெசேஜ் பண்ணாதீங்க'])
 def test_stop_wins_over_everything_else(open_chat, words):
     chat = open_chat()

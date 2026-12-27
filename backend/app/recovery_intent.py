@@ -43,7 +43,7 @@ WORDS = {
                     'online paisa', 'online bhugtan', 'card se payment', 'card se pay',
                     'payment ka link', 'link to pay', 'pay with upi', 'online kar du', 'online kar doon', 'online kar dun', 'online de du', 'online de doon',
                     'ऑनलाइन पेमेंट', 'ऑनलाइन भुगतान', 'ऑनलाइन पैसे', 'ऑनलाइन पेमेंट', 'ऑनलाइन दे', 'ऑनलाइन कर', 'यूपीआई', 'पेमेंट लिंक', 'पेमेंट का लिंक', 'फोनपे', 'फ़ोनपे', 'गूगल पे', 'जीपे', 'पेटीएम', 'भुगतान का लिंक', 'प्रीपेड',
-                    'பணம் செலுத்த', 'ஆன்லைனில் செலுத்த', 'ஆன்லைன் பேமெண்ட்', 'யுபிஐ', 'ஜிபே', 'கூகுள் பே', 'ஃபோன்பே', 'போன்பே', 'ப்ரீபெய்ட்', 'பேமெண்ட் லிங்க்', 'பணம் செலுத்தும் இணைப்பு', 'ஆன்லைனில் பணம்'),
+                    'பணம் செலுத்த', 'ஆன்லைனில் செலுத்த', 'ஆன்லைன் பேமெண்ட்', 'யுபிஐ', 'ஜிபே', 'கூகுள் பே', 'ஃபோன்பே', 'போன்பே', 'ப்ரீபெய்ட்', 'பேமெண்ட் லிங்க்', 'பணம் செலுத்தும் இணைப்பு', 'ஆன்லைனில் பணம்', 'ஆன்லைனில் கட்ட', 'ஆன்லைன்ல கட்ட', 'online la katta'),
     Intent.REFUSAL: ('cancel', 'refuse', 'return to origin', 'नहीं चाहिए', 'रद्द', 'कैंसिल', 'ரத்து'),
     Intent.REATTEMPT: ('reschedule', 'deliver tomorrow', 'deliver today', 'retry delivery', 'redeliver', 're-deliver',
                        'deliver it again', 'deliver again', 'try again', 'another attempt', 'new slot', 'another slot',
@@ -71,11 +71,11 @@ REFUSAL = re.compile(
     + r"|(?:^|[,.;!] ?|\bplease |\bpls |\bkindly |\bjust |want to |can you )(?:cancel|return) (?:it|(?:this|the|my)(?: (?:parcel|order|package|delivery|shipment))?)\b"
     r"|(?:^|[,.;!] ?|\bplease |\bpls |\bkindly |\bjust |\bwant to )cancel[.! ]*$|\b(?:send|take) (?:it|this|the (?:parcel|order|package)|(?:this|the) parcel) back\b"
     r"|\breturn (?:this |the |it )?(?:parcel |order )?to (?:origin|sender|the seller|seller)"
-    r"|\b(?:nahi|nahin) (?:chahiye|lena|lenge|lunga|lungi)\b|\bcancel (?:kar|karo|kr)\w*|\bwapas (?:le ja|bhej|kar)\w*"
+    r"|\b(?:nahi|nahin) (?:chahiye|lena|lenge|lunga|lungi)\b|\bcancel (?:kar|karo|kr)\w*|\bwapas (?:le ja|le lo|le le|lelo|bhej|kar)\w*"
     r"|\border (?:hi )?(?:nahi|nahin) kiya\b|\bmana kar (?:do|dijiye|raha|rahi)"
-    r'|नहीं (?:चाहिए|लेना|लेंगे|लूँगा|लूंगा|लूँगी|लूंगी)(?!\w)|(?:रद्द|कैंसिल) कर|वापस (?:ले जा|भेज|कर)|ऑर्डर (?:ही )?नहीं किया'
+    r'|नहीं (?:चाहिए|लेना|लेंगे|लूँगा|लूंगा|लूँगी|लूंगी)(?!\w)|(?:रद्द|कैंसिल) कर|वापस (?:ले जा|ले लो|ले ली|ले लें|भेज|कर)|ऑर्डर (?:ही )?नहीं किया'
     r'|(?:பார்சல்|ஆர்டர்|பொருள்|இது|இனி)[^.,!]{0,20}வேண்டாம்|^வேண்டாம்$|ரத்து செய்|கேன்சல்|திருப்பி (?:அனுப்பு|அனுப்பி(?:விடு|டு|வை)|எடுத்து)'
-    r'|ஆர்டர் செய்யவில்லை')
+    r'|ஆர்டர் செய்யவில்லை|(?:திரும்ப|திருப்பி) எடுத்து')
 # "Not today" and "do not cancel" are not refusals of the parcel.
 KEEP = re.compile(r"\b(?:don't|do not|dont|never|not) (?:want to )?cancel|\bcancel (?:mat|nahi|na|nahin)\b|\bwhy .{0,40}cancel"
                   r"|(?:रद्द|कैंसिल) (?:मत|न|नहीं)|ரத்து (?:செய்யாதீர்கள்|செய்ய வேண்டாம்)"
