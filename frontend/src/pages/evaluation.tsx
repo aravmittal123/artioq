@@ -12,7 +12,7 @@ const modes = [['', 'All evidence'], ['live', 'Real courier'], ['simulated', 'Si
 const modeNames: Record<string, [string, 'good' | 'brand' | 'info']> = { live: ['Real courier sandbox', 'good'], simulated: ['Simulated', 'brand'], local: ['Local tests', 'info'] }
 
 const proofs = { genuine: ['Genuine', 'good'], owner: ['Reported by the owner', 'neutral'], local: ['Local tests', 'info'], missing: ['Not collected', 'warn'], not_run: ['Not run', 'warn'] } as const
-const seconds = (ms?: number) => ms === undefined ? '—' : ms < 1000 ? `${number(Math.round(ms * 10) / 10)} ms` : `${(ms / 1000).toFixed(2)} s`
+const seconds = (ms?: number) => ms === undefined ? '—' : ms < 1000 ? `${number(Math.round(ms * 10) / 10)}\u00a0ms` : `${(ms / 1000).toFixed(2)}\u00a0s`
 const when = (at: string | null) => !at ? 'Not run' : at.length === 10 ? new Date(at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : precisely(at)
 const count = (value: number | null) => value === null ? '—' : number(value)
 

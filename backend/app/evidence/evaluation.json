@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-26T14:59:03+00:00",
- "revision": "efb3621",
+ "generated_at": "2026-12-27T10:54:15+00:00",
+ "revision": "68a462a",
  "suites": [
   {
    "id": "hosted-regression",
@@ -138,7 +138,7 @@
    "document": "docs/FINAL_EVIDENCE_REPORT.md"
   },
   {
-   "id": "auto-4",
+   "id": "auto-1",
    "group": "automated",
    "title": "Evaluator API contract",
    "mode": "local",
@@ -147,58 +147,73 @@
    "passed": 32,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T14:50:33+00:00",
-   "revision": "efb3621",
+   "at": "2026-12-27T10:53:41+00:00",
+   "revision": "68a462a",
    "note": "Automated tests. No outside service was contacted.",
-   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+   "document": "docs/FINAL_EVIDENCE_REPORT.md"
   },
   {
-   "id": "auto-5",
+   "id": "auto-2",
    "group": "automated",
    "title": "Courier client, sync, write-back and PIN codes",
    "mode": "local",
    "environment": "Local PostgreSQL with stand-ins",
-   "cases": 36,
-   "passed": 36,
+   "cases": 37,
+   "passed": 37,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T14:50:33+00:00",
-   "revision": "efb3621",
+   "at": "2026-12-27T10:53:41+00:00",
+   "revision": "68a462a",
    "note": "Automated tests. No outside service was contacted.",
-   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+   "document": "docs/FINAL_EVIDENCE_REPORT.md"
   },
   {
-   "id": "auto-6",
+   "id": "auto-3",
    "group": "automated",
    "title": "Language and unseen phrasing",
    "mode": "local",
    "environment": "Local PostgreSQL with stand-ins",
-   "cases": 253,
-   "passed": 253,
+   "cases": 259,
+   "passed": 259,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T14:50:33+00:00",
-   "revision": "efb3621",
+   "at": "2026-12-27T10:53:41+00:00",
+   "revision": "68a462a",
    "note": "Automated tests. No outside service was contacted.",
-   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+   "document": "docs/FINAL_EVIDENCE_REPORT.md"
   },
   {
-   "id": "auto-7",
+   "id": "auto-4",
    "group": "automated",
    "title": "Guest access and workspace isolation",
    "mode": "local",
    "environment": "Local PostgreSQL with stand-ins",
-   "cases": 41,
-   "passed": 41,
+   "cases": 56,
+   "passed": 56,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T14:50:33+00:00",
-   "revision": "efb3621",
+   "at": "2026-12-27T10:53:41+00:00",
+   "revision": "68a462a",
    "note": "Automated tests. No outside service was contacted.",
-   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+   "document": "docs/FINAL_EVIDENCE_REPORT.md"
   },
   {
-   "id": "auto-8",
+   "id": "auto-5",
+   "group": "automated",
+   "title": "Telegram, with a stand-in for its servers",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 56,
+   "passed": 56,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-27T10:53:41+00:00",
+   "revision": "68a462a",
+   "note": "Automated tests. No outside service was contacted.",
+   "document": "docs/FINAL_EVIDENCE_REPORT.md"
+  },
+  {
+   "id": "auto-6",
    "group": "automated",
    "title": "Voice, with a stand-in for Sarvam",
    "mode": "local",
@@ -207,13 +222,13 @@
    "passed": 247,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T14:50:33+00:00",
-   "revision": "efb3621",
+   "at": "2026-12-27T10:53:41+00:00",
+   "revision": "68a462a",
    "note": "Automated tests. No outside service was contacted.",
-   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+   "document": "docs/FINAL_EVIDENCE_REPORT.md"
   },
   {
-   "id": "auto-9",
+   "id": "auto-7",
    "group": "automated",
    "title": "Recovery rules, web chat and brand policies",
    "mode": "local",
@@ -222,13 +237,13 @@
    "passed": 44,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T14:50:33+00:00",
-   "revision": "efb3621",
+   "at": "2026-12-27T10:53:41+00:00",
+   "revision": "68a462a",
    "note": "Automated tests. No outside service was contacted.",
-   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+   "document": "docs/FINAL_EVIDENCE_REPORT.md"
   },
   {
-   "id": "auto-10",
+   "id": "auto-8",
    "group": "automated",
    "title": "Everything else",
    "mode": "local",
@@ -237,10 +252,40 @@
    "passed": 2,
    "failed": 0,
    "skipped": 0,
-   "at": "2026-12-26T14:50:33+00:00",
-   "revision": "efb3621",
+   "at": "2026-12-27T10:53:41+00:00",
+   "revision": "68a462a",
    "note": "Automated tests. No outside service was contacted.",
-   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+   "document": "docs/FINAL_EVIDENCE_REPORT.md"
+  },
+  {
+   "id": "auto-9",
+   "group": "focus",
+   "title": "Address correction cases",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 56,
+   "passed": 56,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-27T10:53:41+00:00",
+   "revision": "68a462a",
+   "note": "Chosen from the automated tests above and counted there too.",
+   "document": "docs/FINAL_EVIDENCE_REPORT.md"
+  },
+  {
+   "id": "auto-10",
+   "group": "focus",
+   "title": "Scheduling cases",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 41,
+   "passed": 41,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-27T10:53:41+00:00",
+   "revision": "68a462a",
+   "note": "Chosen from the automated tests above and counted there too.",
+   "document": "docs/FINAL_EVIDENCE_REPORT.md"
   }
  ],
  "pilot": {
@@ -386,7 +431,113 @@
   "The genuine Telegram chat covers one new delivery slot. No Telegram test in Hindi, Hinglish or Tamil is recorded.",
   "The local speed figures leave out the network, the hosted database and the real courier. Hosted replies are slower."
  ],
- "earlier": [],
+ "earlier": [
+  {
+   "id": "auto-4",
+   "group": "automated",
+   "title": "Evaluator API contract",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 32,
+   "passed": 32,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-26T14:50:33+00:00",
+   "revision": "efb3621",
+   "note": "Automated tests. No outside service was contacted.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "auto-5",
+   "group": "automated",
+   "title": "Courier client, sync, write-back and PIN codes",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 36,
+   "passed": 36,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-26T14:50:33+00:00",
+   "revision": "efb3621",
+   "note": "Automated tests. No outside service was contacted.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "auto-6",
+   "group": "automated",
+   "title": "Language and unseen phrasing",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 253,
+   "passed": 253,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-26T14:50:33+00:00",
+   "revision": "efb3621",
+   "note": "Automated tests. No outside service was contacted.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "auto-7",
+   "group": "automated",
+   "title": "Guest access and workspace isolation",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 41,
+   "passed": 41,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-26T14:50:33+00:00",
+   "revision": "efb3621",
+   "note": "Automated tests. No outside service was contacted.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "auto-8",
+   "group": "automated",
+   "title": "Voice, with a stand-in for Sarvam",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 247,
+   "passed": 247,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-26T14:50:33+00:00",
+   "revision": "efb3621",
+   "note": "Automated tests. No outside service was contacted.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "auto-9",
+   "group": "automated",
+   "title": "Recovery rules, web chat and brand policies",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 44,
+   "passed": 44,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-26T14:50:33+00:00",
+   "revision": "efb3621",
+   "note": "Automated tests. No outside service was contacted.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  },
+  {
+   "id": "auto-10",
+   "group": "automated",
+   "title": "Everything else",
+   "mode": "local",
+   "environment": "Local PostgreSQL with stand-ins",
+   "cases": 2,
+   "passed": 2,
+   "failed": 0,
+   "skipped": 0,
+   "at": "2026-12-26T14:50:33+00:00",
+   "revision": "efb3621",
+   "note": "Automated tests. No outside service was contacted.",
+   "document": "docs/PRODUCT_OVERHAUL_REPORT.md"
+  }
+ ],
  "observed": {
   "courier_reads": {
    "at": "2026-12-27T10:23:39+00:00",
@@ -472,7 +623,38 @@
   ]
  },
  "performance": {
-  "local": [],
+  "local": [
+   {
+    "title": "Guest web chat",
+    "environment": "Local server, database and simulated courier on one Linux computer",
+    "at": "2026-12-27T10:53:57+00:00",
+    "revision": "68a462a",
+    "note": "The same chats as the hosted run. All 40 verified.",
+    "rows": [
+     {
+      "name": "First message",
+      "samples": 40,
+      "median_ms": 22.0,
+      "p95_ms": 24.4,
+      "max_ms": 44.2
+     },
+     {
+      "name": "Request answered with an offer",
+      "samples": 40,
+      "median_ms": 35.1,
+      "p95_ms": 37.7,
+      "max_ms": 52.9
+     },
+     {
+      "name": "Confirmed change, read back",
+      "samples": 40,
+      "median_ms": 61.6,
+      "p95_ms": 68.4,
+      "max_ms": 78.4
+     }
+    ]
+   }
+  ],
   "hosted": [
    {
     "title": "Evaluator API with the real sandbox",

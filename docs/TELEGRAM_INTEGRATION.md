@@ -2,7 +2,7 @@
 
 A tester writes to a Telegram bot, and the reply comes from the same recovery engine as web chat and the evaluator. The parcel is a new disposable one in the Dellivery sandbox, and confirmed changes are really written there.
 
-**Status, 27 December 2026.** The automated tests use stand-ins for Telegram and the courier. The owner reports one complete genuine recovery: a tester confirmed in Telegram, and the change was verified in the Dellivery sandbox. It is off until the settings below are filled in.
+**Status, 27 December 2026.** The automated tests use stand-ins for Telegram and the courier. The owner reports one complete genuine recovery: a tester confirmed in Telegram, and the change was verified in the Dellivery sandbox. A separate read of the sandbox found one parcel with a matching change. See [the evidence report](FINAL_EVIDENCE_REPORT.md#genuine-telegram-test). It is off until the settings below are filled in.
 
 **Competition rules.** Nothing in this repository or on the public competition pages mentions Telegram, so it is not confirmed as allowed. The brief lets messages outside web chat be simulated. The entry does not depend on Telegram: web chat and the evaluator work without it.
 

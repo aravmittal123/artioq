@@ -66,7 +66,7 @@ Needs a token from `POST /api/v1/auth/login` or the guest session. `GET /api/v1/
 | Request | Reply |
 | --- | --- |
 | `GET /health`, `/health/ready` | Process, then process and database |
-| `GET /api/v1/system/info`, `/status`, `/evidence` | Revision, last observed state of each integration, saved test totals |
+| `GET /api/v1/system/info`, `/status`, `/evidence` | Revision, last observed state of each integration, saved test totals, Telegram evidence and measured speeds |
 | `POST /internal/run-jobs` | Scheduler only, with its bearer token |
 
 The courier's own API is described in [the Dellivery contract](api-contract.md).

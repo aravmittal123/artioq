@@ -21,7 +21,7 @@ Open <https://artioq.onrender.com>. If the server was asleep, the first page can
 | 3 | **New scenario** → **Lost courier response**. Use the suggested replies, then **Check the courier now**. | "Courier response uncertain", then verified by reading. The courier received one change. |
 | 4 | **Inspect in the dashboard** | The same parcel in a private workspace with 60 other made-up ones, and every saved step in order |
 | 5 | **Conversations** → **Take over**, write a message, then return it | Automation stops while you are in control |
-| 6 | **Evaluation lab** | Test totals, split into real courier, simulated and local |
+| 6 | **Evaluation lab** | What is live, simulated, tested locally or not verified. The genuine Telegram test and the measured speeds, local and hosted, have their own sections. |
 
 Also worth trying:
 
@@ -69,4 +69,4 @@ An evaluation has its own isolated workspace. It does not appear in the guest de
 | `GET /api/v1/system/status` | Last observed state of each integration |
 | `GET /api/v1/system/evidence` | The evaluation lab's numbers |
 
-What is and is not proven is listed in [the final acceptance report](FINAL_ACCEPTANCE_REPORT.md). Every route is on [the API page](API.md).
+What is and is not proven is listed in [the final evidence report](FINAL_EVIDENCE_REPORT.md). Every route is on [the API page](API.md).

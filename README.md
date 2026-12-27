@@ -81,15 +81,17 @@ More in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | Check | Result | Kind |
 | --- | --- | --- |
-| Automated tests | 723 passed, 0 failed, 0 skipped | Local PostgreSQL with stand-ins |
+| Automated tests | 733 passed, 0 failed, 0 skipped | Local PostgreSQL with stand-ins |
 | Pilot replay | 300 of 300 conversations, 152 of 152 change details | **Simulated courier** |
 | Pilot replay with a courier that fails at random | 251 of 300 with write retries off, 300 of 300 with them on. No duplicate changes. | **Simulated courier** |
 | Evaluator on the hosted site | 25 of 25 outcomes, every recovery flow in four languages, 26 December, revision `443f2ab`. One Tamil street kept an extra word, [now fixed](docs/FINAL_ACCEPTANCE_REPORT.md#faults-found-and-fixed). | Real Dellivery sandbox |
 | Guest demo on the hosted site | 40 of 40: ten scenarios in four languages | **Simulated courier** |
-| Unclear reply sent to NVIDIA on the hosted site | Real model answer in 2 of 2 | Real NVIDIA endpoint, intent labels only |
+| Evaluator on the hosted site, repeated | 8 of 8 on new parcels, 27 December, revision `a7b12fe` | Real Dellivery sandbox |
+| Genuine Telegram recovery | One. The courier change was read back separately. The customer's yes is reported by the owner. Hindi, Hinglish and Tamil were not tried. | Telegram and real Dellivery sandbox |
+| Unclear reply sent to NVIDIA on the hosted site | Real model answer in 3 of 3 | Real NVIDIA endpoint, intent labels only |
 | Genuine phone call | Not run | |
 
-The rules were developed with the pilot sample in view. Its score does not predict accuracy on hidden tests. Details are in [the final acceptance report](docs/FINAL_ACCEPTANCE_REPORT.md) and in the console's Evaluation lab.
+The rules were developed with the pilot sample in view. Its score does not predict accuracy on hidden tests. Details are in [the final evidence report](docs/FINAL_EVIDENCE_REPORT.md), [the earlier acceptance report](docs/FINAL_ACCEPTANCE_REPORT.md) and the console's Evaluation lab.
 
 ## Evaluator API
 
