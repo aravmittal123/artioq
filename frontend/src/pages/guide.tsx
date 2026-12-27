@@ -34,9 +34,10 @@ export default function Guide() {
       <ol className="tour-steps" data-paused={paused}>{(guest ? guestSteps : ownerSteps).map((step, index) => <li key={step.scene} className="card">
         <Scene name={step.scene} /><div className="tour-text"><b aria-hidden>{index + 1}</b><div><h3><Link to={step.to}>{step.name}</Link></h3><p>{step.text}</p></div></div></li>)}</ol>
     </section>
-    <Card title="Three separate ways to test"><dl className="ways">
-      <div><dt>Guest demo<StatusBadge value="simulated">Simulated courier</StatusBadge></dt><dd>Free and private. Real engine, synthetic data, simulated courier. No keys.</dd></div>
-      <div><dt>Evaluator API<StatusBadge value="sandbox" tone="good">Real sandbox</StatusBadge></dt><dd>The two competition endpoints. They use the Dellivery sandbox key you send and change real sandbox shipments. No sign-in.</dd></div>
-      <div><dt>Voice calls<StatusBadge value="disabled">Turned off</StatusBadge></dt><dd>Built for Sarvam and turned off. A genuine call costs credit and needs the owner’s approval. Guests can only simulate one.</dd></div></dl></Card>
+    <Card title="Three ways to evaluate"><dl className="ways">
+      <div><dt>Instant web chat<StatusBadge value="simulated">Simulated courier</StatusBadge></dt><dd>This demo and the public AI agent chat. Real engine, synthetic data, simulated courier. No account or key.</dd></div>
+      <div><dt>Telegram<StatusBadge value="optional" tone="info">Optional, approved testers</StatusBadge></dt><dd>A genuine Telegram chat about a disposable Dellivery sandbox parcel. The owner approves each tester. Judging does not depend on it.</dd></div>
+      <div><dt>Evaluator API<StatusBadge value="sandbox" tone="good">Real sandbox</StatusBadge></dt><dd>The two competition endpoints. They use the Dellivery sandbox key you send and change real sandbox shipments. No sign-in.</dd></div></dl>
+      <p className="small muted" style={{ marginTop: 14 }}>Voice calls are built and turned off. Guests can only simulate one.</p></Card>
     <Card title="Documents"><ul className="documents">{documents.map(([href, name, Icon]) => <li key={href}><a href={href} target="_blank" rel="noreferrer"><Icon size={18} aria-hidden /><span>{name}</span><ExternalLink size={14} aria-hidden /></a></li>)}</ul></Card></>
 }

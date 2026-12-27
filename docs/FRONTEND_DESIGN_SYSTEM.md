@@ -25,6 +25,7 @@ Text uses Geist, with Noto Sans Devanagari and Noto Sans Tamil for Hindi and Tam
 | `ui/charts.tsx` | ChartCard with a table view, DataTable, TrendChart, BarList, Funnel, ShareBar |
 | `ui/case.tsx` | Timeline, Journey, chat Thread, PolicyChecks, Offer |
 | `ui/scenes.tsx` | The small looping drawings on the evaluation guide |
+| `pages/try.tsx` | The public AI agent chat. It reuses the demo lab's room without the operator controls. |
 | `pages/shell.tsx` | Sidebar, top bar, command search, demo banner, workspace context |
 | `lib/api.ts` | Session, typed requests, and a small cache that shares, cancels and refreshes reads |
 

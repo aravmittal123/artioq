@@ -8,8 +8,8 @@ import { Identity, Report, Role, Row, SystemStatus } from '../lib/types'
 import { Logo } from '../ui/logo'
 import { ConfirmationDialog, Drawer, ErrorBoundary, ErrorState, LoadingSkeleton, useAction } from '../ui/kit'
 
-type Workspace = { tenant: string; role: Role; guest: Identity['guest']; base: string }
-const WorkspaceContext = createContext<Workspace>(null!)
+export type Workspace = { tenant: string; role: Role; guest: Identity['guest']; base: string }
+export const WorkspaceContext = createContext<Workspace>(null!)
 export const useWorkspace = () => useContext(WorkspaceContext)
 
 const pages = {

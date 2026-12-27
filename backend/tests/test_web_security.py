@@ -87,6 +87,13 @@ def test_production_hides_the_api_schema_and_sends_a_content_policy(monkeypatch)
         importlib.reload(main)
 
 
+@pytest.mark.skipif(not main.web_root.is_dir(), reason='requires a built frontend')
+@pytest.mark.parametrize('path', ['/try', '/try?case=x', '/start', '/app/queue'])
+def test_pages_open_directly_from_their_address(client, path):
+    response = client.get(path)
+    assert response.status_code == 200 and '<div id="root">' in response.text
+
+
 def test_new_evaluator_sessions_are_limited(client, monkeypatch):
     monkeypatch.setattr(settings(), 'enable_eval_api', True)
     for _ in range(evaluator.new_sessions.limit):

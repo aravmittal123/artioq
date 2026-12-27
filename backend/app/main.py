@@ -193,6 +193,7 @@ if web_root.is_dir():
     @app.get('/recovery', include_in_schema=False)
     @app.get('/signin', include_in_schema=False)
     @app.get('/start', include_in_schema=False)
+    @app.get('/try', include_in_schema=False)
     @app.get('/app', include_in_schema=False)
     @app.get('/app/{page:path}', include_in_schema=False)
     def console_page(page: str = ''):

@@ -6,6 +6,7 @@ The demo lets anyone use Artioq without a password. It must never reach the owne
 
 - `POST /api/v1/demo/session` creates a new tenant and a new user with the role `guest`. The optional name appears on screen. An email is checked for format, then thrown away. It never selects or unlocks an account.
 - The guest user has a random address under `guest.invalid` and an unusable password. The staff sign-in refuses that domain.
+- **Try AI Agent** (`/try`) uses this same session and the same guest routes. It adds no new access.
 - The role is refused by default. Staff routes accept `admin` and `operator` unless a route opts in to guests. A test calls every tenant route of another workspace as a guest and expects a refusal.
 - The token ends with the workspace, after three hours.
 

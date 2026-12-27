@@ -10,10 +10,10 @@ Artioq turns failed cash-on-delivery parcels into second chances. It reads faile
 
 ## Try it in three minutes
 
-1. Open <https://artioq.onrender.com> and choose **Explore live demo**, then **Continue as guest**. No password or key is needed. The free server can take up to a minute to wake.
-2. In **Customer demo lab**, pick a problem and a language. Reply in your own words, then say yes.
+1. Open <https://artioq.onrender.com> and choose **Try AI Agent**. No password or key is needed. The free server can take up to a minute to wake.
+2. Pick a language and a problem. Artioq writes first. Reply in your own words, then say yes.
 3. Try **Lost courier response**. The courier saves the change but its answer never arrives. Artioq settles it by reading, and the courier receives one change, not two.
-4. Take over a chat in **Conversations**, then read the metrics in **Command center**.
+4. Choose **Inspect in the dashboard** to see the same parcel as an operator. Take over a chat in **Conversations**, then read the metrics in **Command center**.
 
 Every guest gets a private workspace with made-up parcels, deleted after three hours. The recovery engine is the real one. The courier is simulated inside Artioq.
 
@@ -21,7 +21,7 @@ Every guest gets a private workspace with made-up parcels, deleted after three h
 
 | Who | How |
 | --- | --- |
-| Judge or guest | **Continue as guest** on the live site. No account is needed. |
+| Judge or guest | **Try AI Agent** or **Explore live demo** on the live site. No account is needed. |
 | Evaluator API | No login. Send your own Dellivery sandbox key. |
 | Administrator | Not published, because this repository is public. Create one [locally](#run-it-locally). |
 
@@ -40,7 +40,7 @@ About 18% of cash-on-delivery orders fail at first, and each return costs ₹150
 | Safety | Clear yes to the current offer, brand rules, STOP, no promise of refund or discount | Tests and pilot replay |
 | Console | Metrics, queue, timelines, takeover, policies, integration health, evidence | Tests and browser checks |
 | Outreach | First message and one reminder | Simulated. No SMS or WhatsApp provider is connected. |
-| Telegram test chat | Approved testers on disposable sandbox parcels, with the same engine | Tests with stand-ins. **No real Telegram message yet.** Turned off. [Guide](docs/TELEGRAM_INTEGRATION.md) |
+| Telegram test chat | Approved testers on disposable sandbox parcels, with the same engine | Tests with stand-ins, plus one genuine recovery reported by the owner. Optional, off by default. [Guide](docs/TELEGRAM_INTEGRATION.md) |
 | Brand settings | Tone, languages and allowed actions for each brand | Tests and live guest demo |
 | Voice | Built for Sarvam with consent, credit limits, STOP at any moment, and a person checking every spoken yes | Tests with a stand-in and Sarvam's published contract. **No genuine call has been made.** Turned off. [Status](docs/VOICE_LIVE_VERIFICATION.md) |
 

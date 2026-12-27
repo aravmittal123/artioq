@@ -1,12 +1,14 @@
 # Judge guide
 
-There are three separate ways to test Artioq.
+There are three ways to evaluate Artioq. The first needs nothing from you.
 
 | Way | What is real | Cost and access |
 | --- | --- | --- |
-| **Guest demo** | The recovery engine, database, timeline and console. The courier and data are simulated. | Free. No account or key. |
-| **Evaluator API** | Everything, including the Dellivery sandbox | Your own sandbox key |
-| **Voice calls** | Nothing yet. No genuine call has been made. | Off. Paid, and needs the owner's approval. Guests can use a simulator. |
+| **1. Instant web chat** | The recovery engine, database, timeline and console. The courier and data are simulated. | Free. No account or key. |
+| **2. Telegram test** | The Telegram chat, the engine and the Dellivery sandbox, on a disposable parcel | Optional. Only accounts the owner has approved. |
+| **3. Evaluator API** | Everything, including the Dellivery sandbox | Your own sandbox key |
+
+Voice calls are built but turned off. No genuine call has been made. Guests can use a simulator.
 
 ## Three-minute demo
 
@@ -14,10 +16,10 @@ Open <https://artioq.onrender.com>. If the server was asleep, the first page can
 
 | Step | Do this | Look for |
 | --- | --- | --- |
-| 1 | **Explore live demo**, then **Continue as guest** | A private workspace with 60 made-up parcels |
-| 2 | **Customer demo lab** → a language → **Customer unreachable**. Reply in your own words, then say yes. | The offer, the policy checks, and "Courier update verified" |
-| 3 | Same page → **Lost courier response**. Use the suggested replies, then **Check the courier now**. | "Courier response uncertain", then verified by reading. The courier received one change. |
-| 4 | **Open it in the operations console** | Every saved step in order |
+| 1 | **Try AI Agent** → a language → **Customer unreachable** | Artioq writes first, in that language |
+| 2 | Reply in your own words, then say yes | The offer, the policy checks, and "Courier update verified" |
+| 3 | **New scenario** → **Lost courier response**. Use the suggested replies, then **Check the courier now**. | "Courier response uncertain", then verified by reading. The courier received one change. |
+| 4 | **Inspect in the dashboard** | The same parcel in a private workspace with 60 other made-up ones, and every saved step in order |
 | 5 | **Conversations** → **Take over**, write a message, then return it | Automation stops while you are in control |
 | 6 | **Evaluation lab** | Test totals, split into real courier, simulated and local |
 
@@ -30,7 +32,13 @@ Also worth trying:
 - In **Brand policies**, turn off address corrections for Nilgiri Home, then play **Wrong address**.
 - **Voice recovery** runs a typed call simulation. There is no phone or audio.
 
-**Reset** restores the workspace. It is deleted after three hours. Please do not type real personal details.
+**Reset chat** starts the same scenario again. **Reset** in the console restores the whole workspace. It is deleted after three hours. Please do not type real personal details.
+
+## Telegram test
+
+This is optional, and no other way of testing depends on it. Artioq's bot talks to an approved tester in a genuine Telegram chat about a disposable Dellivery sandbox parcel. A confirmed change is written to the sandbox and read back.
+
+The owner approves each Telegram account and creates each parcel, because these changes reach a real sandbox. Guests cannot open a test, and an unapproved account is refused. These tests never count in operational numbers. Details are in [the Telegram page](TELEGRAM_INTEGRATION.md).
 
 ## Evaluator API
 

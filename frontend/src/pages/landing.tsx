@@ -1,4 +1,4 @@
-import { ArrowRight, Check, CircleAlert, MapPin, Menu, Pause, Play, RotateCcw, ShieldCheck, X } from 'lucide-react'
+import { ArrowRight, Check, CircleAlert, MapPin, Menu, MessageCircle, Pause, Play, RotateCcw, ShieldCheck, X } from 'lucide-react'
 import React, { useEffect, useRef, useState } from 'react'
 import '../styles/landing.css'
 import { session, useQuery } from '../lib/api'
@@ -20,18 +20,22 @@ export default function Landing() {
   return <div className="landing"><a className="skip" href="#main">Skip to content</a>
     <header className="land-nav"><div className="land-wrap"><Link to="/" aria-label="Artioq home"><Logo size={30} /></Link>
       <nav aria-label="Main">{sections.map(([href, name]) => <a key={href} href={href}>{name}</a>)}{outside}</nav>
-      <div className="row"><Link className="button quiet land-signin" to="/signin">Sign in</Link><Link className="button primary" to={enter}>Explore demo</Link><button className="button icon land-menu" aria-label="Open menu" onClick={() => setMenu(true)}><Menu size={18} /></button></div></div></header>
+      <div className="row"><Link className="button quiet land-signin" to="/signin">Sign in</Link><Link className="button primary" to="/try">Try AI Agent</Link><button className="button icon land-menu" aria-label="Open menu" onClick={() => setMenu(true)}><Menu size={18} /></button></div></div></header>
     <Drawer open={menu} onClose={() => setMenu(false)} name="Menu" side="left"><div className="land-drawer"><div className="row between"><Logo /><button className="button icon quiet" aria-label="Close menu" onClick={() => setMenu(false)}><X size={18} /></button></div>
-      {sections.map(([href, name]) => <a key={href} href={href} onClick={() => setMenu(false)}>{name}</a>)}{outside}<Link to="/signin">Sign in</Link></div></Drawer>
+      {sections.map(([href, name]) => <a key={href} href={href} onClick={() => setMenu(false)}>{name}</a>)}{outside}<Link to={enter}>Explore the operations console</Link><Link to="/signin">Sign in</Link></div></Drawer>
     <main id="main">
       <section className="hero"><div className="land-wrap"><div className="hero-text"><h1>Turn failed deliveries into successful second chances.</h1>
         <p>Artioq uses multilingual AI conversations to recover failed deliveries, resolve customer problems and safely synchronize outcomes with the transport management system.</p>
-        <div className="row"><Link className="button primary large" to={enter}>Explore live demo<ArrowRight size={18} aria-hidden /></Link><a className="button large" href="#how">View how it works</a></div>
+        <div className="row"><Link className="button primary large" to="/try"><MessageCircle size={18} aria-hidden />Try AI Agent</Link><Link className="button large" to={enter}>Explore live demo</Link></div>
         <p className="small muted">No account, password or API key needed. Operations staff can <Link to="/signin">sign in</Link>.</p></div><Replay /></div></section>
       <Problem /><HowItWorks /><Capabilities />
-      <section className="land-section evaluate" id="evaluate"><div className="land-wrap"><div><h2>Try it as the customer, then as the operator.</h2><p>A guest workspace takes a few seconds to create. It holds synthetic parcels only, belongs to you alone, and is deleted after three hours.</p>
-        <div className="row"><Link className="button primary large" to={enter}>Explore Artioq<ArrowRight size={18} aria-hidden /></Link><a className="button large" href={JUDGE_GUIDE} target="_blank" rel="noreferrer">Read the judge guide</a></div></div>
-        <ol className="steps">{[['Play a customer', 'Choose a problem and a language, then reply in your own words.'], ['Break the courier', 'Lose the courier’s answer after the change is saved, and see it settled without a second change.'], ['Take over', 'Step in as an operator. Automation pauses until you return the conversation.']].map(([name, text]) => <li key={name}><div><h3>{name}</h3><p>{text}</p></div></li>)}</ol></div></section>
+      <section className="land-section evaluate" id="evaluate"><div className="land-wrap"><h2>Three ways to evaluate Artioq</h2><p className="lead">The web chat needs nothing from you. The other two use the Dellivery sandbox, where courier updates are genuine and every parcel is a test one.</p>
+        <ol className="methods">
+          <li><StatusBadge value="simulated">Simulated courier</StatusBadge><h3>Instant web chat</h3><p>Play the customer in four languages. The recovery engine is real, and the parcel and courier are made up. Your private workspace is deleted after three hours.</p><Link className="button primary" to="/try">Try AI Agent<ArrowRight size={16} aria-hidden /></Link></li>
+          <li><StatusBadge value="optional" tone="info">Optional, approved testers</StatusBadge><h3>Telegram</h3><p>A genuine Telegram chat about a disposable sandbox parcel. Only accounts approved by the owner can open one, so judging does not depend on it.</p><a className="button" href={JUDGE_GUIDE + '#telegram-test'} target="_blank" rel="noreferrer">How it works</a></li>
+          <li><StatusBadge value="sandbox" tone="good">Real sandbox</StatusBadge><h3>Evaluator API</h3><p>Two endpoints for automated testing. Send your own Dellivery sandbox key, and confirmed changes are written to your sandbox shipment.</p><a className="button" href={JUDGE_GUIDE + '#evaluator-api'} target="_blank" rel="noreferrer">See the requests</a></li>
+        </ol>
+        <p className="muted">Want the operator’s side too? <Link to={enter}>Explore the operations console</Link> or <a href={JUDGE_GUIDE} target="_blank" rel="noreferrer">read the judge guide</a>.</p></div></section>
     </main><Footer theme={theme} toggle={toggle} /></div>
 }
 
