@@ -16,6 +16,10 @@ from app.models import DemoCourierShipment, DemoWorkspace
 from app.tms import Gateway
 
 UNSERVICEABLE_PIN = '744301'
+# Parcels whose customer was also simulated. Only a guest workspace has a simulated courier, so no other parcel can match.
+PLAYED_PREFIX = 'TRYS'
+PLAYED = f"""EXISTS (SELECT 1 FROM demo_courier played WHERE played.tenant_id = {{shipment}}.tenant_id
+    AND played.awb = {{shipment}}.awb AND played.awb LIKE '{PLAYED_PREFIX}%')"""
 
 
 @dataclass(frozen=True)

@@ -28,8 +28,9 @@ The reply to a yes comes after the courier write and a separate read. Starting a
 
 | Request | Use |
 | --- | --- |
-| `GET /api/v1/demo/scenarios` | List the ten scenarios |
-| `POST /api/v1/demo/scenarios` | Start one: `{"scenario": "unreachable", "language": "ta"}`. Languages: `en`, `hi`, `hinglish`, `ta`. |
+| `GET /api/v1/demo/scenarios` | List the ten scenarios. `automatic` marks those Artioq can play alone. |
+| `POST /api/v1/demo/scenarios` | Start one: `{"scenario": "unreachable", "language": "ta"}`. Languages: `en`, `hi`, `hinglish`, `ta`. Add `"automatic": true` when the replies are the suggested ones and not a visitor's. |
+| `GET /api/v1/demo/simulations` | Results of the automatic runs, which `/analytics`, `/queue`, `/inbox`, `/activity` and `/brands` leave out |
 | `POST /api/v1/demo/conversations/{id}/messages` | Reply as the customer: `{"text": "…"}` |
 | `POST /api/v1/demo/conversations/{id}/check-courier` | Settle a lost response by reading |
 | `GET`, `POST /api/v1/demo/voice/calls` and `POST …/{id}/events` | Call simulator, without audio |

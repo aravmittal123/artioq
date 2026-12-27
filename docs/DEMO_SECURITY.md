@@ -35,7 +35,7 @@ The limits live in the web process, so a restart clears them. The address comes 
 
 ## Data
 
-Demo parcels, names, addresses and messages are written for the demo in `demo_data.py`. None comes from the pilot pack. What a guest types is kept in that workspace so the chat reads naturally, and is deleted with it. The page asks people not to enter real details.
+Demo parcels, names, addresses and messages are written for the demo in `demo_data.py`. None comes from the pilot pack. An automatic run uses fixed replies, stored as simulated. What a guest types is kept in that workspace so the chat reads naturally, and is deleted with it. The page asks people not to enter real details.
 
 Expired workspaces are deleted when a new guest arrives and on scheduler visits. Only tenants listed in `demo_workspaces` can be deleted.
 

@@ -23,6 +23,7 @@ Open <https://artioq.onrender.com>. If the server was asleep, the first page can
 
 Also worth trying:
 
+- **Customer demo lab** → **Play automatically**. Artioq plays both sides of seven flows, labelled as simulated. The results have their own table and count nowhere else.
 - Change your mind: "tomorrow evening", then "no, make it morning". The earlier offer is cancelled.
 - Write `STOP`. Contact ends and the courier is told once.
 - Ask for a discount. Artioq does not promise one.

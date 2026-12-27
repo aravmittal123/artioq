@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import SessionLocal, get_db
-from app.demo_courier import DemoKey
+from app.demo_courier import PLAYED_PREFIX, DemoKey
 from app.demo_data import ADDRESSES, ASKS, BRANDS, YES, courier_state, seed
 from app.evaluator import recover_turn
 from app.insights import case
@@ -68,6 +68,9 @@ SCENARIOS = {
     'lost_response': ('Lost courier response', 'The simulated courier saves the change, but its answer never arrives. '
                       'Artioq checks by reading and never sends the change twice.', 'CUSTOMER_NOT_REACHABLE'),
 }
+
+# Flows that can run without a visitor. The customer's words are the suggested replies, so nothing here is a real answer.
+PLAYABLE = ('reschedule', 'wrong_address', 'cod_not_ready', 'prepaid', 'refused', 'stop', 'human')
 
 
 def suggestions(scenario, language):
@@ -201,6 +204,7 @@ class Start(BaseModel):
     model_config = ConfigDict(extra='forbid')
     scenario: Literal[tuple(SCENARIOS)]
     language: Language = 'en'
+    automatic: bool = False  # Artioq plays the customer too.
 
 
 class Words(BaseModel):
@@ -210,11 +214,11 @@ class Words(BaseModel):
 
 @router.get('/scenarios')
 def scenarios():
-    return [{'id': key, 'title': title, 'summary': summary, 'reason': reason}
+    return [{'id': key, 'title': title, 'summary': summary, 'reason': reason, 'automatic': key in PLAYABLE}
             for key, (title, summary, reason) in SCENARIOS.items()]
 
 
-def new_case(db, workspace, reason, language, *, prefix, fault=None):
+def new_case(db, workspace, reason, language, *, prefix='TRY', fault=None, played=None):
     """Add one failed delivery and its opening message, as a sync followed by outreach would."""
     made = db.scalar(select(func.count()).select_from(Shipment).where(
         Shipment.tenant_id == workspace.tenant_id, Shipment.awb.startswith('TRY')))
@@ -222,10 +226,11 @@ def new_case(db, workspace, reason, language, *, prefix, fault=None):
         raise HTTPException(429, 'This workspace has reached its scenario limit. Reset the demo to continue.')
     brand = db.scalar(select(Brand).where(Brand.tenant_id == workspace.tenant_id, Brand.name == BRANDS[0][0]))
     now = datetime.now(timezone.utc)
-    awb = f'TRY{prefix}{token_hex(4).upper()}'
+    awb = prefix + token_hex(4).upper()
     shipment = Shipment(id=uid(), tenant_id=workspace.tenant_id, brand_id=brand.id, awb=awb, status='NDR',
                         payment_mode='COD', preferred_language=language)
-    event = NDREvent(id=uid(), tenant_id=workspace.tenant_id, shipment_id=shipment.id, external_event_id=awb,
+    event = NDREvent(id=uid(), tenant_id=workspace.tenant_id, shipment_id=shipment.id,
+                     external_event_id=f'{awb}:{played}' if played else awb,
                      reason=reason, attempt=1, occurred_at=now - timedelta(minutes=90))
     conversation = Conversation(id=uid(), tenant_id=workspace.tenant_id, ndr_event_id=event.id, state='CONTACTED',
                                 language=language)
@@ -241,8 +246,11 @@ def new_case(db, workspace, reason, language, *, prefix, fault=None):
 @router.post('/scenarios', status_code=201)
 def start_scenario(data: Start, workspace: DemoWorkspace = Depends(acting), db: Session = Depends(get_db)):
     reason = SCENARIOS[data.scenario][2]
-    _, event, conversation, now = new_case(db, workspace, reason, data.language, prefix='',
-                                           fault='lost_response' if data.scenario == 'lost_response' else None)
+    if data.automatic and data.scenario not in PLAYABLE:
+        raise HTTPException(422, 'This scenario needs a person')
+    _, event, conversation, now = new_case(db, workspace, reason, data.language,
+                                           fault='lost_response' if data.scenario == 'lost_response' else None,
+                                           **({'prefix': PLAYED_PREFIX, 'played': data.scenario} if data.automatic else {}))
     db.add(Message(tenant_id=workspace.tenant_id, conversation_id=conversation.id, actor='agent', channel='simulator',
                    protected_text=opening(reason, data.language), created_at=now))
     db.commit()
@@ -250,13 +258,49 @@ def start_scenario(data: Start, workspace: DemoWorkspace = Depends(acting), db: 
             'suggestions': suggestions(data.scenario, data.language), 'case': case(db, workspace.tenant_id, event.id)}
 
 
-def show_words(db, conversation, words, channel):
-    """Keep what the guest typed, so the transcript reads naturally. Live workspaces store only the decision."""
+RUNS = text("""
+SELECT e.id AS event_id, split_part(e.external_event_id, ':', 2) AS scenario, c.language, d.writes AS courier_changes,
+    talk.started_at, talk.replies,
+    CASE WHEN c.state = 'OPTED_OUT' THEN 'stopped' WHEN done.action = 'rto' THEN 'return_verified'
+        WHEN done.action IS NOT NULL THEN 'change_verified'
+        WHEN c.state = 'HUMAN_OWNED' OR asked.conversation_id IS NOT NULL THEN 'person' ELSE 'unfinished' END AS result,
+    extract(epoch FROM steps.last_at - talk.started_at)::float8 AS seconds
+FROM demo_courier d JOIN shipments s ON s.tenant_id = d.tenant_id AND s.awb = d.awb
+JOIN ndr_events e ON e.shipment_id = s.id AND e.tenant_id = d.tenant_id
+JOIN conversations c ON c.ndr_event_id = e.id AND c.tenant_id = d.tenant_id
+JOIN LATERAL (SELECT min(created_at) AS started_at, count(*) FILTER (WHERE actor = 'customer') AS replies
+    FROM messages WHERE conversation_id = c.id) talk ON true
+LEFT JOIN LATERAL (SELECT max(created_at) AS last_at FROM timeline_events
+    WHERE tenant_id = d.tenant_id AND shipment_id = s.id AND event_type <> 'ownership_changed') steps ON true
+LEFT JOIN LATERAL (SELECT p.action FROM proposals p
+    LEFT JOIN tms_reattempts r ON r.operation_id::text = p.id AND r.tenant_id = p.tenant_id
+    LEFT JOIN tms_operations o ON o.proposal_id = p.id AND o.tenant_id = p.tenant_id
+    WHERE p.conversation_id = c.id AND coalesce(r.status, o.status) IN ('verified', 'observed_match') LIMIT 1) done ON true
+LEFT JOIN (SELECT DISTINCT conversation_id FROM outcomes WHERE resolution = 'human_request') asked ON asked.conversation_id = c.id
+WHERE d.tenant_id = :tenant AND d.awb LIKE :played ORDER BY talk.started_at DESC, e.id"""
+)
+
+
+@router.get('/simulations')
+def simulations(workspace: DemoWorkspace = Depends(guest), db: Session = Depends(get_db)):
+    """Automatic runs only. Every other count in the workspace leaves them out."""
+    rows = [dict(row) for row in db.execute(RUNS, {'tenant': workspace.tenant_id, 'played': PLAYED_PREFIX + '%'}).mappings()]
+    count = lambda result: sum(row['result'] == result for row in rows)
+    return {'runs': rows, 'totals': {'runs': len(rows), 'simulated_replies': sum(row['replies'] for row in rows),
+                                    **{key: count(key) for key in ('change_verified', 'return_verified', 'stopped', 'person', 'unfinished')}}}
+
+
+def show_words(db, conversation, words, channel, played=False):
+    """Keep what the guest typed, so the transcript reads naturally. Live workspaces store only the decision.
+
+    Words from an automatic run are stored as simulated.
+    """
     latest = db.scalar(select(Message.id).where(
         Message.conversation_id == conversation.id, Message.tenant_id == conversation.tenant_id, Message.actor == 'customer',
         Message.channel == channel).order_by(Message.created_at.desc(), Message.id.desc()).limit(1))
     if latest:
-        db.execute(update(Message).where(Message.id == latest).values(protected_text=words))
+        db.execute(update(Message).where(Message.id == latest).values(
+            protected_text=words, channel='simulator' if played else channel))
 
 
 def understood(words):
@@ -285,7 +329,7 @@ def customer_message(conversation_id: UUID, data: Words, workspace: DemoWorkspac
     stopped = conversation.state == 'OPTED_OUT'
     result = asyncio.run(recover_turn(db, conversation, event, shipment, DemoKey(tenant_id), words, channel='chat'))
     if not stopped:
-        show_words(db, conversation, words, 'chat')
+        show_words(db, conversation, words, 'chat', shipment.awb.startswith(PLAYED_PREFIX))
         if not result.recorded:
             db.add(Message(tenant_id=tenant_id, conversation_id=conversation.id, actor='agent', channel='chat',
                            protected_text=result.reply))
@@ -357,7 +401,7 @@ def voice_calls(workspace: DemoWorkspace = Depends(guest), db: Session = Depends
 @router.post('/voice/calls', status_code=201)
 def start_voice(data: VoiceStart, workspace: DemoWorkspace = Depends(acting), db: Session = Depends(get_db)):
     """Create a case that has already had its message and reminder, then place a simulated call."""
-    shipment, _, conversation, now = new_case(db, workspace, 'CUSTOMER_NOT_REACHABLE', data.language, prefix='V')
+    shipment, _, conversation, now = new_case(db, workspace, 'CUSTOMER_NOT_REACHABLE', data.language, prefix='TRYV')
     for minutes, words in ((80, opening('CUSTOMER_NOT_REACHABLE', data.language)), (55, REMINDERS[data.language])):
         db.add(Message(tenant_id=workspace.tenant_id, conversation_id=conversation.id, actor='agent', channel='simulator',
                        protected_text=words, created_at=now - timedelta(minutes=minutes)))

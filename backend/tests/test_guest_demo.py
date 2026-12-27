@@ -522,3 +522,76 @@ def test_an_unsettled_change_stays_visible_after_a_takeover(client):
             for path in ('queue', 'inbox')]
     assert all(row['uncertain'] for row in rows) and not rows[0]['verified']
     assert guest.get(f'{guest.base}/operations/cases/{record["event_id"]}').json()['uncertain']
+
+
+def play(guest, scenario, language='en'):
+    """One automatic run, as the console drives it."""
+    record = guest.post('/api/v1/demo/scenarios', {'scenario': scenario, 'language': language, 'automatic': True})
+    assert record.status_code == 201, record.text
+    record = record.json()
+    for words in record['suggestions']:
+        answer = guest.say(record['conversation_id'], words)
+        assert answer.status_code == 200, answer.text
+    return record, answer.json()['case']
+
+
+RUN_RESULTS = {'reschedule': 'change_verified', 'wrong_address': 'change_verified', 'cod_not_ready': 'change_verified',
+               'prepaid': 'change_verified', 'refused': 'return_verified', 'stop': 'stopped', 'human': 'person'}
+
+
+@pytest.mark.parametrize('language', ['en', 'hi', 'hinglish', 'ta'])
+def test_automatic_runs_finish_and_are_reported_apart_from_every_other_number(client, language):
+    guest = Guest(client)
+    reads = ('/operations/analytics', '/operations/queue?limit=100', '/operations/queue?view=attention', '/operations/inbox?limit=60',
+             '/operations/activity?limit=50', '/operations/brands')
+
+    def numbers():
+        found = [guest.get(guest.base + path).json() for path in reads]
+        found[0].pop('generated_at')
+        return found
+
+    before = numbers()
+    assert guest.get('/api/v1/demo/simulations').json()['totals']['runs'] == 0
+    assert set(demo.PLAYABLE) == set(RUN_RESULTS)
+    for scenario in demo.PLAYABLE:
+        demo.guest_turns.clear()
+        record, case = play(guest, scenario, language)
+        assert case['played'] and case['simulated_courier']['changes_received'] == (0 if scenario == 'human' else 1)
+        spoken = [item for item in case['messages'] if item['actor'] == 'customer']
+        assert [item['text'] for item in spoken] == record['suggestions'] and {item['channel'] for item in spoken} == {'simulator'}
+        assert {item['source'] for item in case['timeline'] if item['actor'] == 'customer'} == {'simulator'}
+    report = guest.get('/api/v1/demo/simulations').json()
+    assert {row['scenario']: row['result'] for row in report['runs']} == RUN_RESULTS
+    assert {row['language'] for row in report['runs']} == {language} and all(row['seconds'] >= 0 for row in report['runs'])
+    assert report['totals'] == {'runs': 7, 'simulated_replies': 12, 'change_verified': 4, 'return_verified': 1, 'stopped': 1,
+                                'person': 1, 'unfinished': 0}
+    assert numbers() == before
+
+
+def test_a_person_playing_the_customer_is_still_counted_and_not_listed_as_a_run(client):
+    guest = Guest(client)
+    before = guest.get(guest.base + '/operations/analytics').json()['totals']
+    record = guest.start('reschedule')
+    for words in record['suggestions']:
+        case = guest.say(record['conversation_id'], words).json()['case']
+    after = guest.get(guest.base + '/operations/analytics').json()['totals']
+    assert not case['played'] and after['contacted'] == before['contacted'] + 1 and after['rescued'] == before['rescued'] + 1
+    assert guest.get('/api/v1/demo/simulations').json()['totals']['runs'] == 0
+
+
+def test_runs_belong_to_one_guest_and_never_to_an_owner(client, owner):
+    guest, other = Guest(client), Guest(client)
+    record, _ = play(guest, 'stop')
+    assert other.get('/api/v1/demo/simulations').json()['runs'] == []
+    assert client.get('/api/v1/demo/simulations', headers=owner['headers']).status_code == 403
+    body = {'scenario': 'stop', 'language': 'en', 'automatic': True}
+    assert client.post('/api/v1/demo/scenarios', json=body, headers=owner['headers']).status_code == 403
+    assert guest.post('/api/v1/demo/scenarios', {**body, 'scenario': 'lost_response'}).status_code == 422
+    # An owner's parcel is counted whatever its number looks like.
+    with SessionLocal.begin() as db:
+        db.get(Shipment, owner['shipment']).awb = 'TRYSOWNER'
+    base = f'/api/v1/tenants/{owner["tenant"]}/operations'
+    assert client.get(base + '/analytics', headers=owner['headers']).json()['totals']['events'] == 1
+    assert client.get(base + '/queue', headers=owner['headers']).json()['total'] == 1
+    assert guest.post('/api/v1/demo/reset').status_code == 200
+    assert guest.get('/api/v1/demo/simulations').json()['runs'] == []

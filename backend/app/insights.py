@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.brand_policy import BrandPolicy, shipment_policy
 from app.db import get_db
-from app.demo_courier import is_demo
+from app.demo_courier import PLAYED, PLAYED_PREFIX, is_demo
 from app.models import Brand, DemoCourierShipment, Message, NDREvent, Proposal, TimelineEvent, User
 from app.operations import SIMULATED_ONLY, detail
 from app.recovery import INDIA_TIME
@@ -20,8 +20,13 @@ RTO_COST_RUPEES = (150, 200)
 
 # "contacted" needs a customer who replied in chat or answered a genuine call. A simulated message reaches nobody.
 # One row for each failed delivery in the range. "verified" needs the courier's own record, never the customer's yes alone.
+# Automatic guest runs simulate the customer too, so they are left out here and reported by /demo/simulations.
 SCOPE = """
-WITH writes AS (
+WITH played AS MATERIALIZED (
+    SELECT c.id AS conversation_id FROM shipments s JOIN ndr_events e ON e.shipment_id = s.id AND e.tenant_id = s.tenant_id
+    JOIN conversations c ON c.ndr_event_id = e.id AND c.tenant_id = s.tenant_id
+    WHERE s.tenant_id = :tenant AND """ + PLAYED.format(shipment='s') + """
+), writes AS (
     SELECT p.conversation_id, 'reattempt' AS action, r.status, r.updated_at AS at
     FROM tms_reattempts r JOIN proposals p ON p.id = r.operation_id::text AND p.tenant_id = r.tenant_id
     WHERE r.tenant_id = :tenant
@@ -69,6 +74,7 @@ WITH writes AS (
     LEFT JOIN asked ON asked.conversation_id = c.id LEFT JOIN change ON change.conversation_id = c.id
     LEFT JOIN doubt ON doubt.conversation_id = c.id
     WHERE e.tenant_id = :tenant AND e.occurred_at >= :start AND e.occurred_at < :end
+        AND NOT EXISTS (SELECT 1 FROM played WHERE played.conversation_id = c.id)
 )"""
 
 TOTALS = """(SELECT json_build_object(
@@ -120,13 +126,17 @@ SELECT json_build_object(
     'now', json_build_object(
         'awaiting_reply', (SELECT count(*) FROM conversations WHERE tenant_id = :tenant AND owner = 'AI'
             AND state IN ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION')
-            AND id NOT IN (SELECT conversation_id FROM reach WHERE simulated)),
+            AND id NOT IN (SELECT conversation_id FROM reach WHERE simulated)
+            AND id NOT IN (SELECT conversation_id FROM played)),
         'simulated', (SELECT count(*) FROM conversations WHERE tenant_id = :tenant AND owner = 'AI'
             AND state IN ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION')
-            AND id IN (SELECT conversation_id FROM reach WHERE simulated)),
-        'review', (SELECT count(*) FROM conversations c WHERE c.tenant_id = :tenant AND (c.state IN ('NEEDS_REVIEW', 'HUMAN_OWNED')
+            AND id IN (SELECT conversation_id FROM reach WHERE simulated)
+            AND id NOT IN (SELECT conversation_id FROM played)),
+        'review', (SELECT count(*) FROM conversations c WHERE c.tenant_id = :tenant
+            AND c.id NOT IN (SELECT conversation_id FROM played) AND (c.state IN ('NEEDS_REVIEW', 'HUMAN_OWNED')
             OR (c.state IN ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION') AND c.id IN (SELECT conversation_id FROM asked)))),
-        'uncertain', (SELECT count(*) FROM writes WHERE status = 'uncertain'),
+        'uncertain', (SELECT count(*) FROM writes WHERE status = 'uncertain'
+            AND conversation_id NOT IN (SELECT conversation_id FROM played)),
         'overdue', (SELECT count(*) FROM jobs WHERE tenant_id = :tenant AND kind = 'recovery_reminder'
             AND status = 'pending' AND due_at < now() - interval '15 minutes'),
         'not_contacted', (SELECT count(*) FROM ndr_events e WHERE e.tenant_id = :tenant
@@ -187,12 +197,14 @@ def activity(tenant_id: str, limit: int = Query(12, ge=1, le=50),
         ), recent AS (
             (SELECT t.id, t.event_type, t.metadata_json->>'status' AS status, t.metadata_json->>'owner' AS owner, t.created_at,
                 t.shipment_id, CAST(NULL AS varchar) AS event_id, CAST(NULL AS varchar) AS channel
-             FROM timeline_events t WHERE t.tenant_id = :tenant ORDER BY t.created_at DESC, t.id DESC LIMIT :limit)
+             FROM timeline_events t JOIN shipments p ON p.id = t.shipment_id AND p.tenant_id = t.tenant_id
+             WHERE t.tenant_id = :tenant AND NOT """ + PLAYED.format(shipment='p') + """ ORDER BY t.created_at DESC, t.id DESC LIMIT :limit)
             UNION ALL
             (SELECT o.id, 'outreach_started', NULL, NULL, o.created_at, e.shipment_id, e.id, o.channel
              FROM opened o JOIN conversations c ON c.id = o.conversation_id AND c.tenant_id = :tenant
              JOIN ndr_events e ON e.id = c.ndr_event_id AND e.tenant_id = :tenant
-             ORDER BY o.created_at DESC, o.id DESC LIMIT :limit)
+             JOIN shipments p ON p.id = e.shipment_id AND p.tenant_id = :tenant
+             WHERE NOT """ + PLAYED.format(shipment='p') + """ ORDER BY o.created_at DESC, o.id DESC LIMIT :limit)
         ) SELECT r.event_type, r.status, r.owner, r.channel, r.created_at, s.awb,
             coalesce(r.event_id, (SELECT e.id FROM ndr_events e WHERE e.shipment_id = s.id AND e.tenant_id = :tenant
                 ORDER BY e.occurred_at DESC LIMIT 1)) AS event_id
@@ -224,7 +236,7 @@ def inbox(tenant_id: str, q: str = Query('', max_length=100), view: str = Query(
         LEFT JOIN brands b ON b.id = s.brand_id AND b.tenant_id = :tenant
         LEFT JOIN LATERAL (SELECT actor, protected_text, created_at FROM messages
             WHERE conversation_id = c.id AND tenant_id = :tenant ORDER BY created_at DESC, id DESC LIMIT 1) m ON true
-        WHERE c.tenant_id = :tenant AND (:q = '' OR s.awb ILIKE '%' || :q || '%' OR b.name ILIKE '%' || :q || '%')) rows
+        WHERE c.tenant_id = :tenant AND NOT """ + PLAYED.format(shipment='s') + """ AND (:q = '' OR s.awb ILIKE '%' || :q || '%' OR b.name ILIKE '%' || :q || '%')) rows
         WHERE :view = '' OR (:view = 'attention' AND attention)
             OR (:view = 'open' AND state IN ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION', 'HUMAN_OWNED', 'NEEDS_REVIEW'))
             OR (:view = 'closed' AND state IN ('RESOLVED', 'OPTED_OUT', 'CLOSED_REFUSED'))
@@ -334,8 +346,12 @@ def case(db, tenant_id, event_id, message_offset=0):
         LEFT JOIN tms_operations o ON o.proposal_id = p.id AND o.tenant_id = p.tenant_id
         WHERE p.tenant_id = :tenant AND p.conversation_id = :conversation AND 'uncertain' IN (r.status, o.status))"""),
         {'tenant': tenant_id, 'conversation': record['conversation_id']})
-    record['simulated_courier'] = None
+    record['simulated_courier'], record['played'] = None, False
     if is_demo(db, tenant_id):
+        record['played'] = record['awb'].startswith(PLAYED_PREFIX)
+        for event in record['timeline']:
+            if record['played'] and event['actor'] == 'customer':
+                event['source'] = 'simulator'
         courier = db.get(DemoCourierShipment, (tenant_id, record['awb']), populate_existing=True)
         if courier:
             record['simulated_courier'] = {
@@ -355,7 +371,8 @@ def read_case(tenant_id: str, event_id: str, message_offset: int = Query(0, ge=0
 @router.get('/brands')
 def brands(tenant_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_membership(tenant_id, user, db, CONSOLE)
-    counts = dict(db.execute(text('SELECT brand_id, count(*) FROM shipments WHERE tenant_id = :tenant GROUP BY 1'),
+    counts = dict(db.execute(text('SELECT brand_id, count(*) FROM shipments s WHERE tenant_id = :tenant AND NOT '
+                                  + PLAYED.format(shipment='s') + ' GROUP BY 1'),
                              {'tenant': tenant_id}).all())
     return [{'id': brand.id, 'name': brand.name, 'shipments': counts.get(brand.id, 0),
              'policy': BrandPolicy.model_validate(brand.policy).model_dump(mode='json')}

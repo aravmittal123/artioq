@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.config import settings
+from app.demo_courier import PLAYED
 from app.models import Brand, Conversation, Message, NDREvent, Outcome, Proposal, Shipment, TimelineEvent, TMSOperation, User
 from app.recovery import INDIA_TIME, blocked
 from app.security import CONSOLE, current_user, require_membership
@@ -159,7 +160,7 @@ def queue(tenant_id: str, q: str = Query('', max_length=100), state: str = Query
           view: Literal['', 'new', 'simulated', 'awaiting', 'attention', 'verified', 'closed'] = '',
           user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_membership(tenant_id, user, db, CONSOLE)
-    query = event_rows(tenant_id)
+    query = event_rows(tenant_id).where(not_(literal_column(PLAYED.format(shipment='shipments'), Boolean)))
     if conversations:
         query = query.where(Conversation.id.is_not(None))
     if q.strip():

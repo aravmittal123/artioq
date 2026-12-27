@@ -64,12 +64,12 @@ export function Journey({ stages }: { stages: Stage[] }) {
 // Live workspaces keep the decision, not the customer's words.
 const kept: Record<string, string> = { CONTINUE: 'Replied. The words are not stored.', CONFIRMED: 'Said yes to the offer', STOP_CONTACT: 'Asked to stop', close_politely: 'Sent an abusive message', no_promise: 'Asked for a discount or refund', redirect: 'Asked about something else', human_request: 'Asked for a person', declined: 'Declined the offer' }
 
-export function Thread({ messages, pending }: { messages: Message[]; pending?: string | null }) {
+export function Thread({ messages, pending, played }: { messages: Message[]; pending?: string | null; played?: boolean }) {
   return <div className="chat">
     {messages.map(item => { const hidden = item.actor === 'customer' && item.text in kept
       return <div className="bubble" key={item.id} data-actor={item.actor} data-hidden={hidden}>{hidden ? kept[item.text] : item.text}
-        <small>{{ customer: 'Customer', operator: 'Delivery team', agent: 'Artioq' }[item.actor] ?? label(item.actor)}{item.channel === 'simulator' ? ' · simulated outreach' : item.channel === 'voice' ? ' · spoken' : ''} · {at(item.at)}</small></div> })}
-    {pending && <><div className="bubble" data-actor="customer">{pending}<small>Customer · sending</small></div><div className="bubble" data-actor="agent" role="status"><span className="typing"><i /><i /><i /></span><span className="sr-only">Artioq is replying</span></div></>}
+        <small>{item.actor === 'customer' && item.channel === 'simulator' ? 'Simulated customer' : { customer: 'Customer', operator: 'Delivery team', agent: 'Artioq' }[item.actor] ?? label(item.actor)}{item.channel === 'simulator' && item.actor !== 'customer' ? ' · simulated outreach' : item.channel === 'voice' ? ' · spoken' : ''} · {at(item.at)}</small></div> })}
+    {pending && <><div className="bubble" data-actor="customer">{pending}<small>{played ? 'Simulated customer' : 'Customer'} · sending</small></div><div className="bubble" data-actor="agent" role="status"><span className="typing"><i /><i /><i /></span><span className="sr-only">Artioq is replying</span></div></>}
   </div>
 }
 
