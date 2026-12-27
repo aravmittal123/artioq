@@ -41,6 +41,23 @@ async def suggest_clarification(local: Interpretation, provider: 'NvidiaProvider
     return None
 
 
+class AddressPart(BaseModel):
+    ask: Literal['line1', 'landmark', 'city', 'pincode']
+
+
+async def suggest_address_part(provider: 'NvidiaProvider', language, message, *, given, missing):
+    """Ask the model which one part of the address to ask about next. It sees field names and flags, never the words."""
+    allowed = [part for part in ('line1', 'landmark', 'city', 'pincode') if part in missing]
+    if len(allowed) < 2:
+        return None
+    hint = json.dumps({'language': language, 'parts_allowed': allowed, 'parts_given': sorted(set(given) - {'region'}),
+                       'message_has_digits': any(char.isdecimal() for char in message), 'message_words': min(len(message.split()), 20)})
+    choice, remote = await provider.interpret_synthetic(hint, advisory=(AddressPart, (
+        'A customer is correcting a delivery address, and the last reply could not be read. Choose the one part to ask about next '
+        'from parts_allowed. Return one JSON object with that part in ask. Do not invent address details. ')))
+    return choice.ask if remote and choice.ask in allowed else None
+
+
 class NvidiaProvider:
     def __init__(self, key: str, model: str, *, transport=None):
         self.key = key
@@ -49,11 +66,15 @@ class NvidiaProvider:
         self.last_status = None
         self.usage = {'requests': 0, 'input_tokens': 0, 'output_tokens': 0, 'quota_responses': 0}
 
-    async def interpret_synthetic(self, text: str, *, advisory: bool = False) -> tuple[Interpretation, bool]:
-        """Caller supplies a reviewed artificial turn, never live customer text."""
+    async def interpret_synthetic(self, text: str, *, advisory=False) -> tuple[BaseModel, bool]:
+        """Caller supplies a reviewed artificial turn, never live customer text.
+
+        `advisory` may be a (model, instruction) pair for another closed choice.
+        """
         safe_text = re.sub(r'[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}', '[email]', text)
         safe_text = re.sub(r'(?<!\w)\+?\d(?:[ .()-]*\d){6,}(?!\w)', '[number]', safe_text)
-        instruction = (
+        answer, own_instruction = advisory if isinstance(advisory, tuple) else (AdvisoryChoice, None)
+        instruction = own_instruction or (
             'Choose one item from possible_intents that is not in negated_intents. '
             'Return one JSON object with the chosen label in primary and the copied language in language. '
             'Set needs_clarification to true. Do not infer fields or actions. '
@@ -100,7 +121,9 @@ class NvidiaProvider:
                         if fence:
                             content = fence[1]
                     if advisory:
-                        choice = AdvisoryChoice.model_validate_json(content)
+                        choice = answer.model_validate_json(content)
+                        if own_instruction:
+                            return choice, True
                         return Interpretation(primary=choice.primary, secondary=[], negated=[],
                                               language=choice.language, needs_clarification=True), True
                     return Interpretation.model_validate_json(content), True

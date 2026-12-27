@@ -182,6 +182,10 @@ for key, english, hindi, tamil in (
     ('pincode_unknown', 'That PIN code was not found in the postal directory. Please check it.',
      'यह पिन कोड डाक निर्देशिका में नहीं मिला। कृपया इसे जाँच लें।',
      'இந்த அஞ்சல் குறியீடு அஞ்சல் பட்டியலில் இல்லை. தயவுசெய்து சரிபாருங்கள்.'),
+    ('address_rejected', 'That address will not be used, and nothing was changed. Which part is wrong: the street, landmark, city or PIN code? '
+     'Please send the correct one.',
+     'वह पता इस्तेमाल नहीं होगा और कुछ भी बदला नहीं गया है। क्या गलत है: गली या मकान, पहचान वाली जगह, शहर या पिन कोड? सही जानकारी भेजिए।',
+     'அந்த முகவரி பயன்படுத்தப்படாது, எதுவும் மாற்றப்படவில்லை. எது தவறு: தெரு, அடையாள இடம், நகரம் அல்லது அஞ்சல் குறியீடு? சரியானதை அனுப்புங்கள்.'),
     ('postal_unavailable', 'I could not check the postal directory. No address change was sent.',
      'डाक निर्देशिका की जाँच नहीं हो सकी। पता बदलने का अनुरोध नहीं भेजा गया।',
      'அஞ்சல் பட்டியலைச் சரிபார்க்க முடியவில்லை. முகவரி மாற்றக் கோரிக்கை அனுப்பப்படவில்லை.'),
@@ -221,11 +225,33 @@ HINGLISH = {
     'advisory_rto': 'Kya aap pehle parcel wapas bhejne ki baat karna chahte hain?',
     'advisory_reattempt': 'Kya aap pehle nayi delivery ka time tay karna chahte hain?',
     'pincode_unknown': 'Yeh PIN code postal directory mein nahi mila. Ek baar check karein.',
+    'address_rejected': 'Woh address use nahi hoga aur kuch change nahi hua. Kya galat hai: gali, landmark, city ya PIN code? Sahi detail bhejein.',
     'postal_unavailable': 'Postal directory check nahi ho saki. Address change nahi bheja gaya.',
     'payment_link': ' Payment link: ',
 }
 for _kind, _text in HINGLISH.items():
     OUTCOMES[_kind].setdefault('hinglish', _text)
+
+
+PARTS = {
+    'en': {'line1': 'house or street address', 'city': 'city', 'pincode': 'six-digit PIN code', 'landmark': 'landmark'},
+    'hi': {'line1': 'मकान या गली का पता', 'city': 'शहर', 'pincode': 'छह अंकों का पिन कोड', 'landmark': 'पास की कोई पहचान वाली जगह'},
+    'hinglish': {'line1': 'ghar ya gali ka address', 'city': 'city', 'pincode': '6 digit ka PIN code', 'landmark': 'landmark'},
+    'ta': {'line1': 'வீடு அல்லது தெரு முகவரி', 'city': 'நகரம்', 'pincode': 'ஆறு இலக்க அஞ்சல் குறியீடு', 'landmark': 'அடையாள இடம்'},
+}
+ASK_PARTS = {
+    'en': ('Please send: {parts}.', 'I won’t use the old address. '),
+    'hi': ('कृपया यह जानकारी भेजिए: {parts}।', 'पुराना पता इस्तेमाल नहीं किया जाएगा। '),
+    'hinglish': ('Yeh details bhejein: {parts}.', 'Purana address use nahi hoga. '),
+    'ta': ('இந்த விவரங்களை அனுப்புங்கள்: {parts}.', 'பழைய முகவரி பயன்படுத்தப்படாது. '),
+}
+
+
+def address_question(parts, language, *, moved=False):
+    """Ask only for the parts still missing."""
+    ask, no_old = ASK_PARTS.get(language, ASK_PARTS['en'])
+    names = PARTS.get(language, PARTS['en'])
+    return (no_old if moved else '') + ask.format(parts=', '.join(names[part] for part in parts))
 
 
 # The courier does not deliver on Sunday, so the example must not suggest one.

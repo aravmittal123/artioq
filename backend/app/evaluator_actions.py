@@ -1,5 +1,5 @@
 """Prepare and verify confirmed evaluator shipment actions."""
-from app.recovery_copy import outcome
+from app.recovery_copy import address_question, outcome
 import re
 import unicodedata
 from typing import Literal
@@ -12,7 +12,8 @@ from sqlalchemy.dialects.postgresql import insert
 from app.config import settings
 from app.db import SessionLocal
 from app.pin_verification import verify_pin
-from app.recovery_address import corrected_pin, sentence_edits
+from app.address_dialogue import AddressTurn, compose, draft_of, empty_draft, has_moved, missing_parts, read_turn, well_known
+from app.recovery_address import corrected_pin, read_sentence, sentence_edits
 from app.recovery_intent import is_explicit_refusal
 from app.models import TMSOperation
 from app.tms import TMSError, UncertainWrite
@@ -34,6 +35,7 @@ class AddressChange(BaseModel):
     model_config = ConfigDict(extra='forbid')
     before: dict[str, str]
     desired: AddressFields
+    draft: dict | None = None  # How the offer was built. It is never sent to the courier.
 
 
 class PrepaidRequest(BaseModel):
@@ -146,7 +148,54 @@ def address_edits(message, *, contextual=False):
     return result
 
 
-def requested_action(message, interpretation, *, collecting_address=False):
+def address_turn(message, *, proposal=None):
+    """Read one address message against the draft or offer it answers."""
+    message = normalize_message(message)
+    draft = draft_of(proposal) if proposal else empty_draft()
+    known = (proposal.payload or {}).get('desired') or {} if proposal else {}
+    missing = () if draft['offered'] else missing_parts(draft) if draft['moved'] else [
+        name for name in draft['cleared'] if name not in draft['given']]
+    if ADDRESS_FIELDS.search(message):
+        return AddressTurn(given=address_edits(message), moved=has_moved(message))
+    turn = read_turn(message, known=known, missing=missing, city_known=draft['moved'] and bool(draft['given'].get('city')))
+    if turn.moved or draft['moved']:
+        if pin := corrected_pin(message):
+            return AddressTurn(given={'pincode': pin}, moved=turn.moved)
+        if FREE_ADDRESS.fullmatch(message) and not turn.rejected:
+            return AddressTurn(given=address_edits(message), moved=turn.moved)
+        return turn
+    # The earlier rules read ordinary corrections well. They may not be used when they would lose part of the message.
+    edits = address_edits(message, contextual=bool(proposal and proposal.confirmation_status == 'collecting'))
+    _, unread = read_sentence(message)
+    if ({'line1', 'pincode'} <= edits.keys() and not unread and 'region' not in turn.given
+            and not turn.rejected.keys() & {'city', 'pincode'} and ('city' not in missing or 'city' in edits)):
+        return AddressTurn(given=edits)
+    if turn.rejected or turn.refused or 'region' in turn.given:
+        if not turn.rejected and (pin := corrected_pin(message)):
+            return AddressTurn(given={'pincode': pin})
+        return turn
+    if proposal and (pin := corrected_pin(message)):
+        return AddressTurn(given={'pincode': pin})
+    if not edits or (unread or 'city' in missing) and turn.given.keys() - edits.keys():
+        return turn
+    return AddressTurn(given=edits)
+
+
+def requested_action(message, interpretation, *, collecting_address=False, turn=None, active=False, address_issue=False):
+    """`turn` is the message read as an address, and `active` says that an address is already being discussed."""
+    # After a move the address comes first. A delivery day for the old address is of no use.
+    extra = set(interpretation['secondary']) - ({'reattempt'} if turn and turn.moved else set())
+    if turn and not is_explicit_refusal(message) and not extra:
+        others = {interpretation['primary'], *interpretation['negated']} - {'unknown', 'address_update'}
+        corrects = turn.rejected and turn.given and (
+            address_issue or 'address_update' in interpretation['negated'] or 'pincode' in turn.given | turn.rejected
+            or well_known(turn.rejected.get('city')))
+        names_part = '' in turn.rejected.values()  # "The city is wrong"
+        about_address = active or turn.moved or corrects or names_part
+        if not others and about_address:
+            return 'address'
+    if active and not turn and not is_explicit_refusal(message) and interpretation['primary'] in {'unknown', 'address_update'}:
+        return None  # Nothing new was said about the address, so the same offer must not be made again.
     message = normalize_message(message)
     if is_explicit_refusal(message):
         return 'rto'
@@ -181,7 +230,7 @@ async def address_pin_issue(pincode, gateway):
     return result.address_issue(postal_required=bool(directory))
 
 
-async def prepare(gateway, awb, action, message, *, collecting_address=False, prior_address=None, language='en'):
+async def prepare(gateway, awb, action, *, draft=None, language='en'):
     if action == 'rto':
         return {'reason': 'Customer confirmed permanent refusal'}, outcome('confirm_return', language)
     state = await gateway.get_shipment(awb)
@@ -191,20 +240,17 @@ async def prepare(gateway, awb, action, message, *, collecting_address=False, pr
         if state.payment_mode != 'COD':
             return None, outcome('cod_only', language)
         return {'mode': 'prepaid'}, outcome('confirm_prepaid', language)
-    normalized = normalize_message(message)
-    correction = corrected_pin(normalized) if prior_address else None
-    edits = ((prior_address or {}) | {'pincode': correction}) if correction else (
-        (prior_address or {}) | edits if (edits := address_edits(normalized, contextual=collecting_address)) else {})
-    if not edits:
-        return None, outcome('address_fields', language)
     current = {field: (state.address or {}).get(field) or '' for field in FIELDS}
-    desired = current | edits
-    if (any(not desired[field] for field in ('line1', 'city', 'pincode'))
-            or any(len(value) > 200 for value in desired.values())):
+    if not draft['given'] and not draft['cleared'] and not draft['moved']:
+        return None, outcome('address_fields', language)
+    desired = compose(draft, current)
+    if missing := missing_parts(draft, current):
+        return None, address_question(missing, language, moved=draft['moved'])
+    if any(len(value) > 200 for value in desired.values()):
         return None, outcome('address_missing', language)
     if issue := await address_pin_issue(desired['pincode'], gateway):
         return None, outcome(issue, language)
-    return {'before': current, 'desired': desired}, (
+    return {'before': current, 'desired': desired, 'draft': draft | {'offered': True}}, (
         outcome('address_prompt', language) + ', '.join(desired[field] for field in FIELDS if desired[field])
         + outcome('address_confirm_instruction', language)
     )

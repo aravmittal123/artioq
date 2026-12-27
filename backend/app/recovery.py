@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.db import SessionLocal, get_db
 from app.config import settings
 from app.demo_courier import DemoKey, is_demo
+from app.address_dialogue import draft_of
 from app.brand_policy import shipment_policy
 from app.models import Conversation, Job, Message, NDREvent, OptOut, Outcome, Proposal, Shipment, TimelineEvent, TMSOperation, User
 from app.recovery_copy import outcome
@@ -334,6 +335,7 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
         local_policy = 'declined'
     if local_policy:
         interpretation = interpret(data.text)
+        draft_address = None
         conversation.language = preferred_language(policy, conversation, data.text, interpretation)
         if conversation.state in {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}:
             current = db.scalar(select(Proposal).where(
@@ -342,6 +344,8 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
                 Proposal.confirmation_status.in_(('pending', 'collecting')),
             ))
             if current:
+                if local_policy == 'declined' and current.action == 'address':
+                    draft_address = draft_of(current) | {'offered': True}
                 current.confirmation_status = 'superseded'
                 conversation.revision += 1
             if local_policy == 'human_request':
@@ -352,7 +356,11 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
             elif conversation.state == 'AWAITING_CONFIRMATION' and current:
                 conversation.state = transition(conversation.state, 'COLLECTING')
         db.execute(text('DELETE FROM recovery_slots WHERE conversation_id=:id'), {'id': conversation.id})
-        reply = outcome(local_policy, conversation.language)
+        reply = outcome('address_rejected' if draft_address else local_policy, conversation.language)
+        if draft_address:
+            # The refused offer can no longer be confirmed. What the customer said about the address is kept.
+            db.add(Proposal(tenant_id=conversation.tenant_id, conversation_id=conversation.id, revision=conversation.revision,
+                            action='address', confirmation_status='collecting', payload={'draft': draft_address}))
         if local_policy != 'declined':
             db.add(Outcome(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                            resolution=local_policy, verification='local_policy'))

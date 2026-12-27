@@ -72,6 +72,8 @@ Press **Create test parcel**, then **Open in Telegram**, then **Start**. Use a n
 | `kal subah bhej do`, then `haan` | The same in Hinglish |
 | `कल शाम को भेज दीजिए`, then `हाँ` | The same in Hindi |
 | A corrected address with its PIN, then `yes` | The offer repeats the address. A yes saves it. |
+| `I have moved`, then the new address in parts | It asks for what is missing and never fills it from the old address. |
+| `Not Mumbai, Alwar` after an offer | The old offer is cancelled. The PIN is asked for or checked again before a new offer. |
 | `yes`, before any offer | A question. Nothing is written. |
 | `I want to talk to a person` | The console shows **With a person**. Your reply there arrives in Telegram. |
 | `STOP` | One acknowledgment, then silence. Dellivery is told once. |

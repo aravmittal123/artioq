@@ -11,20 +11,20 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
+from app.address_dialogue import advance, draft_of, empty_draft, missing_parts
 from app.config import settings
 from app.courier_opt_out import notify_courier
 from app.db import get_db
 from app.demo_courier import DemoKey, demo_gateway
 from app.eval_credentials import credential_cipher
-from app.evaluator_actions import FIELDS, address_edits, execute, normalize_message, prepare, requested_action
+from app.evaluator_actions import FIELDS, address_turn, execute, prepare, requested_action
 from app.brand_policy import shipment_policy
 from app.models import Brand, Conversation, Message, NDREvent, Proposal, Shipment, Tenant
-from app.nvidia import NvidiaProvider, suggest_clarification
+from app.nvidia import NvidiaProvider, suggest_address_part, suggest_clarification
 from app.console_health import observe
 from app.recovery import INDIA_TIME, REPLIES, SLOT_NAMES, Turn, blocked, process_turn
-from app.recovery_address import corrected_pin
 from app.recovery_intent import Intent, Interpretation
-from app.recovery_copy import OUTCOMES, opening as local_opening, outcome
+from app.recovery_copy import OUTCOMES, address_question, opening as local_opening, outcome
 from app.recovery_policy import TurnDecision, decide_turn
 from app.state import transition
 from app.tms import Attempt, Gateway, TMSError
@@ -228,12 +228,11 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
     result = process_turn(db, conversation, event, Turn(
         text=message, proposal_id=proposal.id if proposal and confirmable else None), channel=channel)
     decision = result['decision']
-    collecting_address = bool(proposal and proposal.action == 'address'
-                              and proposal.confirmation_status == 'collecting')
-    prior_address = (proposal.payload.get('desired') if proposal and proposal.action == 'address'
-                     and proposal.confirmation_status in {'pending', 'collecting'} else None)
-    pin_correction = bool(prior_address and corrected_pin(normalize_message(message)))
-    verified = False
+    # Read before the turn is applied, because a new request can replace this draft.
+    prior = proposal if (proposal and proposal.action == 'address' and proposal.revision == conversation.revision
+                         and proposal.confirmation_status in {'pending', 'collecting'}) else None
+    turn = address_turn(message, proposal=prior)
+    verified = unread_address = False
     if decision == TurnDecision.STOP_CONTACT:
         reply = outcome('stop', conversation.language)
         db.commit()  # A repeated STOP still holds the conversation lock here.
@@ -254,17 +253,17 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
                     conversation.state = transition(conversation.state, state)
     elif result.get('reply'):
         reply = result['reply']
-    elif action := ('address' if pin_correction else requested_action(
-        message, result['interpretation'], collecting_address=collecting_address
-    )):
+    elif action := requested_action(
+        message, result['interpretation'], collecting_address=bool(prior and prior.confirmation_status == 'collecting'),
+        turn=turn, active=prior is not None, address_issue=event.reason == 'ADDRESS_ISSUE',
+    ):
         revision = conversation.revision
         if action not in shipment_policy(db, conversation.tenant_id, shipment.id).actions:
             return Recovered(outcome('not_offered', conversation.language), decision)
+        draft = advance(draft_of(prior) if prior else empty_draft(), turn) if action == 'address' else None
         try:
             async with gateway_for(key) as gateway:
-                payload, reply = await prepare(gateway, shipment.awb, action, message,
-                                               collecting_address=collecting_address, prior_address=prior_address,
-                                               language=conversation.language)
+                payload, reply = await prepare(gateway, shipment.awb, action, draft=draft, language=conversation.language)
         except TMSError:
             payload, reply = None, outcome('courier_unavailable', conversation.language)
         db.refresh(conversation, with_for_update=True)
@@ -292,10 +291,23 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
                 if not payload and action == 'address':
                     db.add(Proposal(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                                     revision=conversation.revision, action='address',
-                                    confirmation_status='collecting', payload={'desired': (
-                                        (prior_address or {}) | address_edits(normalize_message(message),
-                                                                              contextual=collecting_address)
-                                    )}))
+                                    confirmation_status='collecting', payload={'draft': draft}))
+    elif (prior and result['interpretation']['primary'] in {Intent.UNKNOWN, Intent.ADDRESS} and (
+            turn.refused or prior.confirmation_status == 'pending' and result['interpretation']['primary'] == Intent.ADDRESS)):
+        # "That is not it" cancels the offer even when it does not say what is wrong.
+        reply = outcome('address_rejected', conversation.language)
+        prior.confirmation_status = 'superseded'
+        conversation.revision += 1
+        if conversation.state == 'AWAITING_CONFIRMATION':
+            conversation.state = transition(conversation.state, 'COLLECTING')
+        db.add(Proposal(tenant_id=conversation.tenant_id, conversation_id=conversation.id, revision=conversation.revision,
+                        action='address', confirmation_status='collecting', payload={'draft': draft_of(prior)}))
+        unread_address = True
+    elif prior and prior.confirmation_status == 'collecting' and result['interpretation']['primary'] in {Intent.UNKNOWN, Intent.ADDRESS}:
+        draft = draft_of(prior)
+        reply = (address_question(missing_parts(draft), conversation.language, moved=True)
+                 if draft['moved'] and missing_parts(draft) else outcome('address_fields', conversation.language))
+        unread_address = True
     elif result['interpretation']['primary'] in {Intent.ADDRESS, Intent.PREPAID, Intent.REFUSAL}:
         reply = outcome('clarify', conversation.language)
     elif (proposal and proposal.confirmation_status == 'pending' and conversation.state == 'AWAITING_CONFIRMATION'
@@ -305,6 +317,24 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
     else:
         reply = outcome('ask_slot', conversation.language)
     config = settings()
+    if (unread_address and config.enable_nvidia_clarification and not isinstance(key, DemoKey)
+            and decision == TurnDecision.CONTINUE):
+        provider = NvidiaProvider(config.nvidia_api_key.get_secret_value(), config.nvidia_model)
+        asked_revision = conversation.revision
+        draft = draft_of(prior)
+        part = await suggest_address_part(provider, conversation.language, message, given=draft['given'],
+                                          missing=missing_parts(draft) if draft['moved'] else FIELDS)
+        if provider.usage['requests']:
+            observe('ai_clarification', 'healthy' if part else 'degraded')
+        db.refresh(conversation, with_for_update=True)
+        if blocked(db, conversation.tenant_id, shipment.id):
+            reply = outcome('stop', conversation.language)
+        elif conversation.owner == 'HUMAN':
+            reply = outcome('human_owned', conversation.language)
+        elif conversation.revision != asked_revision:
+            reply = outcome('conversation_changed', conversation.language)
+        elif part:
+            reply = address_question([part], conversation.language, moved=draft['moved'])
     # Guests never spend the owner's model allowance.
     if (config.enable_nvidia_clarification and not isinstance(key, DemoKey) and proposal is None and decision == TurnDecision.CONTINUE
             and not result.get('reply') and result['interpretation']['needs_clarification']

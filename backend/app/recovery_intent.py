@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from app.address_dialogue import has_moved
 from app.recovery_language import find_date, find_days, find_slots, find_weekdays, has_term, is_contact_stop, simplify
 from app.recovery_policy import STOP_PHRASES
 
@@ -124,6 +125,8 @@ def interpret(text: str, *, collecting_slot: bool = False) -> Interpretation:
             target = negated if has_negation and not (intent == Intent.PREPAID and 'cash' in clause) else positive
             if intent not in target:
                 target.append(intent)
+    if Intent.ADDRESS not in positive + negated and has_moved(text):
+        positive.insert(0, Intent.ADDRESS)  # Someone who moved needs a new address, whatever else they ask for.
     active = [intent for intent in positive if intent not in negated]
     # Times in a clause about the past or a time the customer rules out are not requests.
     usable = [clause for clause in clauses if not NEGATED.search(clause) and not PAST.search(clause)]

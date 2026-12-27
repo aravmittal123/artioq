@@ -86,12 +86,17 @@ def corrected_pin(message):
 
 def sentence_edits(message):
     """Return only the address fields the customer gave. An empty result means Artioq must ask."""
+    return read_sentence(message)[0]
+
+
+def read_sentence(message):
+    """Return the address fields and any words that fit none of them."""
     if pin := corrected_pin(message):
-        return {'pincode': pin}
+        return {'pincode': pin}, ''
     edits, rest = {}, ' ' + message.strip() + ' '
     pins = set(re.findall(r'(?<!\d)\d{6}(?!\d)', rest))
     if len(pins) > 1:
-        return {}
+        return {}, rest.strip()
     if pins and (match := _PIN.search(rest)):
         edits['pincode'] = match['pin']
         rest = rest[:match.start()] + ' , ' + rest[match.end():]
@@ -119,6 +124,6 @@ def sentence_edits(message):
     line = _clean(' '.join(sentences))
     if line and any(char.isdecimal() for char in line) and not _NOT_ADDRESS.search(line):
         edits['line1'] = line
-    elif line and not (edits.keys() & {'pincode', 'landmark'}):
-        return {}
-    return edits
+    elif line:
+        return edits if edits.keys() & {'pincode', 'landmark'} else {}, line
+    return edits, ''
