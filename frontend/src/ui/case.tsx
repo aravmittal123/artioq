@@ -6,12 +6,12 @@ import { StatusBadge, Tone } from './kit'
 
 type Look = { title: string; text?: string; tone: Tone; Icon: typeof Bot }
 
-export function describe({ type, data }: Pick<JourneyEvent, 'type' | 'data'>): Look {
+export function describe({ type, data, source }: Pick<JourneyEvent, 'type' | 'data'> & { source?: string | null }): Look {
   const status = data.status as string | undefined
   switch (type) {
     case 'ndr_received': return { title: `Failed delivery${data.attempt ? `, attempt ${data.attempt}` : ''}`, text: label(data.reason as string), tone: 'bad', Icon: PackageX }
-    case 'outreach_started': return { title: 'Customer contacted', text: 'First message in the customer’s language', tone: 'brand', Icon: MessageCircle }
-    case 'simulated_reminder': return { title: 'Reminder sent (simulated)', tone: 'neutral', Icon: MessageCircle }
+    case 'outreach_started': return source === 'simulator' ? { title: 'First message recorded (simulated, not sent)', tone: 'neutral', Icon: MessageCircle } : { title: 'First message written', text: 'In the customer’s language', tone: 'brand', Icon: MessageCircle }
+    case 'simulated_reminder': return { title: 'Reminder recorded (simulated, not sent)', tone: 'neutral', Icon: MessageCircle }
     case 'customer_turn': return status === 'CONFIRMED' ? { title: 'Customer said yes', text: 'Tied to the exact offer they were shown', tone: 'good', Icon: Check }
       : status === 'STOP_CONTACT' ? { title: 'Customer asked to stop', tone: 'warn', Icon: Ban } : { title: 'Customer replied', tone: 'info', Icon: MessageSquareReply }
     case 'proposal_created': return { title: `Offer made: ${label(data.action as string).toLowerCase()}`, text: status === 'superseded' ? 'Replaced later. An old yes cannot confirm it.' : offerText(data.action as string, data) || undefined, tone: status === 'superseded' ? 'neutral' : 'brand', Icon: FileText }
@@ -49,7 +49,7 @@ export function Timeline({ events }: { events: JourneyEvent[] }) {
   })}</ol>
 }
 
-const stageNames: Record<string, string> = { failed: 'Failed delivery', contacted: 'Customer contacted', resolution: 'Resolution collected', confirmed: 'Customer confirmed', courier: 'Courier update verified' }
+const stageNames: Record<string, string> = { failed: 'Failed delivery', contacted: 'First message', resolution: 'Resolution collected', confirmed: 'Customer confirmed', courier: 'Courier update verified' }
 const courierNames: Record<string, string> = { uncertain: 'Courier response uncertain, verifying outcome', failed: 'Courier did not apply it', review: 'A person must check the courier', waiting: 'Courier update', stopped: 'No courier change' }
 const stageWords: Record<Stage['status'], string> = { done: 'done', current: 'waiting for the customer', waiting: 'not reached', stopped: 'stopped by opt-out', verified: 'verified', uncertain: 'uncertain', failed: 'failed', review: 'needs a person' }
 

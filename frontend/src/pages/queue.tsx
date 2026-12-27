@@ -9,7 +9,7 @@ import { Card, Drawer, EmptyState, ErrorState, Freshness, LoadingSkeleton, PageH
 import { CaseView } from './case'
 import { useWorkspace } from './shell'
 
-const views = [['', 'All'], ['new', 'New'], ['awaiting', 'Awaiting reply'], ['attention', 'Needs attention'], ['verified', 'Verified recovery'], ['closed', 'Closed']] as const
+const views = [['', 'All'], ['new', 'New'], ['simulated', 'Simulated only'], ['awaiting', 'Awaiting reply'], ['attention', 'Needs attention'], ['verified', 'Verified recovery'], ['closed', 'Closed']] as const
 const reasons = ['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'FUTURE_DELIVERY_REQUESTED', 'CUSTOMER_REFUSED', 'COD_NOT_READY']
 const size = 25
 const filters = ['q', 'view', 'reason', 'language', 'owner', 'from_date', 'to_date', 'sort'] as const
@@ -19,6 +19,7 @@ function next(row: Row) {
   if (row.owner === 'HUMAN') return 'Operator reply'
   if (row.uncertain) return 'Read the courier record'
   if (row.attention) return 'Take over'
+  if (row.simulated) return 'Contact the customer'
   return ({ CONTACTED: 'Wait for a reply', COLLECTING: 'Wait for details', AWAITING_CONFIRMATION: 'Wait for a clear yes', RESOLVED: 'None', OPTED_OUT: 'None, contact ended' } as Record<string, string>)[row.state] ?? 'None'
 }
 

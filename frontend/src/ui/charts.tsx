@@ -97,7 +97,7 @@ export function Funnel({ steps }: { steps: { key: string; label: string; value: 
   return <ol className="funnel">{steps.map((step, index) => { const previous = steps[index - 1]
     return <li key={step.key} title={step.hint}><span className="funnel-label">{step.label}</span>
       <span className="funnel-track"><span style={{ width: `${Math.max(step.value ? 1.5 : 0, 100 * step.value / first)}%` }} /></span>
-      <span className="funnel-value num"><b>{number(step.value)}</b><small>{previous ? `${percent(step.value, previous.value)} of previous` : 'All parcels'}</small></span></li> })}</ol>
+      <span className="funnel-value num"><b>{number(step.value)}</b><small>{!previous ? 'All parcels' : previous.value ? `${percent(step.value, previous.value)} of previous` : 'None to count'}</small></span></li> })}</ol>
 }
 
 /** Part-to-whole with a gap between parts and a labelled legend. */

@@ -9,7 +9,7 @@ from app.brand_policy import BrandPolicy, shipment_policy
 from app.db import get_db
 from app.demo_courier import is_demo
 from app.models import Brand, DemoCourierShipment, Message, NDREvent, Proposal, TimelineEvent, User
-from app.operations import detail
+from app.operations import SIMULATED_ONLY, detail
 from app.recovery import INDIA_TIME
 from app.security import CONSOLE, current_user, require_membership
 
@@ -18,6 +18,7 @@ router = APIRouter(prefix='/api/v1/tenants/{tenant_id}/operations')
 # From the competition brief: two-way freight for one returned parcel.
 RTO_COST_RUPEES = (150, 200)
 
+# "contacted" needs a customer who replied in chat or answered a genuine call. A simulated message reaches nobody.
 # One row for each failed delivery in the range. "verified" needs the courier's own record, never the customer's yes alone.
 SCOPE = """
 WITH writes AS (
@@ -36,9 +37,17 @@ WITH writes AS (
 ), doubt AS (
     SELECT DISTINCT conversation_id FROM writes WHERE status = 'uncertain'
 ), talk AS (
-    SELECT conversation_id, min(created_at) FILTER (WHERE actor IN ('agent', 'operator')) AS contacted_at,
-        bool_or(actor = 'customer') AS replied
+    SELECT conversation_id, bool_or(actor IN ('agent', 'operator')) AS messaged,
+        bool_or(actor IN ('agent', 'operator') AND channel NOT IN ('simulator', 'voice')) AS written,
+        min(created_at) FILTER (WHERE actor = 'customer' AND channel <> 'voice') AS replied_at
     FROM messages WHERE tenant_id = :tenant GROUP BY 1
+), dialled AS (
+    SELECT conversation_id, min(answered_at) AS answered_at FROM voice_calls
+    WHERE tenant_id = :tenant AND mode = 'live' AND dispatched_at IS NOT NULL GROUP BY 1
+), reach AS (
+    SELECT talk.conversation_id, talk.messaged, talk.replied_at, least(talk.replied_at, dialled.answered_at) AS contacted_at,
+        talk.messaged AND NOT talk.written AND talk.replied_at IS NULL AND dialled.conversation_id IS NULL AS simulated
+    FROM talk LEFT JOIN dialled USING (conversation_id)
 ), agreed AS (
     SELECT DISTINCT conversation_id FROM proposals WHERE tenant_id = :tenant AND confirmation_status = 'confirmed'
 ), asked AS (
@@ -46,9 +55,9 @@ WITH writes AS (
 ), scope AS MATERIALIZED (
     SELECT e.id, e.shipment_id, e.reason, (e.occurred_at AT TIME ZONE 'Asia/Kolkata')::date AS day,
         coalesce(b.name, 'Unknown') AS brand, c.id AS conversation_id, c.state, c.owner, c.language,
-        talk.contacted_at, talk.contacted_at IS NOT NULL AS contacted,
-        talk.contacted_at IS NOT NULL AND coalesce(talk.replied, false) AS responded,
-        talk.contacted_at IS NOT NULL AND coalesce(talk.replied, false) AND agreed.conversation_id IS NOT NULL AS confirmed,
+        coalesce(reach.messaged, false) AS messaged, coalesce(reach.simulated, false) AS simulated,
+        reach.contacted_at, reach.contacted_at IS NOT NULL AS contacted, reach.replied_at IS NOT NULL AS responded,
+        reach.contacted_at IS NOT NULL AND agreed.conversation_id IS NOT NULL AS confirmed,
         change.action, change.at AS changed_at, change.conversation_id IS NOT NULL AS verified,
         doubt.conversation_id IS NOT NULL AS uncertain,
         coalesce(c.state IN ('NEEDS_REVIEW', 'HUMAN_OWNED')
@@ -56,7 +65,7 @@ WITH writes AS (
     FROM ndr_events e JOIN shipments s ON s.id = e.shipment_id AND s.tenant_id = e.tenant_id
     LEFT JOIN brands b ON b.id = s.brand_id AND b.tenant_id = e.tenant_id
     LEFT JOIN conversations c ON c.ndr_event_id = e.id AND c.tenant_id = e.tenant_id
-    LEFT JOIN talk ON talk.conversation_id = c.id LEFT JOIN agreed ON agreed.conversation_id = c.id
+    LEFT JOIN reach ON reach.conversation_id = c.id LEFT JOIN agreed ON agreed.conversation_id = c.id
     LEFT JOIN asked ON asked.conversation_id = c.id LEFT JOIN change ON change.conversation_id = c.id
     LEFT JOIN doubt ON doubt.conversation_id = c.id
     WHERE e.tenant_id = :tenant AND e.occurred_at >= :start AND e.occurred_at < :end
@@ -64,6 +73,9 @@ WITH writes AS (
 
 TOTALS = """(SELECT json_build_object(
     'events', count(*), 'shipments', count(DISTINCT shipment_id),
+    'messaged', count(DISTINCT shipment_id) FILTER (WHERE messaged OR contacted),
+    'simulated', count(DISTINCT shipment_id) FILTER (WHERE simulated
+        AND shipment_id NOT IN (SELECT shipment_id FROM scope WHERE contacted)),
     'contacted', count(DISTINCT shipment_id) FILTER (WHERE contacted),
     'responded', count(DISTINCT shipment_id) FILTER (WHERE responded),
     'confirmed', count(DISTINCT shipment_id) FILTER (WHERE confirmed),
@@ -82,6 +94,8 @@ def _groups(column):
     return f"""(SELECT coalesce(json_agg(g ORDER BY g.events DESC, g.name), '[]') FROM (
         SELECT {column} AS name, count(*) AS events, count(DISTINCT shipment_id) AS shipments,
             count(DISTINCT shipment_id) FILTER (WHERE contacted) AS contacted,
+            count(DISTINCT shipment_id) FILTER (WHERE simulated
+                AND shipment_id NOT IN (SELECT shipment_id FROM scope WHERE contacted)) AS simulated,
             count(DISTINCT shipment_id) FILTER (WHERE verified AND action <> 'rto') AS rescued,
             count(DISTINCT shipment_id) FILTER (WHERE attention) AS attention
         FROM scope GROUP BY 1) g)"""
@@ -94,7 +108,8 @@ SELECT json_build_object(
     'outcomes', (SELECT coalesce(json_object_agg(kind, n), '{{}}') FROM (
         SELECT CASE WHEN conversation_id IS NULL THEN 'not_contacted' WHEN verified THEN action
             WHEN state = 'OPTED_OUT' THEN 'opted_out' WHEN uncertain THEN 'pending_verification'
-            WHEN attention THEN 'human_review' ELSE 'in_progress' END AS kind, count(*) AS n
+            WHEN attention THEN 'human_review'
+            WHEN simulated THEN 'simulated_only' ELSE 'in_progress' END AS kind, count(*) AS n
         FROM scope GROUP BY 1) k),
     'days', (SELECT coalesce(json_agg(d ORDER BY d.day), '[]') FROM (
         SELECT day, count(*) AS events, count(DISTINCT shipment_id) FILTER (WHERE contacted) AS contacted,
@@ -104,7 +119,11 @@ SELECT json_build_object(
           AND conversation_id IN (SELECT conversation_id FROM scope)),
     'now', json_build_object(
         'awaiting_reply', (SELECT count(*) FROM conversations WHERE tenant_id = :tenant AND owner = 'AI'
-            AND state IN ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION')),
+            AND state IN ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION')
+            AND id NOT IN (SELECT conversation_id FROM reach WHERE simulated)),
+        'simulated', (SELECT count(*) FROM conversations WHERE tenant_id = :tenant AND owner = 'AI'
+            AND state IN ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION')
+            AND id IN (SELECT conversation_id FROM reach WHERE simulated)),
         'review', (SELECT count(*) FROM conversations c WHERE c.tenant_id = :tenant AND (c.state IN ('NEEDS_REVIEW', 'HUMAN_OWNED')
             OR (c.state IN ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION') AND c.id IN (SELECT conversation_id FROM asked)))),
         'uncertain', (SELECT count(*) FROM writes WHERE status = 'uncertain'),
@@ -161,15 +180,29 @@ def activity(tenant_id: str, limit: int = Query(12, ge=1, le=50),
              user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_membership(tenant_id, user, db, CONSOLE)
     simulated = is_demo(db, tenant_id)
-    rows = db.execute(text("""SELECT t.event_type, t.metadata_json->>'status' AS status, t.metadata_json->>'owner' AS owner,
-            t.created_at, s.awb, (SELECT e.id FROM ndr_events e WHERE e.shipment_id = s.id AND e.tenant_id = :tenant
-                ORDER BY e.occurred_at DESC LIMIT 1) AS event_id
-        FROM timeline_events t JOIN shipments s ON s.id = t.shipment_id AND s.tenant_id = :tenant
-        WHERE t.tenant_id = :tenant ORDER BY t.created_at DESC, t.id DESC LIMIT :limit"""),
+    # The first message is stored only as a message, so it is read from there, as the shipment journey does.
+    rows = db.execute(text("""WITH opened AS (
+            SELECT DISTINCT ON (conversation_id) conversation_id, id, channel, created_at FROM messages
+            WHERE tenant_id = :tenant AND actor = 'agent' ORDER BY conversation_id, created_at, id
+        ), recent AS (
+            (SELECT t.id, t.event_type, t.metadata_json->>'status' AS status, t.metadata_json->>'owner' AS owner, t.created_at,
+                t.shipment_id, CAST(NULL AS varchar) AS event_id, CAST(NULL AS varchar) AS channel
+             FROM timeline_events t WHERE t.tenant_id = :tenant ORDER BY t.created_at DESC, t.id DESC LIMIT :limit)
+            UNION ALL
+            (SELECT o.id, 'outreach_started', NULL, NULL, o.created_at, e.shipment_id, e.id, o.channel
+             FROM opened o JOIN conversations c ON c.id = o.conversation_id AND c.tenant_id = :tenant
+             JOIN ndr_events e ON e.id = c.ndr_event_id AND e.tenant_id = :tenant
+             ORDER BY o.created_at DESC, o.id DESC LIMIT :limit)
+        ) SELECT r.event_type, r.status, r.owner, r.channel, r.created_at, s.awb,
+            coalesce(r.event_id, (SELECT e.id FROM ndr_events e WHERE e.shipment_id = s.id AND e.tenant_id = :tenant
+                ORDER BY e.occurred_at DESC LIMIT 1)) AS event_id
+        FROM recent r JOIN shipments s ON s.id = r.shipment_id AND s.tenant_id = :tenant
+        ORDER BY r.created_at DESC, r.id DESC LIMIT :limit"""),
         {'tenant': tenant_id, 'limit': limit}).mappings()
     return [{'type': row['event_type'], 'status': row['status'], 'owner': row['owner'], 'at': row['created_at'],
-             'awb': row['awb'], 'event_id': row['event_id'],
-             'simulated': simulated or row['event_type'].startswith('simulated')} for row in rows]
+             'awb': row['awb'], 'event_id': row['event_id'], 'source': row['channel'],
+             'simulated': simulated or row['channel'] == 'simulator' or row['event_type'].startswith('simulated')}
+            for row in rows]
 
 
 @router.get('/inbox')
@@ -179,7 +212,7 @@ def inbox(tenant_id: str, q: str = Query('', max_length=100), view: str = Query(
     require_membership(tenant_id, user, db, CONSOLE)
     escaped = q.strip().replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
     rows = db.execute(text("""SELECT * FROM (SELECT e.id AS event_id, e.reason, s.awb, b.name AS brand, c.id AS conversation_id,
-            c.state, c.owner, c.language, m.actor AS last_actor, m.protected_text AS last_text,
+            c.state, c.owner, c.language, """ + SIMULATED_ONLY.format(conversation='c.id') + """ AS simulated, m.actor AS last_actor, m.protected_text AS last_text,
             coalesce(m.created_at, e.occurred_at) AS last_at,
             (c.state IN ('NEEDS_REVIEW', 'HUMAN_OWNED') OR (c.state IN ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION')
                 AND EXISTS (SELECT 1 FROM outcomes o WHERE o.conversation_id = c.id AND o.resolution = 'human_request'))) AS attention,

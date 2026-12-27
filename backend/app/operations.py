@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import Literal
 from datetime import date, datetime, time, timedelta
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, bindparam, exists, func, or_, select, text
+from sqlalchemy import Boolean, and_, bindparam, exists, func, literal_column, not_, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -45,8 +45,13 @@ def overview(tenant_id: str, user: User = Depends(current_user), db: Session = D
         WHERE o.tenant_id = :tenant AND o.status IN ('verified','observed_match') GROUP BY 1
     ), rescued AS (SELECT conversation_id, min(at) AS at FROM verified GROUP BY 1),
     contacted AS (
-        SELECT conversation_id, min(created_at) AS at FROM messages
-        WHERE tenant_id = :tenant AND actor = 'agent' GROUP BY 1
+        SELECT conversation_id, min(at) AS at FROM (
+            SELECT conversation_id, created_at AS at FROM messages
+            WHERE tenant_id = :tenant AND actor = 'customer' AND channel <> 'voice'
+            UNION ALL
+            SELECT conversation_id, answered_at FROM voice_calls
+            WHERE tenant_id = :tenant AND mode = 'live' AND dispatched_at IS NOT NULL AND answered_at IS NOT NULL
+        ) reached GROUP BY 1
     )
     SELECT (SELECT count(*) FROM contacted) AS contacted, (SELECT count(*) FROM rescued) AS rescued,
         (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM rescued.at - contacted.at) / 60)
@@ -101,6 +106,13 @@ def summary(event, shipment, conversation, brand):
 
 OPEN = ('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION')
 
+# Only the simulator has written to this customer. Nothing was sent, no chat reply came and no genuine call was placed.
+SIMULATED_ONLY = """(EXISTS (SELECT 1 FROM messages x WHERE x.conversation_id = {conversation} AND x.actor IN ('agent', 'operator'))
+    AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.conversation_id = {conversation} AND x.channel NOT IN ('simulator', 'voice'))
+    AND NOT EXISTS (SELECT 1 FROM voice_calls v WHERE v.conversation_id = {conversation} AND v.mode = 'live'
+        AND v.dispatched_at IS NOT NULL))"""
+simulated_only = literal_column(SIMULATED_ONLY.format(conversation='conversations.id'), Boolean)
+
 
 def courier_change(tenant_id, *statuses):
     """A courier change for this conversation has one of these results."""
@@ -128,7 +140,8 @@ def attention(tenant_id):
 
 VIEWS = {
     'new': lambda tenant_id: Conversation.id.is_(None),
-    'awaiting': lambda tenant_id: and_(Conversation.owner == 'AI', Conversation.state.in_(OPEN)),
+    'awaiting': lambda tenant_id: and_(Conversation.owner == 'AI', Conversation.state.in_(OPEN), not_(simulated_only)),
+    'simulated': lambda tenant_id: and_(Conversation.owner == 'AI', Conversation.state.in_(OPEN), simulated_only),
     'attention': attention,
     'verified': verified_change,
     'closed': lambda tenant_id: Conversation.state.in_(('RESOLVED', 'OPTED_OUT', 'CLOSED_REFUSED')),
@@ -143,7 +156,7 @@ def queue(tenant_id: str, q: str = Query('', max_length=100), state: str = Query
           channel: Literal['', 'chat', 'voice', 'simulator', 'evaluator'] = '',
           language: Literal['', 'en', 'hi', 'hinglish', 'ta'] = '',
           from_date: date | None = None, to_date: date | None = None,
-          view: Literal['', 'new', 'awaiting', 'attention', 'verified', 'closed'] = '',
+          view: Literal['', 'new', 'simulated', 'awaiting', 'attention', 'verified', 'closed'] = '',
           user: User = Depends(current_user), db: Session = Depends(get_db)):
     require_membership(tenant_id, user, db, CONSOLE)
     query = event_rows(tenant_id)
@@ -177,10 +190,11 @@ def queue(tenant_id: str, q: str = Query('', max_length=100), state: str = Query
     order = (NDREvent.occurred_at.desc(), NDREvent.id.desc()) if sort == 'newest' else (
         NDREvent.occurred_at, NDREvent.id)
     rows = db.execute(query.add_columns(verified_change(tenant_id).label('verified'), attention(tenant_id).label('attention'),
-                                        courier_change(tenant_id, 'uncertain').label('uncertain'))
+                                        courier_change(tenant_id, 'uncertain').label('uncertain'),
+                                        simulated_only.label('simulated'))
                       .order_by(*order).offset(offset).limit(limit))
     return {'total': total, 'items': [{**summary(*row[:4]), 'verified': row.verified, 'attention': bool(row.attention),
-                                       'uncertain': row.uncertain}
+                                       'uncertain': row.uncertain, 'simulated': row.simulated}
                                       for row in rows]}
 
 

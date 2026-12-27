@@ -363,7 +363,8 @@ def test_analytics_counts_match_known_rows_and_keep_unknown_apart_from_zero(clie
         # The fixture's event moves out of the range used below.
         db.get(NDREvent, owner['event']).occurred_at = start - timedelta(days=40)
 
-        def add(awb, *, same=None, action=None, status='verified', state='CONTACTED', day=0, replied=True, contacted=True):
+        def add(awb, *, same=None, action=None, status='verified', state='CONTACTED', day=0, replied=True, contacted=True,
+                channel='chat'):
             shipment = same or Shipment(tenant_id=owner['tenant'], awb=awb)
             db.add(shipment)
             db.flush()
@@ -377,7 +378,7 @@ def test_analytics_counts_match_known_rows_and_keep_unknown_apart_from_zero(clie
             db.add(conversation)
             db.flush()
             for actor in ('agent', *(['customer'] if replied else [])):
-                db.add(Message(tenant_id=owner['tenant'], conversation_id=conversation.id, actor=actor, channel='chat',
+                db.add(Message(tenant_id=owner['tenant'], conversation_id=conversation.id, actor=actor, channel=channel,
                                protected_text='x', created_at=event.occurred_at))
             if action:
                 proposal = Proposal(tenant_id=owner['tenant'], conversation_id=conversation.id, revision=1, action=action,
@@ -400,23 +401,62 @@ def test_analytics_counts_match_known_rows_and_keep_unknown_apart_from_zero(clie
         add('D', replied=False)
         add('E', contacted=False)
         add('F', state='NEEDS_REVIEW', day=3)
+        add('G', replied=False, channel='simulator', day=5)
     report = client.get(base + '/analytics?from_date=2026-11-10&to_date=2026-11-20', headers=owner['headers']).json()
     totals = report['totals']
-    assert (totals['events'], totals['shipments']) == (7, 6)
-    assert [totals[key] for key in ('contacted', 'responded', 'confirmed', 'verified', 'resolved', 'rescued')] == [5, 4, 3, 2, 2, 1]
-    assert totals['rescue_rate'] == 20.0 and totals['median_minutes'] == 30 and totals['attention'] == 1
+    assert (totals['events'], totals['shipments']) == (8, 7)
+    assert [totals[key] for key in ('messaged', 'simulated', 'contacted', 'responded', 'confirmed', 'verified', 'resolved', 'rescued')] == [
+        6, 1, 4, 4, 3, 2, 2, 1]
+    assert totals['rescue_rate'] == 25.0 and totals['median_minutes'] == 30 and totals['attention'] == 1
     assert totals['cost_per_rescue_paise'] is None  # No genuine call was made, which is not the same as free.
     assert report['potential_savings_rupees'] == [150, 200]
     assert report['outcomes'] == {'reattempt': 1, 'rto': 1, 'pending_verification': 1, 'in_progress': 1,
-                                  'not_contacted': 2, 'human_review': 1}
-    assert sum(day['events'] for day in report['days']) == sum(report['outcomes'].values()) == 7
+                                  'not_contacted': 2, 'human_review': 1, 'simulated_only': 1}
+    assert sum(day['events'] for day in report['days']) == sum(report['outcomes'].values()) == 8
     one_day = client.get(base + '/analytics?from_date=2026-11-13&to_date=2026-11-13', headers=owner['headers']).json()
     assert one_day['totals']['events'] == 1 and one_day['totals']['rescued'] == 0 and one_day['totals']['median_minutes'] is None
     empty = client.get(base + '/analytics?from_date=2026-12-01&to_date=2026-12-02', headers=owner['headers']).json()
     assert empty['totals']['events'] == 0 and empty['totals']['rescue_rate'] is None and empty['potential_savings_rupees'] is None
     assert client.get(base + '/analytics?from_date=2026-12-02&to_date=2026-12-01', headers=owner['headers']).status_code == 422
-    for view, count in (('new', 2), ('verified', 2), ('attention', 1), ('closed', 2), ('', 8)):
+    for view, count in (('new', 2), ('verified', 2), ('attention', 1), ('closed', 2), ('simulated', 1), ('', 9)):
         assert client.get(f'{base}/queue?view={view}', headers=owner['headers']).json()['total'] == count, view
+
+
+def test_a_simulated_message_is_shown_but_never_counted_as_contact(client, owner):
+    from app.models import Job
+    from app.recovery_outreach import simulate_first_contact
+    base, start = f'/api/v1/tenants/{owner["tenant"]}/operations', datetime.now(timezone.utc)
+    with SessionLocal.begin() as db:
+        shipment = Shipment(tenant_id=owner['tenant'], awb='SIMULATED')
+        db.add(shipment)
+        db.flush()
+        event = NDREvent(tenant_id=owner['tenant'], shipment_id=shipment.id, external_event_id='SIMULATED',
+                         reason='ADDRESS_ISSUE', occurred_at=start)
+        db.add(event)
+        db.flush()
+        job = Job(tenant_id=owner['tenant'], kind='ndr_recovery', idempotency_key='SIMULATED', status='running', attempts=1,
+                  payload={'event_id': event.id}, due_at=start)
+        db.add(job)
+        db.flush()
+        event_id = event.id
+    before = client.get(base + '/analytics', headers=owner['headers']).json()
+    with SessionLocal() as db:
+        simulate_first_contact(db, db.get(Job, job.id))
+
+    after = client.get(base + '/analytics', headers=owner['headers']).json()
+    assert after['totals']['simulated'] == before['totals']['simulated'] + 1
+    assert after['now']['simulated'] == before['now']['simulated'] + 1
+    for key in ('contacted', 'responded', 'rescued', 'rescue_rate', 'median_minutes'):
+        assert after['totals'][key] == before['totals'][key], key
+    assert after['now']['awaiting_reply'] == before['now']['awaiting_reply']
+    latest = client.get(base + '/activity?limit=1', headers=owner['headers']).json()[0]
+    assert (latest['type'], latest['source'], latest['simulated'], latest['event_id']) == (
+        'outreach_started', 'simulator', True, event_id)
+    rows = client.get(base + '/queue?view=simulated&q=SIMULATED', headers=owner['headers']).json()['items']
+    assert [(row['event_id'], row['simulated']) for row in rows] == [(event_id, True)]
+    assert client.get(base + '/queue?view=awaiting&q=SIMULATED', headers=owner['headers']).json()['total'] == 0
+    assert client.get(base + '/inbox?q=SIMULATED', headers=owner['headers']).json()['items'][0]['simulated'] is True
+    assert client.get(base + '/overview', headers=owner['headers']).json()['contacted'] == before['totals']['contacted']
 
 
 def test_courier_state_separates_a_first_scan_from_a_fault():

@@ -1,19 +1,19 @@
 export type Role = 'admin' | 'operator' | 'guest'
 export type Identity = { id: string; email: string | null; guest: { name: string; expires_at: string } | null; memberships: { tenant_id: string; role: Role }[] }
 export type Totals = {
-  events: number; shipments: number; contacted: number; responded: number; confirmed: number; verified: number; resolved: number
+  events: number; shipments: number; messaged: number; simulated: number; contacted: number; responded: number; confirmed: number; verified: number; resolved: number
   rescued: number; attention: number; verified_updates: number; median_minutes: number | null; rescue_rate: number | null; cost_per_rescue_paise: number | null
 }
-export type Group = { name: string; events: number; shipments: number; contacted: number; rescued: number; attention: number }
+export type Group = { name: string; events: number; shipments: number; simulated: number; contacted: number; rescued: number; attention: number }
 export type Report = {
   totals: Totals; previous: Totals | null; reasons: Group[]; brands: Group[]; languages: Group[]; outcomes: Record<string, number>
   days: { day: string; events: number; contacted: number; verified: number }[]
-  now: { awaiting_reply: number; review: number; uncertain: number; overdue: number; not_contacted: number }
+  now: { awaiting_reply: number; simulated: number; review: number; uncertain: number; overdue: number; not_contacted: number }
   potential_savings_rupees: [number, number] | null; synced_at: string | null; first_event: string | null; generated_at: string
 }
 export type Row = {
   event_id: string; shipment_id: string; awb: string; brand: string | null; reason: string; occurred_at: string; attempt: number
-  payment_mode: string | null; conversation_id: string | null; state: string; owner: string | null; language: string | null; verified: boolean; attention: boolean; uncertain: boolean
+  payment_mode: string | null; conversation_id: string | null; state: string; owner: string | null; language: string | null; verified: boolean; attention: boolean; uncertain: boolean; simulated?: boolean
 }
 export type Message = { id: string; actor: string; channel: string; text: string; at: string }
 export type JourneyEvent = { type: string; at: string; actor: string; source: string; data: Record<string, string | number | null> }
@@ -26,7 +26,7 @@ export type Case = Row & {
 }
 export type InboxItem = {
   event_id: string; conversation_id: string; awb: string; brand: string | null; reason: string; state: string; owner: string
-  language: string; last_actor: string | null; last_text: string | null; last_at: string; attention: boolean; uncertain: boolean
+  language: string; last_actor: string | null; last_text: string | null; last_at: string; attention: boolean; uncertain: boolean; simulated: boolean
 }
 export type Component = { state: string; observed_at?: string | null }
 export type CourierReport = {

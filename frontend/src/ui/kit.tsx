@@ -21,9 +21,10 @@ export function StatusBadge({ value, tone, children }: { value: string; tone?: T
 }
 
 /** While the courier's answer is unknown, "awaiting confirmation" would wrongly blame the customer. */
-export function CaseBadge({ state, verified, uncertain, optedOut }: { state: string; verified?: boolean; uncertain?: boolean; optedOut?: boolean }) {
+export function CaseBadge({ state, verified, uncertain, optedOut, simulated }: { state: string; simulated?: boolean; verified?: boolean; uncertain?: boolean; optedOut?: boolean }) {
   if (optedOut) return <StatusBadge value="OPTED_OUT" />
   if (uncertain && state !== 'HUMAN_OWNED') return <StatusBadge value="uncertain">Checking with courier</StatusBadge>
+  if (simulated && state === 'CONTACTED') return <StatusBadge value="simulated">Simulated message only</StatusBadge>
   return verified ? <StatusBadge value="verified">Verified at courier</StatusBadge> : <StatusBadge value={state} />
 }
 export function PageHeader({ title, description, children }: { title: string; description?: React.ReactNode; children?: React.ReactNode }) {

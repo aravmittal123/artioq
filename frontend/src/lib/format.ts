@@ -29,7 +29,7 @@ const names: Record<string, string> = {
   VERIFYING: 'Verifying', RESOLVED: 'Resolved', NEEDS_REVIEW: 'Needs review', HUMAN_OWNED: 'With a person', OPTED_OUT: 'Opted out', CLOSED_REFUSED: 'Closed',
   reattempt: 'New delivery slot', address: 'Address correction', address_update: 'Address correction', 'payment-mode': 'Prepaid request', prepaid: 'Prepaid request',
   rto: 'Return to sender', opt_out: 'Opt-out', opted_out: 'Opted out', human_review: 'Human review', pending_verification: 'Pending verification', in_progress: 'In progress',
-  not_contacted: 'Not contacted', no_reply: 'No reply', close_politely: 'Closed politely', redirect: 'Off-topic, redirected', no_promise: 'Discount or refund declined',
+  not_contacted: 'No message yet', simulated_only: 'Simulated message only', no_reply: 'No reply', close_politely: 'Closed politely', redirect: 'Off-topic, redirected', no_promise: 'Discount or refund declined',
   en: 'English', hi: 'Hindi', hinglish: 'Hinglish', ta: 'Tamil', unknown: 'Not known yet',
   uncertain: 'Checking with courier', verified: 'Verified', observed_match: 'Verified by reading', rejected: 'Not applied', pending: 'Awaiting confirmation',
   confirmed: 'Confirmed', superseded: 'Replaced', collecting: 'Collecting details', AI: 'Automation', HUMAN: 'Person',
