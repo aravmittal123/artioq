@@ -68,13 +68,13 @@ REFUSAL = re.compile(
     + r"|\bnot interested\b|\bno longer (?:want|need|interested)"
     r"|\b(?:never|didn't|did not|haven't|have not) (?:place[d]? |order(?:ed)? )(?:this|it|any|the|anything)"
     r"|\b(?:i |permanently |want to |to )*(?:refuse|reject) (?:to (?:accept|take) )?" + _THIS
-    + r"|(?:^|[,.;!] ?|\bplease |\bjust |want to |can you )(?:cancel|return) (?:it|(?:this|the|my)(?: (?:parcel|order|package|delivery|shipment))?)\b"
-    r"|(?:^|[,.;!] ?|\bplease |\bjust |\bwant to )cancel[.! ]*$|\b(?:send|take) (?:it|this|the (?:parcel|order|package)|(?:this|the) parcel) back\b"
+    + r"|(?:^|[,.;!] ?|\bplease |\bpls |\bkindly |\bjust |want to |can you )(?:cancel|return) (?:it|(?:this|the|my)(?: (?:parcel|order|package|delivery|shipment))?)\b"
+    r"|(?:^|[,.;!] ?|\bplease |\bpls |\bkindly |\bjust |\bwant to )cancel[.! ]*$|\b(?:send|take) (?:it|this|the (?:parcel|order|package)|(?:this|the) parcel) back\b"
     r"|\breturn (?:this |the |it )?(?:parcel |order )?to (?:origin|sender|the seller|seller)"
     r"|\b(?:nahi|nahin) chahiye\b|\bcancel (?:kar|karo|kr)\w*|\bwapas (?:le ja|bhej|kar)\w*"
     r"|\border (?:hi )?(?:nahi|nahin) kiya\b|\bmana kar (?:do|dijiye|raha|rahi)"
     r'|नहीं चाहिए|(?:रद्द|कैंसिल) कर|वापस (?:ले जा|भेज|कर)|ऑर्डर (?:ही )?नहीं किया'
-    r'|(?:பார்சல்|ஆர்டர்|பொருள்|இது|இனி)[^.,!]{0,20}வேண்டாம்|^வேண்டாம்$|ரத்து செய்|கேன்சல்|திருப்பி (?:அனுப்பு|எடுத்து)'
+    r'|(?:பார்சல்|ஆர்டர்|பொருள்|இது|இனி)[^.,!]{0,20}வேண்டாம்|^வேண்டாம்$|ரத்து செய்|கேன்சல்|திருப்பி (?:அனுப்பு|அனுப்பி(?:விடு|டு|வை)|எடுத்து)'
     r'|ஆர்டர் செய்யவில்லை')
 # "Not today" and "do not cancel" are not refusals of the parcel.
 KEEP = re.compile(r"\b(?:don't|do not|dont|never|not) (?:want to )?cancel|\bcancel (?:mat|nahi|na|nahin)\b|\bwhy .{0,40}cancel"

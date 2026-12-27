@@ -391,6 +391,9 @@ def without_request(db, conversation, event, message, interpretation, current):
     if is_agreement(message, current.action if current else None):
         return None
     kind, rest = ask(message)
+    if kind == 'options' and interpretation.slot and (
+            interpretation.day_offset is not None or interpretation.weekday is not None or interpretation.day_month):
+        kind = None  # "Can you come in three days, in the morning?" is a request.
     if kind:
         if rest and (interpret(rest).primary != Intent.UNKNOWN or any(char.isdigit() for char in rest)):
             return None

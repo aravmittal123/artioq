@@ -46,7 +46,7 @@ NONWRITE_PATTERNS = {
         r'|\b(?:want|need|give me|get me|ask for|let me have) (?:to have )?(?:a |an |some )?(?:real |live )?(?:human|person|agent|representative|executive|operator|manager)\b'
         r'|\b(?:insaan|insan|aadmi|admi|agent|executive|manager|officer|customer care|support|delivery team|kisi) (?:se|ke saath) (?:hi )?(?:meri )?baat (?!ki |ho gayi|hui)'
         r'|(?:इंसान|आदमी|व्यक्ति|एजेंट|अधिकारी|मैनेजर|कस्टमर केयर|डिलीवरी टीम|किसी) (?:से|के साथ) (?:ही )?(?:मेरी )?बात (?!की |हो गई|हुई)'
-        r'|(?:மனித|ஊழிய|அதிகாரி|ஏஜெ|மேலாள|ஒருவ|யாரிட|யாருட|குழு)\S* (?:நேரடியாக )?பேச|\b(?:manushan|aal|yaar|yaaru|oruthar|agent) ?kitta\w* pesa', re.I),
+        r'|(?:மனித|கஸ்டமர் கே|வாடிக்கையாளர் சேவை|ஊழிய|அதிகாரி|ஏஜெ|மேலாள|ஒருவ|யாரிட|யாருட|குழு)\S* (?:நேரடியாக )?பேச|\b(?:manushan|aal|yaar|yaaru|oruthar|agent) ?kitta\w* pesa', re.I),
 }
 
 

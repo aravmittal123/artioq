@@ -146,23 +146,24 @@ def is_contact_stop(text: str) -> bool:
 # Delivery times
 
 SLOTS = {
-    'morning': ('morning', 'mornings', 'mrng', 'subah', 'subha', 'savere', 'forenoon', 'सुबह', 'सवेरे', 'காலை', 'kaalai'),
+    'morning': ('morning', 'mornings', 'mrng', 'subah', 'subha', 'savere', 'sawere', 'subeh', 'subha', 'forenoon', 'सुबह', 'सवेरे', 'सुबेरे', 'காலை', 'kaalai'),
     'afternoon': ('afternoon', 'after noon', 'noon', 'lunch time', 'after lunch', 'post lunch', 'lunch ke baad', 'लंच के बाद', 'dopahar', 'dophar', 'dopeher', 'दोपहर', 'மதிய',
-                  'பிற்பகல்', 'madhiyam'),
-    'evening': ('evening', 'evenings', 'evng', 'night', 'tonight', 'shaam', 'sham', 'raat', 'शाम', 'रात', 'மாலை', 'இரவு', 'maalai'),
+                  'midday', 'mid day', 'dupahar', 'dopahr', 'अपराह्न', 'பிற்பகல', 'நண்பகல', 'மத்தியான', 'madhiyam', 'mathiyam', 'mathiyanam'),
+    'evening': ('evening', 'evenings', 'evng', 'night', 'tonight', 'shaam', 'sham', 'raat', 'शाम', 'रात', 'रात्रि', 'संध्या', 'सायंकाल', 'साँझ', 'after work', 'nite', 'sandhya',
+                'மாலை', 'இரவ', 'சாயங்கால', 'சாயந்தர', 'ராத்திரி', 'maalai', 'iravu', 'saayangaalam', 'rathiri'),
 }
 _SEVERAL = {1: r'(?:1|one|a|ek|एक|ஒரு)', 2: r'(?:2|two|do|दो|இரண்டு)', 3: r'(?:3|three|teen|तीन|மூன்று)'}
 DAYS = {
     0: ('today', 'tonight', 'aaj', 'आज', 'இன்று', 'இன்றைக்கு', 'innaiku'),
     1: ('tomorrow', 'tommorow', 'tomorow', 'tommorrow', 'tomorrw', 'tmrw', 'tmrow', 'tmr', '2moro', '2morrow', 'நாளை', 'நாளைக்கு', 'naalai', 'naalaikku'),
-    2: ('day after tomorrow', 'day after', 'overmorrow', 'parso', 'parson', 'परसों', 'மறுநாள்', 'நாளை மறுநாள்'),
+    2: ('day after tomorrow', 'day after', 'overmorrow', 'parso', 'parson', 'परसों', 'மறுநாள', 'நாளை மறுநாள', 'நாளன்னிக்கு', 'naalai marunaal'),
     3: ('tarso', 'narso', 'तरसों'),
 }
 WEEKDAYS = (
     ('monday', 'somvar', 'somwar', 'सोमवार', 'திங்கள்', 'திங்கட்கிழமை'),
     ('tuesday', 'mangalvar', 'mangalwar', 'मंगलवार', 'செவ்வாய்'),
-    ('wednesday', 'budhvar', 'budhwar', 'बुधवार', 'புதன்'),
-    ('thursday', 'guruvar', 'guruwar', 'गुरुवार', 'வியாழன்', 'வியாழக்கிழமை'),
+    ('wednesday', 'budhvar', 'budhwar', 'बुधवार', 'புதன'),
+    ('thursday', 'guruvar', 'guruwar', 'गुरुवार', 'வியாழ'),
     ('friday', 'shukravar', 'shukrawar', 'शुक्रवार', 'வெள்ளி'),
     ('saturday', 'shanivar', 'shaniwar', 'शनिवार', 'சனி'),
     ('sunday', 'ravivar', 'raviwar', 'itwar', 'रविवार', 'इतवार', 'ஞாயிறு', 'ஞாயிற்றுக்கிழமை'),

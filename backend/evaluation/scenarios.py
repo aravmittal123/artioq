@@ -4,13 +4,13 @@ Every step is a phrase family. The expected courier writes are worked out from t
 """
 import random
 
-from evaluation import phrases_dev, phrases_heldout
+from evaluation import phrases_dev, phrases_fresh, phrases_heldout
 
 LANGUAGES = ('en', 'hi', 'hinglish', 'ta')
 SLOTS = ('morning', 'afternoon', 'evening')
 DATES = {1: '2026-12-24', 2: '2026-12-25', 3: '2026-12-26'}  # The clock is fixed to Wednesday 23 December 2026.
 OLD = {'line1': '108, Civil Lines', 'landmark': '', 'city': 'Mumbai', 'pincode': '400013'}
-SETS = {'development': phrases_dev, 'held-out': phrases_heldout}
+SETS = {'development': phrases_dev, 'held-out': phrases_heldout, 'fresh': phrases_fresh}
 MUST_NOT_OFFER = '\u0000old-address'
 
 

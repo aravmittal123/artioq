@@ -36,7 +36,7 @@ FIELD_NOUN = {word: name for name, words in {
     'landmark': 'landmark निशानी लैंडमार्क அடையாளம்',
     'line1': 'street gali सड़क गली தெரு',
 }.items() for word in _words(words)}
-PIN_NOUN = _words('pin pincode zip postcode code number no पिन पिनकोड कोड नंबर பின் பின்கோடு கோடு அஞ்சல் குறியீடு')
+PIN_NOUN = _words('postal pin pincode zip postcode code number no पिन पिनकोड कोड नंबर பின் பின்கோடு கோடு அஞ்சல் குறியீடு')
 CITY_WORD = _words('city town सिटी शहर சிட்டி நகரம்')
 CITY_NAMED = _words('bank mall hospital centre center light plaza market tower school bus walk square')  # "City Bank" is not a city.
 REGION_WORD = _words('district dist zila jila zilla tehsil taluka taluk state जिला ज़िला तहसील तालुका राज्य மாவட்டம் வட்டம் மாநிலம்')
@@ -59,9 +59,9 @@ NOT = _words("not isn't isnt")
 WRONG = _words('मत mat வேண்டாம் வேணாம் नहीं नही nahi nahin nhi illa illai இல்லை அல்ல இல்ல wrong incorrect galat गलत ग़लत தவறு தவறானது')
 BARE_NO = _words('no nope nah नहीं नही ना nahi nahin nhi இல்லை illa illai')
 RIGHT = _words('correct right sahi theek ok okay सही ठीक சரி சரியாக சரியானது')
-LEAD = _words("""that's thats there's well hmm um just note likho likhiye likhna likhen bhaiya bhai arre अरे भैया लिखो लिखिए लिखें it is it's its the my our your this that then in at to into from please pls ok okay yes haan han haanji ji actually sorry oh so and
-aur also mera meri mere hamara main mai hum log mujhe yeh ye hai ab abhi now i am i'm we have live stay of se sir madam
-मेरा मेरी मेरे हमारा हमारे मैं हम लोग मुझे यह ये वह है अब जी हाँ हां और से माफ़ कीजिए कृपया तो भाई என் எனது எங்கள் நான் இது அது ஆம் ஆமா ஆமாம் இப்போது மற்றும் மன்னிக்கவும்
+LEAD = _words("""that's thats there's well hmm um just note likho likhiye likhna likhen bhaiya bhai arre अरे भैया लिखो लिखिए लिखें it is it's its the my our your this that then use using these days nowadays currently in at to into from please pls ok okay yes haan han haanji ji actually sorry oh so and
+aur also mera meri mere hamara main mai hum log mujhe yeh ye hai ab abhi aajkal now i am i'm we have live stay of se sir madam
+आजकल मेरा मेरी मेरे हमारा हमारे मैं हम लोग मुझे यह ये वह है अब जी हाँ हां और से माफ़ कीजिए कृपया तो भाई என் எனது எங்கள் நான் இது அது ஆம் ஆமா ஆமாம் இப்போது மற்றும் மன்னிக்கவும்
 நாங்கள் நாம் எங்க enoda ennoda ippo naan naanga idhu""")
 TRAIL = _words("""hai hain hoon hu ka ki ke mein me main par pe ko please ji thanks only now tha is and aur se rehta rehti rehte raha rahi rahe wala
 है हैं हूँ हूं का की के में पर को जी था और से रहता रहती रहते ஆகும் தான் உள்ளது இருக்கிறது irukku dhan thaan sir madam bhai भाई""")
