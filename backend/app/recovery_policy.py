@@ -42,7 +42,7 @@ NONWRITE_PATTERNS = {
     'human_request': re.compile(
         r'\b(?:talk|speak|connect me|transfer me|put me through) (?:to|with) (?:a |an |the |some |your )?(?:real |live )?'
         r'(?:human|person|agent|executive|representative|someone|somebody|operator|manager|support|customer care|delivery team)\b'
-        r'|\bhuman (?:agent|please)\b'
+        r'|\b(?:connect|transfer) (?:me )?(?:to|with) (?:\w+ ){0,2}(?:support|care|agent|person|human|team|manager|executive|representative)\b|\bhuman (?:agent|please)\b'
         r'|\b(?:want|need|give me|get me|ask for|let me have) (?:to have )?(?:a |an |some )?(?:real |live )?(?:human|person|agent|representative|executive|operator|manager)\b'
         r'|\b(?:insaan|insan|aadmi|admi|agent|executive|manager|officer|customer care|support|delivery team|kisi) (?:se|ke saath) (?:hi )?(?:meri )?baat (?!ki |ho gayi|hui)'
         r'|(?:इंसान|आदमी|व्यक्ति|एजेंट|अधिकारी|मैनेजर|कस्टमर केयर|डिलीवरी टीम|किसी) (?:से|के साथ) (?:ही )?(?:मेरी )?बात (?!की |हो गई|हुई)'

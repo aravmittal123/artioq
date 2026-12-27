@@ -83,7 +83,7 @@ def summary(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--split', choices=['development', 'held-out'], required=True)
+    parser.add_argument('--split', choices=['development', 'held-out', 'fresh'], required=True)
     parser.add_argument('--per-language', type=int, default=125)
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--failures', action='store_true', help='Print failing conversations. Never use this on the held-out set while tuning.')

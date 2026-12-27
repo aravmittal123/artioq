@@ -1,4 +1,6 @@
 """Persistent customer recovery turns and operator-created proposals."""
+import re
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from secrets import token_urlsafe
@@ -19,8 +21,8 @@ from app.brand_policy import shipment_policy
 from app.models import Conversation, Job, Message, NDREvent, OptOut, Outcome, Proposal, Shipment, TimelineEvent, TMSOperation, User
 from app.evaluator_actions import address_turn
 from app.recovery_copy import OUTCOMES, address_question, answer, outcome
-from app.recovery_intent import Intent, interpret, says_language
-from app.recovery_language import has_unread_number, is_agreement, is_neutral, is_rejection, resolve_day, states_clock_time
+from app.recovery_intent import Intent, has_words, interpret, says_language
+from app.recovery_language import has_unread_number, is_agreement, is_neutral, is_rejection, resolve_day, simplify, states_clock_time
 from app.recovery_policy import TurnDecision, decide_turn, nonwrite_outcome
 from app.recovery_talk import ask, is_away, is_conditional, is_far, is_question, remark, withdraws
 from app.reconciliation_jobs import courier_linked, queue_opt_out
@@ -42,6 +44,8 @@ SLOT_NAMES = {
     'hinglish': {'morning': 'subah', 'afternoon': 'dopahar', 'evening': 'shaam'},
     'ta': {'morning': 'காலை', 'afternoon': 'மதியம்', 'evening': 'மாலை'},
 }
+THAT_OFFER = re.compile(unicodedata.normalize('NFKC', r"^(?:no,? )?(?:i )?(?:don't|do not|dont) want that\b|^(?:nahi )?(?:aisa|waisa|woh|vaisa) (?:nahi|nahin) chahiye|^(?:nahi|nahin) chahiye (?:aisa|waisa|woh)"
+                                                    r'|^(?:नहीं )?(?:ऐसा|वैसा|वह|वो) नहीं चाहिए|^नहीं चाहिए (?:ऐसा|वैसा|वह|वो)|^(?:அப்படி|அது) (?:வேண்டாம்|வேணாம்)'))
 OPEN_STATES = frozenset(('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'))
 SLOT_ENDS = {'morning': 12, 'afternoon': 17, 'evening': 24}  # The hour in India when each part of the day is over.
 
@@ -390,6 +394,9 @@ def without_request(db, conversation, event, message, interpretation, current):
 
     if is_agreement(message, current.action if current else None):
         return None
+    if pending and pending.action != 'rto' and THAT_OFFER.search(simplify(message)) and not has_words(simplify(message)):
+        withdraw(db, conversation, pending)  # "I don't want that" is about this offer, not about the parcel.
+        return outcome('address_rejected' if pending.action == 'address' else 'declined', language)
     kind, rest = ask(message)
     if kind == 'options' and interpretation.slot and (
             interpretation.day_offset is not None or interpretation.weekday is not None or interpretation.day_month):
@@ -436,7 +443,7 @@ def without_request(db, conversation, event, message, interpretation, current):
         return then(outcome('unknown_question', language))
     if pending and is_conditional(message):
         return then(outcome('condition', language))
-    if pending and not on_address and withdraws(message):
+    if pending and not on_address and (withdraws(message) or has_words(simplify(message))):  # An unread time may be a correction.
         withdraw(db, conversation, current)
         return outcome('declined', language)
     return None

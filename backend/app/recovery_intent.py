@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from app.address_dialogue import STREET, has_moved
-from app.recovery_language import SLOTS, find_date, find_days, find_slots, find_weekdays, has_term, is_contact_stop, simplify
+from app.recovery_language import _CLOCK, SLOTS, find_date, find_days, find_slots, find_weekdays, has_term, is_contact_stop, simplify
 from app.recovery_policy import STOP_PHRASES
 from app.recovery_talk import FAR
 
@@ -41,9 +41,9 @@ WORDS = {
     Intent.PREPAID: ('prepaid', 'prepay', 'pre pay', 'payment link', 'postpaid to prepaid', 'pay upfront', 'upi', 'pay online', 'online pay', 'online payment', 'pay by card',
                     'gpay', 'g pay', 'google pay', 'phonepe', 'phone pe', 'paytm', 'pay digitally', 'net banking',
                     'online paisa', 'online bhugtan', 'card se payment', 'card se pay',
-                    'online kar du', 'online kar doon', 'online kar dun', 'online de du', 'online de doon',
-                    'ऑनलाइन पेमेंट', 'ऑनलाइन भुगतान', 'ऑनलाइन पैसे', 'ऑनलाइन पेमेंट', 'ऑनलाइन दे', 'ऑनलाइन कर', 'यूपीआई', 'पेमेंट लिंक', 'भुगतान का लिंक', 'प्रीपेड',
-                    'பணம் செலுத்த', 'ஆன்லைனில் செலுத்த', 'ஆன்லைன் பேமெண்ட்', 'யுபிஐ', 'ப்ரீபெய்ட்', 'பேமெண்ட் லிங்க்', 'பணம் செலுத்தும் இணைப்பு', 'ஆன்லைனில் பணம்'),
+                    'payment ka link', 'link to pay', 'pay with upi', 'online kar du', 'online kar doon', 'online kar dun', 'online de du', 'online de doon',
+                    'ऑनलाइन पेमेंट', 'ऑनलाइन भुगतान', 'ऑनलाइन पैसे', 'ऑनलाइन पेमेंट', 'ऑनलाइन दे', 'ऑनलाइन कर', 'यूपीआई', 'पेमेंट लिंक', 'पेमेंट का लिंक', 'फोनपे', 'फ़ोनपे', 'गूगल पे', 'जीपे', 'पेटीएम', 'भुगतान का लिंक', 'प्रीपेड',
+                    'பணம் செலுத்த', 'ஆன்லைனில் செலுத்த', 'ஆன்லைன் பேமெண்ட்', 'யுபிஐ', 'ஜிபே', 'கூகுள் பே', 'ஃபோன்பே', 'போன்பே', 'ப்ரீபெய்ட்', 'பேமெண்ட் லிங்க்', 'பணம் செலுத்தும் இணைப்பு', 'ஆன்லைனில் பணம்'),
     Intent.REFUSAL: ('cancel', 'refuse', 'return to origin', 'नहीं चाहिए', 'रद्द', 'कैंसिल', 'ரத்து'),
     Intent.REATTEMPT: ('reschedule', 'deliver tomorrow', 'deliver today', 'retry delivery', 'redeliver', 're-deliver',
                        'deliver it again', 'deliver again', 'try again', 'another attempt', 'new slot', 'another slot',
@@ -52,8 +52,8 @@ WORDS = {
 }
 PAST = re.compile(r"\b(?:was|were|came|had|missed|didn't|did not|yesterday|went|waited|tha|thi|the hum|aaya|aaye|gaya|aayi)\b"
                   r'|था|थी|थे|आया|आए थे|गया|நேற்று|வந்தீர்கள்|இருந்தேன்|எடுக்கவில்லை')
-NEGATED = re.compile(r"\b(?:nahi|nahin|mat|never|don't|dont|do not|no|not|won't|wont|will not|can't|cannot|can not|cant|unavailable|busy|bad|nhi|nai)\b"
-                     r'|नहीं|नही|मत|व्यस्त|வேண்டாம்|வேணாம்|முடியாது|இல்லை|மாட்டேன்|மாட்டோம்|(?:வரா|அனுப்பா)தீர்கள்')
+NEGATED = re.compile(r"\b(?:nahi|nahin|mat|never|don't|dont|do not|no|not|won't|wont|will not|can't|cannot|can not|cant|unavailable|busy|bad|nhi|nai|doesn't|does not|isn't|except|excluding|without|chhod(?:kar)?|chod(?:kar)?|alawa)\b"
+                     r'|नहीं|नही|मत(?!लब)|व्यस्त|छोड़|अलावा|சரிவராது|சரிப்படாது|தவிர|பிஸி|அல்ல|வேண்டாம்|வேணாம்|முடியாது|இல்லை|மாட்டேன்|மாட்டோம்|(?:வரா|அனுப்பா)தீர்கள்')
 REMOTE_PAST = re.compile(r'\b(?:tha|thi|aaya|aaye|aayi|gaya|hua)\b|था|थी|थे|आया|गया|हुआ')
 
 
@@ -84,7 +84,7 @@ KEEP = re.compile(r"\b(?:don't|do not|dont|never|not) (?:want to )?cancel|\bcanc
 
 
 # The negation word itself, as it stands between what the customer rules out and what they want.
-_NO_AFTER = re.compile(r"(?<!\w)(?:nahi|nahin|nhi|nai|mat|नहीं|नही|मत|இல்லை|வேண்டாம்|வேணாம்|முடியாது|illa|illai|vendam|venda)(?!\w)"
+_NO_AFTER = re.compile(r"(?<!\w)(?:(?:ko |mein |के |को )?(?:chhod|chod) ?(?:ke|kar)|(?:को |के )?छोड़ ?कर|(?:ke|के) (?:alawa|अलावा)|தவிர்த்து|தவிர|அல்ல|சரிவராது|nahi|nahin|nhi|nai|mat|नहीं|नही|मत|இல்லை|வேண்டாம்|வேணாம்|முடியாது|illa|illai|vendam|venda)(?!\w)"
                        r"(?: (?:aana|aao|aaiye|bhejna|bhejo|karna|आना|आइए|भेजना|करना|வாருங்கள்))?(?= \S)")
 _INSTEAD_OF = re.compile(r"\b(?:instead of|rather than|(?:is |would be |will be )?better than|and not|but not|not)\b(?: (?:in|on|at|the))* ")
 _IN_PLACE_OF = re.compile(r'(?<!\w)(?:(?:ki|ke) (?:jagah|badle|bajay|bajaye)|(?:की|के) (?:जगह|बदले|बजाय)|பதிலாக|badhila)(?!\w)')
@@ -105,6 +105,7 @@ def has_words(text):
                 or _contains(text, 'kal') or _contains(text, 'कल'))
 
 
+_MEANT = re.compile(r"(?<!\w)(?:(?:mera |my )?matlab|(?:मेरा )?मतलब|(?:நான் )?சொன்னது|i (?:meant|said|wanted)|meant)(?!\w)")
 # "I had said afternoon" repeats a request. It does not report a past event.
 _SAID = re.compile(r'(?<!\w)(?:kaha|bola|bataya|likha|कहा|बोला|बताया|लिखा) (?:tha|thi|था|थी)(?!\w)')
 
@@ -134,6 +135,7 @@ def _kept_day(refused, wanted):
         return ''
     refused = re.sub('|'.join(rf'(?<!\w){re.escape(unicodedata.normalize("NFKC", term))}(?!\w)' for terms in SLOTS.values()
                               for term in sorted(terms, key=len, reverse=True)), ' ', refused)
+    refused = _CLOCK.sub(' ', refused)
     return ' '.join(word for word in refused.split() if not find_slots(word))  # Tamil adds endings to the word itself.
 
 
@@ -169,7 +171,7 @@ def says_language(text):
     return bool(re.search(r'[\u0900-\u097f\u0b80-\u0bff]', value) or HINGLISH.search(value) or TANGLISH.search(value) or ENGLISH.search(value))
 
 
-_NO_WAIT = re.compile(r'^(?:no|nahi|nahin|nhi|नहीं|नही|இல்லை)[ ,]+(?:no[ ,]+)?(?:wait|sorry|actually|i mean|make it|ruko|matlab|रुको|मतलब|sorry|मेरा मतलब)[ ,]+')
+_NO_WAIT = re.compile(r'^(?:no|nahi|nahin|nhi|नहीं|नही|இல்லை)[ ,]+(?:no[ ,]+)?(?:wait|sorry|actually|i mean|make it|ruko|रुको)[ ,]+')
 
 
 def interpret(text: str, *, collecting_slot: bool = False) -> Interpretation:
@@ -216,6 +218,8 @@ def interpret(text: str, *, collecting_slot: bool = False) -> Interpretation:
     usable, kept = [], []
     for clause in clauses:
         clause = _SAID.sub(' ', clause)
+        if _MEANT.search(clause):
+            clause = re.sub(r'(?<!\w)(?:tha|thi|था|थी)(?!\w)', ' ', _MEANT.sub(' ', clause))
         if PAST.search(clause):
             continue
         wanted, refused = wanted_times(clause.strip())

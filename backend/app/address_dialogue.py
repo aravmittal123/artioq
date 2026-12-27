@@ -8,6 +8,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from app.recovery_address import _CITY
+from app.recovery_language import has_time_reference
 
 FIELDS = ('line1', 'landmark', 'city', 'pincode')
 REQUIRED = ('line1', 'city', 'pincode')
@@ -63,7 +64,7 @@ LEAD = _words("""that's thats there's well hmm um just note likho likhiye likhna
 aur also mera meri mere hamara main mai hum log mujhe yeh ye hai ab abhi aajkal now i am i'm we have live stay of se sir madam
 आजकल मेरा मेरी मेरे हमारा हमारे मैं हम लोग मुझे यह ये वह है अब जी हाँ हां और से माफ़ कीजिए कृपया तो भाई என் எனது எங்கள் நான் இது அது ஆம் ஆமா ஆமாம் இப்போது மற்றும் மன்னிக்கவும்
 நாங்கள் நாம் எங்க enoda ennoda ippo naan naanga idhu""")
-TRAIL = _words("""hai hain hoon hu ka ki ke mein me main par pe ko please ji thanks only now tha is and aur se rehta rehti rehte raha rahi rahe wala
+TRAIL = _words("""liya lia li liye लिया लिये ली hai hain hoon hu ka ki ke mein me main par pe ko please ji thanks only now tha is and aur se rehta rehti rehte raha rahi rahe wala
 है हैं हूँ हूं का की के में पर को जी था और से रहता रहती रहते ஆகும் தான் உள்ளது இருக்கிறது irukku dhan thaan sir madam bhai भाई""")
 CHATTER = _words("""confirm confirmed confirmation i we you he she they why what how when who where which maybe later will would can could should do don't dont did does change
 update deliver delivery delivered come coming call called want need wait check checking tell told said say already again parcel order package cash
@@ -107,7 +108,12 @@ MOVED = tuple(_regex(r'(?<!\S)(?:' + pattern + r')(?!\S)') for pattern in (
     r'(?:doosri|dusri|nayi|kisi aur|दूसरी|नई|किसी और) (?:jagah|जगह)(?: (?:pe|par|mein|पर|में))? (?:rehta|rehti|rehte|rehne|aa gaya|aa gaye|chala gaya|रहता|रहती|रहते|रहने|आ गया|आ गए|चला गया)(?: \S+){0,2}',
     r'(?:வேறு|புதிய) (?:இடத்துக்கு|இடத்திற்கு|வீட்டுக்கு|வீட்டிற்கு) (?:மாறி\S*|வந்து\S*|போய்\S*)',
     r"(?:recently|just|already) (?:moved|shifted|relocated)(?: (?:to|into))?",
-    r"(?:changed|have changed) (?:my |our )?" + _HOUSE,
+    r"(?:changed|have changed|have switched|switched) (?:my |our )?(?:houses|homes|" + _HOUSE + ')',
+    r"(?:not|no longer) (?:at|in) (?:that|this|the old) (?:address|house|place)(?: any ?more| now)?", r"(?:live|living|stay|staying) (?:at|in) (?:a |my |our )?new (?:address|place|house|home|flat)(?: now)?",
+    r"(?:naye|नए|नये) (?:address|pate|ghar|पते|घर|एड्रेस) (?:par|pe|mein|पर|में|पे)(?: (?:rehta|rehti|rehte|रहता|रहती|रहते))(?: (?:hoon|hu|hain|हूँ|हूं|हैं))?",
+    r"(?:us|उस|is|इस|purane|पुराने) (?:address|pate|ghar|पते|घर) (?:se|से) (?:nikal|ja|निकल|जा) (?:gaye|chuke|गए|गये|चुके)(?: (?:hain|हैं))?",
+    r'(?:வேறு|புதிய) (?:முகவரியில்|வீட்டில்|இடத்தில்) (?:இருக்கிறேன்|இருக்கிறோம்|வசிக்கிறேன்|வசிக்கிறோம்)',
+    r'(?:அந்த |பழைய )?வீட்டிலிருந்து (?:கிளம்பி\S*|மாறி\S*|வெளியேறி\S*)',
     r'(?:my |our )?(?:' + _HOUSE + '|' + _ADDRESS + r') (?:has |have )changed',
     r"(?:i |we )?(?:(?:don't|do not|dont) live (?:there|here)(?: any ?more| now)?|no longer (?:live|living|stay|staying)(?: (?:there|here|at|in))?)",
     r'(?:shift|move|relocate) (?:ho (?:gaya|gayi|gaye|gya|chuka|chuki|chuke)|kar (?:liya|chuka|chuki|gaya))(?: (?:hoon|hu|hun|hai|hain))?',
@@ -497,15 +503,15 @@ def draft_of(proposal):
 HOUSE = r'\d+[a-z]?(?:[/-]\d*[a-z]?)?'
 _HOUSE_LABEL = _regex(r'(?<!\S)(?:house|flat|door|plot|apartment|room|home|makaan|makan|ghar ka|ghar|मकान|घर का|घर|फ्लैट|फ़्लैट|प्लॉट|வீட்டு|வீடு|கதவு|பிளாட்|veettu|kadhavu)'
                       r' ?(?:number|no|num|nr|nambar|नंबर|नम्बर|न|எண்ணை|எண்|நம்பர்|நம்பரை|enn?)\.?(?!\S)')
-_HOUSE_TALK = _words("""is it it's its should be to change update correct correction wrong incorrect not my the a please pls sorry no yes and of from instead actually make set new right
+_HOUSE_TALK = _words("""liya diya gaya लिया लिये दिया गया गए is it it's its should be to change update correct correction wrong incorrect one right you wrote written have put but was ke kr badalkar badlo likha likhi i we not my the a please pls sorry no yes and of from instead actually make set new right
 hai hain nahi nahin nhi galat sahi hona chahiye kar karo do dijiye dena mera meri likho likhiye badal badlo se ko ka par
-है हैं नहीं नही गलत सही होना चाहिए कर करो दो दीजिए दीजिये मेरा मेरे लिखो लिखिए बदल बदलो बदलकर से को का की जगह माफ़ माफ कीजिए और
+के बदलकर लिखा है हैं नहीं नही गलत सही होना चाहिए कर करो दो दीजिए दीजिये मेरा मेरे लिखो लिखिए बदल बदलो बदलकर से को का की जगह माफ़ माफ कीजिए और
 என் எனது இல்லை அல்ல தவறு சரி சரியான ஆக என்று தான் மாற்றுங்கள் மாற்றவும் இருக்க வேண்டும் illa ennoda""")
 
 
 def house_correction(message):
     """Read "house number is 14, not 108". Returns (new number, old number or None), or None when anything else is said."""
-    text = _spaced(message)
+    text = re.sub(r'\s*,\s*', ' , ', _spaced(message))
     labelled = _HOUSE_LABEL.search(text)
     rest = _HOUSE_LABEL.sub(' ', text)
     words = [word for word in (_fold(token) for token in re.split(r'[\s,;।!?]+', rest)) if word]
@@ -573,6 +579,25 @@ def advance(draft, turn):
                     new[name] if _norm(old) in _norm(new[name]) else f'{old}, {new[name]}')
     return {'given': given | new, 'moved': draft['moved'] or turn.moved, 'cleared': sorted(cleared),
             'ruled_out': ruled_out[-5:], 'offered': False}
+
+
+# Words about the change itself. They never belong in the street or the city that is sent to the courier.
+_TALK = _words("""change changed update correct correction wrong incorrect please want meant matlab badal badlo badalkar karo kardo kijiye likho likha bataiye batao
+मतलब बदल बदलकर बदलो करो कीजिए लिखो लिखा बताइए गलत सही தவறான தவறு சரியானது சரியான மாற்றுங்கள் மாற்றவும் சொன்னது வேண்டும்""")
+_PIN_TALK = _words('pin pincode zip पिन पिनकोड பின் பின்கோடு one')
+
+
+def plausible(turn):
+    """Drop a street or a city that is really a sentence about the change, so Artioq asks instead of sending it."""
+    for name in ('city', 'line1', 'region'):
+        value = turn.given.get(name)
+        if not value:
+            continue
+        words = {_fold(word) for word in value.split()}
+        timed = has_time_reference(value) and not words & STREET
+        if words & _TALK or name != 'line1' and (words & _PIN_TALK or any(char.isdigit() for char in value) and name == 'city') or timed:
+            del turn.given[name]
+    return turn
 
 
 def compose(draft, current):

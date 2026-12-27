@@ -45,16 +45,16 @@ STRONG = (
     'approved', 'proceed', 'done',
     'haan', 'haa', 'ha', 'han', 'haanji', 'haan ji', 'ji haan', 'sahi', 'sahi hai', 'theek hai', 'thik hai', 'theek h',
     'thik h', 'bilkul', 'pakka', 'confirm karo', 'confirm kar do', 'confirm kar dijiye', 'confirm karta hoon',
-    'confirm karti hoon', 'confirm hai', 'kar do', 'kar dijiye', 'kar dein', 'chalega', 'manzoor hai',
+    'confirm karti hoon', 'confirm hai', 'kar do', 'kar dijiye', 'kar dein', 'chalega', 'manzoor hai', 'manzoor', 'i am sure',
     'हाँ', 'हां', 'जी हाँ', 'जी हां', 'हाँ जी', 'हां जी', 'सही', 'सही है', 'ठीक है', 'बिल्कुल', 'बिलकुल', 'पक्का',
-    'कन्फर्म', 'कन्फर्म है', 'कन्फर्म करो', 'कन्फर्म कर दो', 'कर दो', 'कर दीजिए', 'कर दीजिये', 'पुष्टि करता हूँ',
+    'कन्फर्म', 'कन्फर्म है', 'कन्फर्म करो', 'कन्फर्म कर दो', 'कन्फर्म करता हूँ', 'कन्फर्म करता हूं', 'कन्फर्म करती हूँ', 'कन्फर्म करती हूं', 'कन्फर्म कर दीजिए', 'मंज़ूर', 'मंजूर', 'कर दो', 'कर दीजिए', 'कर दीजिये', 'पुष्टि करता हूँ',
     'पुष्टि करती हूँ', 'पुष्टि करता हूं', 'पुष्टि करती हूं', 'पुष्टि है', 'मंज़ूर है', 'मंजूर है',
     'ஆம்', 'ஆமா', 'ஆமாம்', 'சரி', 'சரிதான்', 'சரியாக உள்ளது', 'சரியாக இருக்கிறது', 'உறுதி', 'உறுதி செய்கிறேன்',
-    'உறுதிப்படுத்துகிறேன்', 'உறுதி செய்யுங்கள்', 'கன்ஃபார்ம்', 'நிச்சயமாக', 'aam', 'aama', 'aamam', 'aamaa', 'seri',
+    'உறுதிப்படுத்துகிறேன்', 'உறுதி செய்யுங்கள்', 'செய்யுங்கள்', 'பண்ணுங்க', 'பண்ணுங்கள்', 'ஒப்புக்கொள்கிறேன்', 'கன்ஃபார்ம்', 'நிச்சயமாக', 'aam', 'aama', 'aamam', 'aamaa', 'seri',
 )
 # Returning a parcel is final, so a casual "theek hai" is not enough.
 CASUAL = frozenset((
-    'theek hai', 'thik hai', 'theek h', 'thik h', 'chalega', 'ठीक है', 'சரி', 'seri', 'done', 'right', 'works',
+    'theek hai', 'thik hai', 'theek h', 'thik h', 'chalega', 'ठीक है', 'சரி', 'seri', 'done', 'right', 'works', 'செய்யுங்கள்', 'பண்ணுங்க', 'பண்ணுங்கள்',
     'sure', 'perfect', 'sahi', 'सही', 'ya',
 ))
 EXTRA = {
@@ -93,8 +93,8 @@ REJECT = (
     'no', 'nope', 'nah', 'not', 'no no', "don't confirm", 'do not confirm', 'wrong', 'incorrect', 'not correct',
     'not right', 'not this', 'not that', "that's wrong", "that's not right", "it's wrong", 'not ok', 'not okay',
     'cannot', "can't", "that doesn't work", "doesn't work", 'not possible', 'not convenient',
-    'nahi', 'nahin', 'nai', 'galat', 'galat hai', 'mat karo', 'mat karna', 'nahi chalega', 'nahi karna',
-    'नहीं', 'ना', 'गलत', 'ग़लत', 'मत करो', 'मत कीजिए', 'இல்லை', 'வேண்டாம்', 'தவறு', 'illa', 'illai', 'vendam',
+    'nahi', 'nahin', 'nai', 'galat', 'galat hai', 'mat karo', 'mat karna', 'nahi chalega', 'nahi karna', 'bilkul nahi', 'absolutely not', 'no way', 'no thanks', 'nahi aisa nahi', 'aisa nahi',
+    'नहीं', 'ना', 'बिल्कुल नहीं', 'बिलकुल नहीं', 'कतई नहीं', 'ऐसा नहीं', 'गलत', 'ग़लत', 'मत करो', 'मत कीजिए', 'இல்லை', 'வேண்டாம்', 'வேணாம்', 'கண்டிப்பாக இல்லை', 'நிச்சயமாக இல்லை', 'நிச்சயமாக வேண்டாம்', 'அப்படி வேண்டாம்', 'தவறு', 'illa', 'illai', 'vendam',
 )
 _REJECTION = _vocabulary(FILLER, REJECT, ('address', 'पता', 'முகவரி', 'day', 'date'))
 
@@ -161,9 +161,9 @@ DAYS = {
 }
 WEEKDAYS = (
     ('monday', 'somvar', 'somwar', 'सोमवार', 'திங்கள்', 'திங்கட்கிழமை'),
-    ('tuesday', 'mangalvar', 'mangalwar', 'मंगलवार', 'செவ்வாய்'),
+    ('tuesday', 'mangalvar', 'mangalwar', 'मंगलवार', 'मंगल', 'செவ்வாய்'),
     ('wednesday', 'budhvar', 'budhwar', 'बुधवार', 'புதன'),
-    ('thursday', 'guruvar', 'guruwar', 'गुरुवार', 'வியாழ'),
+    ('thursday', 'guruvar', 'guruwar', 'brihaspativar', 'veervar', 'गुरुवार', 'बृहस्पतिवार', 'वीरवार', 'गुरूवार', 'வியாழ'),
     ('friday', 'shukravar', 'shukrawar', 'शुक्रवार', 'வெள்ளி'),
     ('saturday', 'shanivar', 'shaniwar', 'शनिवार', 'சனி'),
     ('sunday', 'ravivar', 'raviwar', 'itwar', 'रविवार', 'इतवार', 'ஞாயிறு', 'ஞாயிற்றுக்கிழமை'),
@@ -271,7 +271,7 @@ def states_clock_time(text: str) -> bool:
 
 def has_unread_number(text: str) -> bool:
     """A short number that is neither a time nor a known date may be a day that was not understood."""
-    value = _EDGE_CLOCK.sub(' ', _CLOCK.sub(' ', simplify(text)))
+    value = re.sub(r'(?<!\d)\d{1,2} (?:in the|at|tonight)(?!\w)', ' ', _EDGE_CLOCK.sub(' ', _CLOCK.sub(' ', simplify(text))))
     return bool(re.search(r'(?<!\d)\d{1,2}(?!\d)', value)) and find_date(value) is None and not find_days(value)
 
 

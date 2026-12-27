@@ -238,6 +238,17 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
     return replace(result, reply=reply)
 
 
+def unfinished_move(db, conversation):
+    """The last address draft of a customer who has moved and never confirmed the new address.
+
+    Talk about something else must not bring the old address back.
+    """
+    last = db.scalar(select(Proposal).where(
+        Proposal.tenant_id == conversation.tenant_id, Proposal.conversation_id == conversation.id, Proposal.action == 'address',
+    ).order_by(Proposal.revision.desc()).limit(1))
+    return last if last and last.confirmation_status != 'confirmed' and draft_of(last)['moved'] else None
+
+
 async def _take_turn(db, conversation, event, shipment, key, message, *, channel, confirmable=True) -> Recovered:
     proposal = db.scalar(select(Proposal).where(
         Proposal.conversation_id == conversation.id, Proposal.tenant_id == conversation.tenant_id,
@@ -255,7 +266,8 @@ async def _take_turn(db, conversation, event, shipment, key, message, *, channel
     # Read before the turn is applied, because a new request can replace this draft.
     prior = proposal if (proposal and proposal.action == 'address' and proposal.revision == conversation.revision
                          and proposal.confirmation_status in {'pending', 'collecting'}) else None
-    turn = address_turn(message, proposal=prior)
+    left = None if prior else unfinished_move(db, conversation)
+    turn = address_turn(message, proposal=prior or left)
     verified = unread_address = False
     if decision == TurnDecision.STOP_CONTACT:
         reply = outcome('stop', conversation.language)
@@ -286,14 +298,14 @@ async def _take_turn(db, conversation, event, shipment, key, message, *, channel
         reply = result['reply']
     elif action := requested_action(
         message, result['interpretation'], collecting_address=bool(prior and prior.confirmation_status == 'collecting'),
-        turn=turn, active=prior is not None, address_issue=event.reason == 'ADDRESS_ISSUE',
+        turn=turn, active=prior is not None, address_issue=event.reason == 'ADDRESS_ISSUE' or left is not None,
     ):
         revision = conversation.revision
         if action not in shipment_policy(db, conversation.tenant_id, shipment.id).actions:
             return Recovered(outcome('not_offered', conversation.language), decision)
         note = (outcome('address_first', conversation.language)
                 if action == 'address' and 'reattempt' in {result['interpretation']['primary'], *result['interpretation']['secondary']} else '')
-        draft = advance(draft_of(prior) if prior else empty_draft(), turn) if action == 'address' else None
+        draft = advance(draft_of(prior or left) if prior or left else empty_draft(), turn) if action == 'address' else None
         try:
             async with gateway_for(key) as gateway:
                 payload, reply = await prepare(gateway, shipment.awb, action, draft=draft, language=conversation.language)

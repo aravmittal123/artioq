@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.config import settings
 from app.db import SessionLocal
 from app.pin_verification import verify_pin
-from app.address_dialogue import AddressTurn, compose, draft_of, empty_draft, has_moved, house_correction, missing_parts, read_turn, well_known
+from app.address_dialogue import AddressTurn, compose, draft_of, empty_draft, has_moved, house_correction, missing_parts, plausible, read_turn, well_known
 from app.recovery_address import corrected_pin, read_sentence, sentence_edits
 from app.recovery_intent import is_explicit_refusal
 from app.models import TMSOperation
@@ -156,6 +156,11 @@ _WRONG_PIN = re.compile(r'(?P<label>(?:(?:my|the|mera|new|correct|sahi) )*(?:pin
 
 
 def address_turn(message, *, proposal=None):
+    turn = _address_turn(message, proposal=proposal)
+    return turn if ADDRESS_FIELDS.search(normalize_message(message)) else plausible(turn)
+
+
+def _address_turn(message, *, proposal=None):
     """Read one address message against the draft or offer it answers."""
     message = normalize_message(message)
     draft = draft_of(proposal) if proposal else empty_draft()
