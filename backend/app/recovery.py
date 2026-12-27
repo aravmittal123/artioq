@@ -14,13 +14,15 @@ from sqlalchemy.orm import Session
 from app.db import SessionLocal, get_db
 from app.config import settings
 from app.demo_courier import DemoKey, is_demo
-from app.address_dialogue import draft_of
+from app.address_dialogue import FIELDS, draft_of, missing_parts
 from app.brand_policy import shipment_policy
 from app.models import Conversation, Job, Message, NDREvent, OptOut, Outcome, Proposal, Shipment, TimelineEvent, TMSOperation, User
-from app.recovery_copy import outcome
-from app.recovery_intent import Intent, interpret
-from app.recovery_language import is_neutral, is_rejection, resolve_day
+from app.evaluator_actions import address_turn
+from app.recovery_copy import OUTCOMES, address_question, answer, outcome
+from app.recovery_intent import Intent, interpret, says_language
+from app.recovery_language import has_unread_number, is_agreement, is_neutral, is_rejection, resolve_day, states_clock_time
 from app.recovery_policy import TurnDecision, decide_turn, nonwrite_outcome
+from app.recovery_talk import ask, is_away, is_conditional, is_far, is_question, remark, withdraws
 from app.reconciliation_jobs import courier_linked, queue_opt_out
 from app.security import CONSOLE, bearer, current_user, require_membership
 from app.state import transition
@@ -40,6 +42,8 @@ SLOT_NAMES = {
     'hinglish': {'morning': 'subah', 'afternoon': 'dopahar', 'evening': 'shaam'},
     'ta': {'morning': 'காலை', 'afternoon': 'மதியம்', 'evening': 'மாலை'},
 }
+OPEN_STATES = frozenset(('CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'))
+SLOT_ENDS = {'morning': 12, 'afternoon': 17, 'evening': 24}  # The hour in India when each part of the day is over.
 
 
 class Turn(BaseModel):
@@ -57,6 +61,60 @@ def cancel_reminder(db, conversation):
         Job.idempotency_key == f'reminder:{conversation.id}',
         Job.status.in_(('pending', 'running')),
     ).values(status='cancelled', lease_until=None))
+
+
+def slot_passed(day, slot):
+    """Whether this part of today is already over."""
+    now = datetime.now(INDIA_TIME)
+    return day == now.date() and now.hour >= SLOT_ENDS[slot]
+
+
+def offer_text(proposal, language):
+    if proposal.action == 'reattempt':
+        slot = proposal.payload['slot']
+        return REPLIES[language][0].format(date=proposal.payload['date'], slot=SLOT_NAMES.get(language, {}).get(slot, slot))
+    if proposal.action == 'address':
+        desired = proposal.payload['desired']
+        return (outcome('address_prompt', language) + ', '.join(desired[key] for key in FIELDS if desired[key])
+                + outcome('address_confirm_instruction', language))
+    return outcome('confirm_prepaid' if proposal.action == 'payment-mode' else 'confirm_return', language)
+
+
+def courier_status(db, proposal):
+    """What the write ledger says about a confirmed change. None means that nothing was reserved yet."""
+    if proposal.action == 'reattempt':
+        return db.scalar(text("""SELECT status FROM tms_reattempts
+            WHERE tenant_id=:tenant AND operation_id=CAST(:id AS uuid)"""), {'tenant': proposal.tenant_id, 'id': proposal.id})
+    return db.scalar(select(TMSOperation.status).where(
+        TMSOperation.tenant_id == proposal.tenant_id, TMSOperation.proposal_id == proposal.id))
+
+
+def current_proposal(db, conversation):
+    return db.scalar(select(Proposal).where(
+        Proposal.tenant_id == conversation.tenant_id, Proposal.conversation_id == conversation.id,
+        Proposal.revision == conversation.revision))
+
+
+def withdraw(db, conversation, proposal):
+    """Make the offer the customer moved away from impossible to confirm."""
+    if proposal and proposal.confirmation_status != 'superseded':
+        proposal.confirmation_status = 'superseded'
+        conversation.revision += 1
+    if conversation.state == 'AWAITING_CONFIRMATION':
+        conversation.state = transition(conversation.state, 'COLLECTING')
+
+
+def flag_for_person(db, conversation, event):
+    """Show the conversation to the delivery team once, without stopping the automated help."""
+    if not flagged(db, conversation, event):
+        db.add(TimelineEvent(tenant_id=conversation.tenant_id, shipment_id=event.shipment_id,
+                             event_type='human_requested', metadata_json={'conversation_id': conversation.id}))
+
+
+def flagged(db, conversation, event):
+    return any(item.get('conversation_id') == conversation.id for item in db.scalars(select(TimelineEvent.metadata_json).where(
+        TimelineEvent.tenant_id == conversation.tenant_id, TimelineEvent.shipment_id == event.shipment_id,
+        TimelineEvent.event_type == 'human_requested')))
 
 
 def blocked(db, tenant_id, shipment_id):
@@ -211,15 +269,7 @@ def customer_proposal(conversation_id: str, credentials=Depends(bearer),
     if proposal is None:
         return {'proposal_id': None, 'action': None, 'offer': None, 'date': None, 'slot': None,
                 'state': conversation.state, 'language': conversation.language, 'confirmation_status': 'none', 'history': history, 'operation': None}
-    from app.evaluator import offer_text
-
-    if proposal.action == 'reattempt':
-        status = db.scalar(text("""SELECT status FROM tms_reattempts
-            WHERE tenant_id=:tenant AND operation_id=CAST(:id AS uuid)"""),
-            {'tenant': conversation.tenant_id, 'id': proposal.id})
-    else:
-        status = db.scalar(select(TMSOperation.status).where(
-            TMSOperation.tenant_id == conversation.tenant_id, TMSOperation.proposal_id == proposal.id))
+    status = courier_status(db, proposal)
     return {'proposal_id': proposal.id, 'action': proposal.action,
             'offer': offer_text(proposal, conversation.language) if proposal.confirmation_status == 'pending' else None,
             'date': proposal.payload.get('date'), 'slot': proposal.payload.get('slot'),
@@ -303,7 +353,99 @@ def process_voice_turn(conversation_id: str, token: str, proposal_id: UUID | Non
 
 
 def preferred_language(policy, conversation, text, interpretation):
-    return policy.language(conversation.language if is_neutral(text) else interpretation.language)
+    # "House 3 Station Road" looks English, but it does not mean that the customer changed language.
+    unclear = is_neutral(text) or interpretation.language == 'en' and not says_language(text)
+    return policy.language(conversation.language if unclear else interpretation.language)
+
+
+def next_step(db, conversation, current, event):
+    """Bring the customer back to where the conversation was."""
+    language = conversation.language
+    if conversation.state not in OPEN_STATES:
+        return ''
+    if current and current.confirmation_status == 'pending':
+        return offer_text(current, language)
+    if current and current.confirmation_status == 'confirmed':
+        return ''
+    if current and current.confirmation_status == 'collecting':
+        draft = draft_of(current)
+        missing = missing_parts(draft)
+        return (address_question(missing, language, moved=True) if draft['moved'] and missing else outcome('address_fields', language))
+    slots = db.execute(text('SELECT delivery_date, slot FROM recovery_slots WHERE conversation_id=:id'), {'id': conversation.id}).one_or_none()
+    if slots and slots.delivery_date and not slots.slot:
+        return outcome('ask_time', language).format(date=slots.delivery_date.isoformat())
+    return outcome('address_fields' if event.reason == 'ADDRESS_ISSUE' else 'ask_slot', language)
+
+
+def without_request(db, conversation, event, message, interpretation, current):
+    """Answer a turn that asks for no delivery change. Returns the reply, or None when the turn is a request.
+
+    A question leaves the offer as it was and repeats it. An objection withdraws it.
+    """
+    language = conversation.language
+    pending = current if current and current.confirmation_status == 'pending' else None
+
+    def then(reply):
+        return ' '.join(part for part in (reply, next_step(db, conversation, current, event)) if part)
+
+    if is_agreement(message, current.action if current else None):
+        return None
+    kind, rest = ask(message)
+    if kind:
+        if rest and (interpret(rest).primary != Intent.UNKNOWN or any(char.isdigit() for char in rest)):
+            return None
+        reply = answer(kind, language, reason=event.reason, today=datetime.now(INDIA_TIME).date())
+        return then(reply) if kind != 'options' or pending else reply
+    requested = interpretation.primary != Intent.UNKNOWN
+    if current and current.confirmation_status == 'confirmed' or conversation.state in {'RESOLVED', 'EXECUTING', 'VERIFYING'}:
+        status = courier_status(db, current) if current else None
+        if not requested and not address_turn(message):
+            return outcome('nothing_more', language)
+        if status == 'rejected':
+            withdraw(db, conversation, current)  # The courier never applied it, so the customer may ask for something else.
+            return None
+        flag_for_person(db, conversation, event)
+        return outcome('change_after_done' if conversation.state == 'RESOLVED' else 'change_while_checking', language)
+    if requested and not (interpretation.primary == Intent.REATTEMPT and is_far(message) and interpretation.day_offset is None
+                          and interpretation.day_month is None):
+        return None
+    about = remark(message)
+    if about == 'wrong_party':
+        withdraw(db, conversation, current)
+        flag_for_person(db, conversation, event)
+        return outcome('wrong_party', language)
+    if about:
+        return then(outcome('other_parcel', language))
+    on_address = bool(current and current.action == 'address')
+    turn = address_turn(message, proposal=current if on_address else None)
+    # Away from an address, "don't confirm" is an objection and "I am out for 5 days" is an absence, not a place.
+    if turn and (on_address or not is_away(message) and (turn.given or turn.moved or not pending)):
+        return None
+    if is_away(message):
+        withdraw(db, conversation, current)
+        if is_far(message):
+            flag_for_person(db, conversation, event)
+        return outcome('away', language)
+    if is_far(message):
+        withdraw(db, conversation, current)
+        return outcome('outside_window', language)
+    if is_question(message):
+        return then(outcome('unknown_question', language))
+    if pending and is_conditional(message):
+        return then(outcome('condition', language))
+    if pending and not on_address and withdraws(message):
+        withdraw(db, conversation, current)
+        return outcome('declined', language)
+    return None
+
+
+def stored_reply(reply):
+    """Keep addresses and payment links out of the message history."""
+    if any(label in reply for label in OUTCOMES['address_prompt'].values()):
+        return 'Address proposal presented'
+    if any(label in reply for label in OUTCOMES['payment_link'].values()):
+        return 'Prepaid request verified; payment link returned'
+    return reply
 
 
 def process_turn(db: Session, conversation: Conversation, event: NDREvent, data: Turn,
@@ -372,6 +514,27 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
         db.commit() if commit else db.flush()
         return {'decision': decision.value, 'interpretation': interpretation.model_dump(mode='json'),
                 'reply': reply, 'proposal': None}
+    if decision == TurnDecision.CONTINUE:
+        interpretation = interpret(data.text)
+        conversation.language = preferred_language(policy, conversation, data.text, interpretation)
+        current = current_proposal(db, conversation)
+        reply = without_request(db, conversation, event, data.text, interpretation, current)
+        if reply:
+            if current is None or current.confirmation_status == 'superseded':
+                db.execute(text('DELETE FROM recovery_slots WHERE conversation_id=:id AND :withdrawn'),
+                           {'id': conversation.id, 'withdrawn': current is not None})
+            db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
+                           actor='customer', channel=channel, protected_text=decision.value))
+            if channel != 'evaluator':
+                db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
+                               actor='agent', channel=channel, protected_text=stored_reply(reply)))
+            db.commit() if commit else db.flush()
+            return {'decision': decision.value, 'interpretation': interpretation.model_dump(mode='json'), 'reply': reply, 'proposal': None}
+        if (conversation.state == 'NEEDS_REVIEW' and conversation.owner == 'AI' and channel != 'voice'
+                and (interpretation.primary != Intent.UNKNOWN or address_turn(data.text)) and db.scalar(select(Outcome.id).where(
+                    Outcome.tenant_id == conversation.tenant_id, Outcome.conversation_id == conversation.id,
+                    Outcome.resolution == 'close_politely').limit(1))):
+            conversation.state = transition(conversation.state, 'COLLECTING')  # An angry customer who now asks for something gets it.
     if decision == TurnDecision.STOP_CONTACT:
         db.execute(text('SELECT pg_advisory_xact_lock(hashtext(:shipment))'), {'shipment': event.shipment_id})
         db.execute(insert(OptOut).values(
@@ -393,35 +556,40 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
     reply = None
     if (decision == TurnDecision.CONTINUE and interpretation.primary == Intent.REATTEMPT
             and 'reattempt' in policy.actions):
-        confirm, reply = REPLIES[conversation.language]
-        active = db.scalar(select(Proposal).where(
-            Proposal.tenant_id == conversation.tenant_id, Proposal.conversation_id == conversation.id,
-            Proposal.revision == conversation.revision,
-        ))
+        _, reply = REPLIES[conversation.language]
+        active = current_proposal(db, conversation)
         today = datetime.now(INDIA_TIME).date()
         corrected = active.payload if active and active.action == 'reattempt' else None
-        if (conversation.state in {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}
-                and active and active.confirmation_status == 'pending'
+        note = ''
+        if (conversation.state in OPEN_STATES and active and active.confirmation_status in {'pending', 'collecting'}
                 and not interpretation.secondary):
             # A correction supersedes the offer even when details are still missing.
+            if active.action == 'address' and draft_of(active)['given']:
+                note = outcome('address_not_saved', conversation.language)
             active.confirmation_status = 'superseded'
             conversation.revision += 1
             if conversation.state == 'AWAITING_CONFIRMATION':
                 conversation.state = transition(conversation.state, 'COLLECTING')
-        elif active is not None:
+        elif active is not None and active.confirmation_status != 'superseded':
             active = None
             reply = None
-        if reply and conversation.state in {'CONTACTED', 'COLLECTING'} and not interpretation.needs_clarification:
+        if reply and conversation.state in {'CONTACTED', 'COLLECTING'} and not interpretation.secondary:
+            if states_clock_time(data.text):
+                note += outcome('slot_only', conversation.language)
             named = resolve_day(today, weekday=interpretation.weekday, day_month=interpretation.day_month)
             requested = (today + timedelta(days=interpretation.day_offset) if interpretation.day_offset is not None
                          else named or (draft.delivery_date if draft else None))
             slot = interpretation.slot or (draft.slot if draft else None)
-            if corrected and (requested or slot) and not draft:
+            if corrected and (requested or slot) and not draft and (requested or not has_unread_number(data.text)):
                 # "Yes, but in the evening" keeps the offered day and asks for confirmation again.
                 requested = requested or datetime.strptime(corrected['date'], '%Y-%m-%d').date()
                 slot = slot or corrected['slot']
             if requested and (requested.weekday() == 6 or not today <= requested <= today + timedelta(days=3)):
                 requested, reply = None, outcome('outside_window', conversation.language)
+            elif requested and slot and slot_passed(requested, slot):
+                slot, reply = None, outcome('slot_passed', conversation.language)
+            elif requested and not slot:
+                reply = outcome('ask_time', conversation.language).format(date=requested.isoformat())
             if requested and slot:
                 attempt = Attempt(date=requested, slot=slot)
                 db.execute(text('DELETE FROM recovery_slots WHERE conversation_id=:id'), {'id': conversation.id})
@@ -433,8 +601,7 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
                 )
                 db.add(next_proposal)
                 db.flush()
-                slot = SLOT_NAMES.get(conversation.language, {}).get(attempt.slot, attempt.slot)
-                reply = confirm.format(date=attempt.date.isoformat(), slot=slot)
+                reply = offer_text(next_proposal, conversation.language)
             else:
                 if conversation.state == 'CONTACTED':
                     conversation.state = transition(conversation.state, 'COLLECTING')
@@ -442,6 +609,7 @@ def process_turn(db: Session, conversation: Conversation, event: NDREvent, data:
                     VALUES (:id,:day,:slot) ON CONFLICT (conversation_id) DO UPDATE SET
                     delivery_date=excluded.delivery_date, slot=excluded.slot"""),
                     {'id': conversation.id, 'day': requested, 'slot': slot})
+            reply = note + reply
     elif decision == TurnDecision.STOP_CONTACT or interpretation.primary not in {Intent.UNKNOWN, Intent.REATTEMPT}:
         if draft:
             db.execute(text('DELETE FROM recovery_slots WHERE conversation_id=:id'), {'id': conversation.id})

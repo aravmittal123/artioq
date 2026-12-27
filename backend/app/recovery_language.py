@@ -23,7 +23,8 @@ def words_of(text: str) -> str:
 
 
 def _vocabulary(*groups):
-    terms = sorted({term for group in groups for term in group}, key=len, reverse=True)
+    # Customer text is normalised, which splits letters such as ज़ in two, so the vocabulary must be normalised as well.
+    terms = sorted({unicodedata.normalize('NFKC', term) for group in groups for term in group}, key=len, reverse=True)
     return re.compile('(?:(?:' + '|'.join(map(re.escape, terms)) + r')(?: |$))+')
 
 
@@ -37,12 +38,12 @@ FILLER = (
     'நன்றி', 'இது', 'அது', 'எனக்கு', 'தயவுசெய்து', 'ஓகே', 'nandri',
 )
 STRONG = (
-    'yes', 'yeah', 'yep', 'yup', 'yess', 'ya', 'confirm', 'confirmed', 'i confirm', 'confirming', 'correct', 'right',
+    'yes', 'y', 'yeah', 'yep', 'yup', 'yess', 'ya', 'confirm', 'confirmed', 'i confirm', 'confirming', 'correct', 'right',
     "that's right", "that's correct", "that's fine", "that's perfect", "it's correct", "it's fine", 'absolutely',
     'definitely', 'sure', 'of course', 'perfect', 'agreed', 'i agree', 'go ahead', 'please do', 'do it', 'book it',
     'schedule it', 'works', 'that works', 'works for me', 'sounds good', 'looks good', 'looks correct', 'looks right',
     'approved', 'proceed', 'done',
-    'haan', 'haa', 'han', 'haanji', 'haan ji', 'ji haan', 'sahi', 'sahi hai', 'theek hai', 'thik hai', 'theek h',
+    'haan', 'haa', 'ha', 'han', 'haanji', 'haan ji', 'ji haan', 'sahi', 'sahi hai', 'theek hai', 'thik hai', 'theek h',
     'thik h', 'bilkul', 'pakka', 'confirm karo', 'confirm kar do', 'confirm kar dijiye', 'confirm karta hoon',
     'confirm karti hoon', 'confirm hai', 'kar do', 'kar dijiye', 'kar dein', 'chalega', 'manzoor hai',
     'हाँ', 'हां', 'जी हाँ', 'जी हां', 'हाँ जी', 'हां जी', 'सही', 'सही है', 'ठीक है', 'बिल्कुल', 'बिलकुल', 'पक्का',
@@ -76,7 +77,7 @@ _ACCEPT = {action: _vocabulary(FILLER, STRONG, EXTRA.get(action, ())) for action
 
 
 def _contains_term(value, terms):
-    return any(f' {term} ' in f' {value} ' for term in terms)
+    return any(f' {unicodedata.normalize("NFKC", term)} ' in f' {value} ' for term in terms)
 
 
 def is_agreement(text: str, action: str | None = None) -> bool:
@@ -109,7 +110,7 @@ def is_rejection(text: str) -> bool:
 
 _STOP_CLAUSE = _vocabulary(('stop', 'unsubscribe', 'opt out', 'optout', 'स्टॉप', 'ஸ்டாப்', 'நிறுத்து', 'நிறுத்துங்கள்'),
                            ('please', 'pls', 'just', 'now', 'it', 'me', 'ji', 'i', 'said', 'ok', 'okay', 'thanks',
-                            'कृपया', 'தயவுசெய்து'))
+                            'yes', 'no', 'haan', 'nahi', 'bas', 'हाँ', 'हां', 'नहीं', 'बस', 'ஆம்', 'இல்லை', 'कृपया', 'தயவுசெய்து'))
 _STOP_WORD = re.compile(r'(?<![\w])(?:stop|unsubscribe|opt ?out|स्टॉप|ஸ்டாப்|நிறுத்து)')
 _MESSAGE_STOP = re.compile(
     r"\b(?:stop|quit)\b (?:(?!and\b)\w+ ){0,2}?(?:messag|messg|text|contact|spam|sms|send(?:ing)? (?:me )?(?:(?:these|this|any|so many|such|more) )?(?:\w+ )?(?:message|text|sms))"
@@ -135,7 +136,7 @@ def is_contact_stop(text: str) -> bool:
     if any(_STOP_CLAUSE.fullmatch(clause) and _STOP_WORD.search(clause) for clause in
            (words_of(part) for part in re.split(r'[.,!?;।\n]+', value)) if clause and len(clause.split()) <= 6):
         return True
-    if re.search(r'(?<!\w)STOP(?!\w)(?!\s+(?:THE|THIS|MY|DELIVERY|PARCEL|ORDER|SHIPMENT)\b)', text):
+    if re.search(r'(?<!\w)STOP(?!\w)(?!\s+(?i:THE|THIS|MY|DELIVERY|PARCEL|ORDER|SHIPMENT)\b)', text):
         return True
     # "Don't call me before five, deliver tomorrow" is a delivery instruction, not an opt-out.
     return bool(_MESSAGE_STOP.search(value)
@@ -145,15 +146,15 @@ def is_contact_stop(text: str) -> bool:
 # Delivery times
 
 SLOTS = {
-    'morning': ('morning', 'mornings', 'subah', 'subha', 'savere', 'forenoon', 'सुबह', 'सवेरे', 'காலை', 'kaalai'),
-    'afternoon': ('afternoon', 'after noon', 'noon', 'lunch time', 'dopahar', 'dophar', 'dopeher', 'दोपहर', 'மதிய',
+    'morning': ('morning', 'mornings', 'mrng', 'subah', 'subha', 'savere', 'forenoon', 'सुबह', 'सवेरे', 'காலை', 'kaalai'),
+    'afternoon': ('afternoon', 'after noon', 'noon', 'lunch time', 'after lunch', 'post lunch', 'lunch ke baad', 'लंच के बाद', 'dopahar', 'dophar', 'dopeher', 'दोपहर', 'மதிய',
                   'பிற்பகல்', 'madhiyam'),
-    'evening': ('evening', 'evenings', 'night', 'tonight', 'shaam', 'sham', 'raat', 'शाम', 'रात', 'மாலை', 'இரவு', 'maalai'),
+    'evening': ('evening', 'evenings', 'evng', 'night', 'tonight', 'shaam', 'sham', 'raat', 'शाम', 'रात', 'மாலை', 'இரவு', 'maalai'),
 }
 _SEVERAL = {1: r'(?:1|one|a|ek|एक|ஒரு)', 2: r'(?:2|two|do|दो|இரண்டு)', 3: r'(?:3|three|teen|तीन|மூன்று)'}
 DAYS = {
     0: ('today', 'tonight', 'aaj', 'आज', 'இன்று', 'இன்றைக்கு', 'innaiku'),
-    1: ('tomorrow', 'tommorow', 'tomorow', 'tmrw', 'tmr', 'நாளை', 'நாளைக்கு', 'naalai', 'naalaikku'),
+    1: ('tomorrow', 'tommorow', 'tomorow', 'tommorrow', 'tomorrw', 'tmrw', 'tmrow', 'tmr', '2moro', '2morrow', 'நாளை', 'நாளைக்கு', 'naalai', 'naalaikku'),
     2: ('day after tomorrow', 'day after', 'overmorrow', 'parso', 'parson', 'परसों', 'மறுநாள்', 'நாளை மறுநாள்'),
     3: ('tarso', 'narso', 'तरसों'),
 }
@@ -183,7 +184,17 @@ _EDGE_CLOCK = re.compile(r'\b(?P<edge>after|before|by|around)\s+(?P<hour>1[0-2]|
                          r'(?! (?:days?|weeks?|hours?|din|january|jan|dec))')
 
 
+_BETWEEN = re.compile(r'(?:between |from )?(?<!\d)(?P<first>1[0-2]|0?[1-9])(?: ?(?:am|pm|baje|बजे))? ?(?:and|to|se|से|-|–) ?(?P<last>1[0-2]|0?[1-9])(?!\d)'
+                      r'(?= ?(?:am|pm|baje|bje|बजे|மணி|o\'?clock)|(?<=and \d)|(?<=and \d\d)|(?<=to \d\d) ?$)')
+_LOCAL_MONTHS = {local: name for name, locals_ in {
+    'jan': 'जनवरी janwari ஜனவரி', 'feb': 'फरवरी फ़रवरी farwari பிப்ரவரி', 'mar': 'मार्च மார்ச்', 'apr': 'अप्रैल ஏப்ரல்', 'may': 'मई மே',
+    'jun': 'जून ஜூன்', 'jul': 'जुलाई ஜூலை', 'aug': 'अगस्त ஆகஸ்ட்', 'sep': 'सितंबर सितम्बर செப்டம்பர்', 'oct': 'अक्टूबर अक्तूबर அக்டோபர்',
+    'nov': 'नवंबर नवम्बर நவம்பர்', 'dec': 'दिसंबर दिसम्बर டிசம்பர்'}.items() for local in unicodedata.normalize('NFKC', locals_).split()}
+_LOCAL_MONTH = re.compile(r'(?<!\w)(' + '|'.join(_LOCAL_MONTHS) + r')(?!\w)')
+
+
 def has_term(text: str, term: str) -> bool:
+    term = unicodedata.normalize('NFKC', term)
     # Tamil adds case endings to the word itself, so only its start is anchored.
     ending = '' if '\u0b80' <= term[-1] <= '\u0bff' else r'(?!\w)'
     return bool(re.search(r'(?<!\w)' + re.escape(term) + ending, text))
@@ -200,6 +211,12 @@ def find_slots(text: str) -> list[str]:
     if named:
         return named
     found = set()
+    for match in _BETWEEN.finditer(text):
+        first, last = (int(match[name]) for name in ('first', 'last'))
+        first, last = (hour + 12 if hour < 8 else hour for hour in (first, last))
+        text = text.replace(match[0], ' ')
+        if first < last:  # "Between 10 and 12" ends at noon, so it is a morning.
+            found |= {'morning' if hour < 12 else 'afternoon' if hour < 17 else 'evening' for hour in (first, last - 1)}
     for match in [*_CLOCK.finditer(text), *_EDGE_CLOCK.finditer(text)]:
         parts, hour = match.groupdict(), int(match['hour'])
         half = parts.get('half')
@@ -232,7 +249,7 @@ def find_weekdays(text: str) -> list[int]:
 
 def find_date(text: str) -> tuple[int, int | None] | None:
     """Return (day, month). The month is None when only a day number was given."""
-    found = set()
+    found, text = set(), _LOCAL_MONTH.sub(lambda match: _LOCAL_MONTHS[match[1]], text)
     for pattern in _DATES:
         for match in pattern.finditer(text):
             parts = match.groupdict()
@@ -244,6 +261,17 @@ def find_date(text: str) -> tuple[int, int | None] | None:
     if len(found) > 1:
         found = {item for item in found if item[1] is not None}
     return found.pop() if len(found) == 1 else None
+
+
+def states_clock_time(text: str) -> bool:
+    """The customer named an hour. The courier only takes whole parts of a day, and the customer must be told so."""
+    return bool(_CLOCK.search(simplify(text)) or _EDGE_CLOCK.search(simplify(text)))
+
+
+def has_unread_number(text: str) -> bool:
+    """A short number that is neither a time nor a known date may be a day that was not understood."""
+    value = _EDGE_CLOCK.sub(' ', _CLOCK.sub(' ', simplify(text)))
+    return bool(re.search(r'(?<!\d)\d{1,2}(?!\d)', value)) and find_date(value) is None and not find_days(value)
 
 
 def has_time_reference(text: str) -> bool:

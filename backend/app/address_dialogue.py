@@ -26,7 +26,7 @@ def _regex(pattern):
     return re.compile(unicodedata.normalize('NFKC', pattern), re.I)
 
 
-ADDRESS_NOUN = _words('address addres adress addr pata पता पते முகவரி முகவரியை முகவரிக்கு விலாசம்')
+ADDRESS_NOUN = _words('address addres adress addr pata mugavari एड्रेस अड्रेस அட்ரஸ் அட்ரஸை पता पते முகவரி முகவரியை முகவரிக்கு விலாசம்')
 HOME_NOUN = _words('house home flat ghar makaan makan room घर मकान फ्लैट வீடு வீட்டை')
 DWELLING = _words('home ghar घर வீடு')
 NEW = _words('new naya naye nayi nai नया नये नए नई புதிய புது pudhu puthiya updated correct sahi right सही சரியான full poora पूरा முழு')
@@ -42,7 +42,7 @@ CITY_NAMED = _words('bank mall hospital centre center light plaza market tower s
 REGION_WORD = _words('district dist zila jila zilla tehsil taluka taluk state जिला ज़िला तहसील तालुका राज्य மாவட்டம் வட்டம் மாநிலம்')
 STREET = _words("""road rd street st lane marg nagar colony sector block phase gali galli mohalla muhalla society apartment
 apartments apt tower towers villa vihar enclave layout cross floor flat house plot bazaar bazar market puram chawl residency heights
-building complex village gaon chowk shop ward quarter quarters highway bypass salai theru avenue extension estate wing
+building lines complex village gaon chowk shop ward quarter quarters highway bypass salai theru avenue extension estate wing
 रोड सड़क मार्ग गली नगर कॉलोनी कालोनी मोहल्ला मुहल्ला सेक्टर ब्लॉक सोसाइटी सोसायटी अपार्टमेंट अपार्टमेंट्स टावर विला विहार मंजिल मंज़िल
 फ्लैट फ़्लैट मकान प्लॉट बाजार बाज़ार चौक गांव गाँव दुकान वार्ड हाईवे लेन स्ट्रीट பில்டிங் சாலை ரோடு தெரு தெருவில் நகர் காலனி வீதி பிளாட்
 அபார்ட்மெண்ட் அபார்ட்மென்ட் மாடி மனை கிராமம் கடை வார்டு லேன் ஸ்ட்ரீட் செக்டர்""")
@@ -56,19 +56,20 @@ sikkim|tamil nadu|tamilnadu|telangana|tripura|uttar pradesh|uttarakhand|west ben
     key=len, reverse=True))
 
 NOT = _words("not isn't isnt")
-WRONG = _words('नहीं नही nahi nahin nhi illa illai இல்லை அல்ல இல்ல wrong incorrect galat गलत ग़लत தவறு தவறானது')
+WRONG = _words('मत mat வேண்டாம் வேணாம் नहीं नही nahi nahin nhi illa illai இல்லை அல்ல இல்ல wrong incorrect galat गलत ग़लत தவறு தவறானது')
 BARE_NO = _words('no nope nah नहीं नही ना nahi nahin nhi இல்லை illa illai')
 RIGHT = _words('correct right sahi theek ok okay सही ठीक சரி சரியாக சரியானது')
-LEAD = _words("""that's thats there's well hmm um just note likho likhiye likhna likhen bhaiya bhai arre अरे भैया लिखो लिखिए लिखें it is it's its the my our your this that in at to into from please pls ok okay yes haan han haanji ji actually sorry oh so and
-aur also mera meri mere hamara main mai hum mujhe yeh ye hai ab abhi now i am i'm we have live stay of se sir madam
-मेरा मेरी मेरे हमारा हमारे मैं हम मुझे यह ये वह है अब जी हाँ हां और से माफ़ कीजिए कृपया तो भाई என் எனது எங்கள் நான் இது அது ஆம் இப்போது மற்றும் மன்னிக்கவும்
+LEAD = _words("""that's thats there's well hmm um just note likho likhiye likhna likhen bhaiya bhai arre अरे भैया लिखो लिखिए लिखें it is it's its the my our your this that then in at to into from please pls ok okay yes haan han haanji ji actually sorry oh so and
+aur also mera meri mere hamara main mai hum log mujhe yeh ye hai ab abhi now i am i'm we have live stay of se sir madam
+मेरा मेरी मेरे हमारा हमारे मैं हम लोग मुझे यह ये वह है अब जी हाँ हां और से माफ़ कीजिए कृपया तो भाई என் எனது எங்கள் நான் இது அது ஆம் ஆமா ஆமாம் இப்போது மற்றும் மன்னிக்கவும்
 நாங்கள் நாம் எங்க enoda ennoda ippo naan naanga idhu""")
 TRAIL = _words("""hai hain hoon hu ka ki ke mein me main par pe ko please ji thanks only now tha is and aur se rehta rehti rehte raha rahi rahe wala
 है हैं हूँ हूं का की के में पर को जी था और से रहता रहती रहते ஆகும் தான் உள்ளது இருக்கிறது irukku dhan thaan sir madam bhai भाई""")
-CHATTER = _words("""i we you he she they why what how when who where which maybe later will would can could should do don't dont did does change
+CHATTER = _words("""confirm confirmed confirmation i we you he she they why what how when who where which maybe later will would can could should do don't dont did does change
 update deliver delivery delivered come coming call called want need wait check checking tell told said say already again parcel order package cash
 pay money thing nothing something everything anything same old purana purane wrong know think sure thanks thank hello hi hey great good fine
 moved shifted changed last week weeks month months year ago yesterday recently living pichhle pichle hafte mahine message bhai bola bataya batao bolo kaha kab kyun kyon kya kaise kaun karo kar karna kiya chahiye pehle phir abhi baad wahi yahi sab kuch
+whatever anywhere jaldi please likh likhna bhejna aana jana dekho suno
 aap tum mujhe maine galat time kal aaj driver agent team person
 पिछले हफ्ते हफ़्ते महीने साल बदला मैंने बताया बताओ बोला कहा क्यों क्या कैसे कब कौन करो कर करना करें किया चाहिए पहले फिर अभी बाद वही यही सब कुछ आप तुम गलत पुराना पुराने कल आज पार्सल
 डिलीवरी भेजो भेज दो दीजिए समय बदल बदलो பார்சல் டெலிவரி ஏன் என்ன எப்போது எப்படி யார் வேண்டும் வேண்டாம் சொன்னேன் பழைய நீங்கள் மாற்ற மாற்றுங்கள்
@@ -87,10 +88,24 @@ PLAIN_NEAR = _regex(r'^(?:and )?(?:near ?by|near|close to|landmark.*|निश�
                     r'|(?:के|की) (?:पास|नज़दीक|नजदीक|करीब|क़रीब)|அருகில்|அருகே|பக்கத்தில்|arugil|pakkathil)$')
 
 _NEW = r'(?:new|naya|naye|nayi|नया|नये|नए|नई|புதிய|புது|pudhu|puthiya)'
-_ADDRESS = r'(?:address|addres|adress|pata|पता|पते|முகவரி\S*|விலாசம்)'
+_ADDRESS = r'(?:address|addres|adress|addr|pata|mugavari|एड्रेस|अड्रेस|அட்ரஸ்\S*|पता|पते|முகவரி\S*|விலாசம்)'
 _HOUSE = r'(?:house|home|flat|apartment|place|residence|city|ghar|makaan|makan|room|kamra|घर|मकान|फ्लैट|फ़्लैट|शहर|कमरा|வீடு|வீட்டை|ஊர்|veedu)'
+# Words that may stand between "address" and "has changed" without altering the meaning.
+_FILL = (r'(?: (?:hi|bhi|to|toh|ab|abhi|now|has|have|is|been|just|also|already|recently|completely|totally|entirely|fully|poora|pura|puri|poori|poore|tarah|se|ekdum|bilkul'
+         r'|मेरा|ही|भी|तो|अब|पूरा|पूरी|पूरे|तरह|से|एकदम|बिल्कुल|முழுவதும்|முழுமையாக|முழுசா|இப்போது|இப்ப|motthama|full|fulla))*')
+_DONE = (r'(?:(?:badal|change|chenj|बदल|चेंज) (?:ho |हो |kar |कर )?(?:gaya|gayi|gya|gyi|chuka|chuki|liya|diya|गया|गयी|गई|चुका|चुकी|लिया|दिया)|changed|badla(?: hua)?|बदला(?: हुआ)?'
+         r'|மாறிவிட்டது|மாறி விட்டது|மாறிடுச்சு|மாறிடுச்சி|மாறியது|மாறிப்போச்சு|மாறி போச்சு|மாற்றிவிட்டேன்|maari\S*|mari ?\S*)')
+_DIFFERENT = r"(?:completely|totally|entirely|whole|very)? ?(?:new|different|naya|nayi|alag|नया|अलग|புதியது|புதுசு|வேறு)"
 MOVED = tuple(_regex(r'(?<!\S)(?:' + pattern + r')(?!\S)') for pattern in (
     r"(?:(?:i|we|i've|we've|i have|we have|have|has)(?: (?:just|recently|already|now))? )(?:moved|shifted|relocated)(?: (?:out|house|home|houses))?(?: (?:to|into|in))?",
+    _ADDRESS + _FILL + ' ' + _DONE + r'(?: (?:hai|hain|है|हैं))?',
+    _ADDRESS + _FILL + ' ' + _DIFFERENT + r'(?: (?:hai|है|ho gaya hai|now))?(?=$)',
+    r'(?:not|no longer|nahi|nahin|नहीं) (?:my|mine|mera|मेरा) ' + _ADDRESS + r'(?: (?:any ?more|now))?',
+    _ADDRESS + r' (?:is )?(?:no longer|not) mine(?: (?:any ?more|now))?', _ADDRESS + r' (?:ab |अब )?(?:mera |मेरा )(?:nahi|nahin|नहीं)(?: (?:hai|raha|है|रहा))?',
+    r"(?:completely|totally|entirely) (?:different|new) (?:address|place|house|location)(?: now)?",
+    r"(?:living|staying|live|stay|rehte|rehta|rehti|rehne lage|रहते|रहता|रहती|रहने लगे)(?: (?:hain|hoon|हैं|हूँ))? (?:somewhere else|elsewhere|at a (?:new|different) place)(?: now)?",
+    r'(?:doosri|dusri|nayi|kisi aur|दूसरी|नई|किसी और) (?:jagah|जगह)(?: (?:pe|par|mein|पर|में))? (?:rehta|rehti|rehte|rehne|aa gaya|aa gaye|chala gaya|रहता|रहती|रहते|रहने|आ गया|आ गए|चला गया)(?: \S+){0,2}',
+    r'(?:வேறு|புதிய) (?:இடத்துக்கு|இடத்திற்கு|வீட்டுக்கு|வீட்டிற்கு) (?:மாறி\S*|வந்து\S*|போய்\S*)',
     r"(?:recently|just|already) (?:moved|shifted|relocated)(?: (?:to|into))?",
     r"(?:changed|have changed) (?:my |our )?" + _HOUSE,
     r'(?:my |our )?(?:' + _HOUSE + '|' + _ADDRESS + r') (?:has |have )changed',
@@ -113,7 +128,7 @@ ALL_WRONG = _regex(r'(?<!\S)(?:whole|entire|complete|poora|pura|saara|sara|प�
 LIVES = _regex(r'(?<!\S)(?:(?:live|living|stay|staying) (?:in|at)|(?:mein|me|में) (?:rehta|rehti|rehte|hoon|hun|hu|hain|रहता|रहती|रहते|हूँ|हूं|हैं))(?!\S)')
 LIVES_NOW = _regex(r'(?<!\S)(?:now|ab|अब)(?!\S)')
 KEEP_OLD = _regex(r"(?<!\S)(?:same|keep|use|send|deliver|right|correct|sahi|bhej\S*|rakho|सही|भेज\S*|रखो|वही|சரி\S*|அனுப்பு\S*)(?!\S)")
-STAYED = _regex(r"(?<!\S)(?:haven't|have not|hasn't|didn't|did not|not|never|nahi|nahin|नहीं|இல்லை|will|going|might|may|if|agar|अगर|parcel|order|package|delivery"
+STAYED = _regex(r"(?<!\S)(?:kya|क्या|haven't|have not|hasn't|didn't|did not|not|never|nahi|nahin|नहीं|இல்லை|will|going|might|may|if|agar|अगर|parcel|order|package|delivery"
                 r"|पार्सल|ऑर्डर|டெலிவரி|பார்சல்)(?!\S)")
 SPLIT = re.compile(r'[,;\n।|!?]+|\.(?=\s|$)|\s[-–]\s')
 CONNECTOR = _regex(r'(?<!\S)(?:but|rather|balki|lekin|बल्कि|लेकिन|ஆனால்)(?!\S)')
@@ -167,6 +182,8 @@ def _spaced(message):
 
 def _moved(text):
     moved, parts = False, []
+    text, settled = _TAMIL_HOME.subn(_tamil_home, text)
+    moved = bool(settled and re.search(r'(?<!\S)(?:இப்போது|இப்ப|ippo|ippodhu|ippothu)(?!\S)', text))
     for part in re.split(r'([,;\n।!?]+|\.(?=\s|$))', text):
         for pattern in MOVED:
             if (match := pattern.search(part)) and not STAYED.search(part[:match.start()]):
@@ -181,6 +198,15 @@ def _moved(text):
             moved = True
         parts.append(part)
     return moved, ''.join(parts)
+
+
+_TAMIL_HOME = _regex(r'(?<!\S)(\S+?)(?:யில்|வில்|த்தில்|ில்|la|il) (?:தான் )?(?:இருக்கிறேன்|இருக்கிறோம்|இருக்கோம்|இருக்கேன்|வசிக்கிறேன்|வசிக்கிறோம்|irukken|irukkiren|irukkom)(?!\S)')
+
+
+def _tamil_home(match):
+    """"Kovaiyil irukkiren" names the city with a case ending. Only a well-known city can be read out of it."""
+    name = next((name for name in (match[1], match[1] + 'ம்', match[1] + '்') if well_known(name)), '')
+    return f' , {name} , '
 
 
 def _from_to(match):
@@ -468,6 +494,47 @@ def draft_of(proposal):
     return empty_draft() | {'given': given, 'offered': proposal.confirmation_status == 'pending'}
 
 
+HOUSE = r'\d+[a-z]?(?:[/-]\d*[a-z]?)?'
+_HOUSE_LABEL = _regex(r'(?<!\S)(?:house|flat|door|plot|apartment|room|home|makaan|makan|ghar ka|ghar|मकान|घर का|घर|फ्लैट|फ़्लैट|प्लॉट|வீட்டு|வீடு|கதவு|பிளாட்|veettu|kadhavu)'
+                      r' ?(?:number|no|num|nr|nambar|नंबर|नम्बर|न|எண்ணை|எண்|நம்பர்|நம்பரை|enn?)\.?(?!\S)')
+_HOUSE_TALK = _words("""is it it's its should be to change update correct correction wrong incorrect not my the a please pls sorry no yes and of from instead actually make set new right
+hai hain nahi nahin nhi galat sahi hona chahiye kar karo do dijiye dena mera meri likho likhiye badal badlo se ko ka par
+है हैं नहीं नही गलत सही होना चाहिए कर करो दो दीजिए दीजिये मेरा मेरे लिखो लिखिए बदल बदलो बदलकर से को का की जगह माफ़ माफ कीजिए और
+என் எனது இல்லை அல்ல தவறு சரி சரியான ஆக என்று தான் மாற்றுங்கள் மாற்றவும் இருக்க வேண்டும் illa ennoda""")
+
+
+def house_correction(message):
+    """Read "house number is 14, not 108". Returns (new number, old number or None), or None when anything else is said."""
+    text = _spaced(message)
+    labelled = _HOUSE_LABEL.search(text)
+    rest = _HOUSE_LABEL.sub(' ', text)
+    words = [word for word in (_fold(token) for token in re.split(r'[\s,;।!?]+', rest)) if word]
+    numbers = [word for word in words if re.fullmatch(HOUSE, word)]
+    if not numbers or len(numbers) > 2 or any(PIN.fullmatch(number) for number in numbers) or set(words) - set(numbers) - _HOUSE_TALK:
+        return None
+    if len(numbers) == 1:
+        denied = set(words) & (NOT | (WRONG - _words('wrong incorrect galat गलत தவறு'))) and not re.search(r'(?<!\S)not (?:right|correct)(?!\S)', rest)
+        return (numbers[0], None) if labelled and not denied else None
+    first, second = numbers
+    said = ' '.join(words) + ' '
+    # "Not 108, 14", "108 nahi 14", "from 108 to 14" and "108 instead of" name the old number first.
+    old_first = re.search(rf'(?:not|from|instead of) {re.escape(first)}|{re.escape(first)}(?: hai| है)? ?(?:nahi|nahin|nhi|galat|wrong|नहीं|नही|गलत|இல்லை|அல்ல|தவறு|illa)(?!\S)'
+                          rf'|{re.escape(first)}[ ,]+(?:to|should be|ki jagah|की जगह) ', said)
+    old_second = re.search(rf'(?:not|instead of) {re.escape(second)}|{re.escape(second)} ?(?:nahi|nahin|nhi|नहीं|नही|இல்லை|அல்ல|illa)(?!\S)', said)
+    if bool(old_first) == bool(old_second):
+        return None
+    return (second, first) if old_first else (first, second)
+
+
+def _with_house(line, house):
+    """Put a corrected house number into a street line. An empty answer means the number does not fit, so Artioq must ask."""
+    new, old = house
+    found = re.search(rf'(?<![\w/]){re.escape(old) if old else HOUSE}(?![\w/])', line, re.I)
+    if found:
+        return line[:found.start()] + new.upper() + line[found.end():]
+    return '' if old or not line else f'{new.upper()}, {line}'
+
+
 def advance(draft, turn):
     """Apply one message. What the customer said earlier stays unless this message replaces or rejects it."""
     given, cleared, ruled_out = dict(draft['given']), set(draft['cleared']), list(draft['ruled_out'])
@@ -488,6 +555,13 @@ def advance(draft, turn):
             if value:
                 ruled_out.append(value)
     new = dict(turn.given)
+    if new.get('region') and not new.get('city') and not given.get('city'):
+        cleared |= {'city', 'pincode'}  # A state without a city says the parcel goes elsewhere. The old city must not come back.
+    if 'line1' in new:
+        given.pop('house', None)
+    elif 'house' in new and given.get('line1'):
+        # The number belongs to the street the customer has already given.
+        new['line1'] = _with_house(given['line1'], new.pop('house')) or given.pop('line1')
     if new.get('city') and given.get('city') and not same_place(new['city'], given['city']) and 'region' not in new:
         given.pop('region', None)
     if draft['moved'] and missing_parts(draft) and not set(REQUIRED) <= new.keys():
@@ -504,12 +578,14 @@ def advance(draft, turn):
 def compose(draft, current):
     """The address to offer. Old details fill gaps only in a partial correction."""
     given = dict(draft['given'])
-    region = given.pop('region', None)
+    region, house = given.pop('region', None), given.pop('house', None)
     base = {} if draft['moved'] else {name: current.get(name) for name in FIELDS if name not in draft['cleared']}
     if {'line1', 'city', 'pincode'} <= given.keys():
         base = {}  # A whole address was given, so the old landmark does not belong to it.
     elif ('city' in given or 'city' in draft['cleared']) and not same_place(given.get('city'), current.get('city')):
         base.pop('pincode', None)  # The old PIN code belongs to the old city.
+    if house and not given.get('line1'):
+        given['line1'] = _with_house(base.pop('line1', None) or '', house)
     if region and given.get('city') and not well_known(given['city']):
         given['city'] = f"{given['city']}, {region}"
     return {name: given.get(name) or base.get(name) or '' for name in FIELDS}
@@ -517,4 +593,5 @@ def compose(draft, current):
 
 def missing_parts(draft, current=None):
     desired = compose(draft, current or {})
-    return [name for name in REQUIRED if not desired[name]]
+    # A bare number is not a street, so the rider could not use it.
+    return [name for name in REQUIRED if not desired[name] or name == 'line1' and not any(char.isalpha() for char in desired[name])]

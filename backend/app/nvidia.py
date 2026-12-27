@@ -50,7 +50,7 @@ async def suggest_address_part(provider: 'NvidiaProvider', language, message, *,
     allowed = [part for part in ('line1', 'landmark', 'city', 'pincode') if part in missing]
     if len(allowed) < 2:
         return None
-    hint = json.dumps({'language': language, 'parts_allowed': allowed, 'parts_given': sorted(set(given) - {'region'}),
+    hint = json.dumps({'language': language, 'parts_allowed': allowed, 'parts_given': sorted(set(given) - {'region', 'house'}),
                        'message_has_digits': any(char.isdecimal() for char in message), 'message_words': min(len(message.split()), 20)})
     choice, remote = await provider.interpret_synthetic(hint, advisory=(AddressPart, (
         'A customer is correcting a delivery address, and the last reply could not be read. Choose the one part to ask about next '

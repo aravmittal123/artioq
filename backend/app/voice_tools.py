@@ -15,9 +15,9 @@ from sqlalchemy.orm import Session
 from app.brand_policy import shipment_policy
 from app.config import settings
 from app.db import get_db
-from app.evaluator import VERIFIED, offer_text, record_reply, recover_turn, tell_courier
+from app.evaluator import VERIFIED, record_reply, recover_turn, tell_courier
 from app.models import Message, Proposal, TMSOperation, VoiceCall, VoiceCallEvent, VoiceControl
-from app.recovery import Turn, blocked, process_turn
+from app.recovery import Turn, blocked, offer_text, process_turn
 from app.reconciliation_jobs import courier_linked
 from app.recovery_copy import OUTCOMES, opening, outcome
 from app.recovery_policy import TurnDecision, decide_turn
@@ -345,7 +345,7 @@ async def customer_turn(data: CustomerTurn, db: Session = Depends(get_db)):
     pending = db.scalar(select(Proposal).where(
         Proposal.conversation_id == conversation.id, Proposal.tenant_id == call.tenant_id,
         Proposal.revision == conversation.revision, Proposal.confirmation_status == 'pending'))
-    if pending and current and pending.id == current.id:
+    if pending and current and pending.id == current.id and offer_text(pending, tool.language) not in reply:
         reply = offer_text(pending, tool.language)
     call.presented_proposal_id = pending.id if pending else None
     call.presented_turns = len(turns) if pending and turns else None

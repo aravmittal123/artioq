@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.config import settings
 from app.db import SessionLocal
 from app.pin_verification import verify_pin
-from app.address_dialogue import AddressTurn, compose, draft_of, empty_draft, has_moved, missing_parts, read_turn, well_known
+from app.address_dialogue import AddressTurn, compose, draft_of, empty_draft, has_moved, house_correction, missing_parts, read_turn, well_known
 from app.recovery_address import corrected_pin, read_sentence, sentence_edits
 from app.recovery_intent import is_explicit_refusal
 from app.models import TMSOperation
@@ -148,6 +148,13 @@ def address_edits(message, *, contextual=False):
     return result
 
 
+_LABELLED_PIN = re.compile(r'(?<!\w)(?:pin|zip|postal|पिन|பின்|அஞ்சல்)', re.I)
+
+
+_WRONG_PIN = re.compile(r'(?P<label>(?:(?:my|the|mera|new|correct|sahi) )*(?:pin|pincode|zip|पिन|पिनकोड|பின்|பின்கோடு|அஞ்சல்)(?: ?(?:code|number|no|कोड|नंबर|கோடு|குறியீடு))?'
+                        r'(?: is| hai| है|:)? *)?(?P<digits>\d+)(?: hai| है)?', re.I)
+
+
 def address_turn(message, *, proposal=None):
     """Read one address message against the draft or offer it answers."""
     message = normalize_message(message)
@@ -157,6 +164,11 @@ def address_turn(message, *, proposal=None):
         name for name in draft['cleared'] if name not in draft['given']]
     if ADDRESS_FIELDS.search(message):
         return AddressTurn(given=address_edits(message), moved=has_moved(message))
+    if (wrong_pin := _WRONG_PIN.fullmatch(message.strip(' .!?'))) and len(wrong_pin['digits']) != 6 and (wrong_pin['label'] or len(wrong_pin['digits']) > 3):
+        return AddressTurn(rejected={'pincode': draft['given'].get('pincode') or known.get('pincode') or wrong_pin['digits']})  # A PIN code has six digits, so Artioq asks for it again.
+    if house := house_correction(message):
+        # Only the number changes. The street, city and PIN code around it stay as they are.
+        return AddressTurn(given={'house': list(house)})
     turn = read_turn(message, known=known, missing=missing, city_known=draft['moved'] and bool(draft['given'].get('city')))
     if turn.moved or draft['moved']:
         if pin := corrected_pin(message):
@@ -191,7 +203,9 @@ def requested_action(message, interpretation, *, collecting_address=False, turn=
             address_issue or 'address_update' in interpretation['negated'] or 'pincode' in turn.given | turn.rejected
             or well_known(turn.rejected.get('city')))
         names_part = '' in turn.rejected.values()  # "The city is wrong"
-        about_address = active or turn.moved or corrects or names_part
+        # When the courier could not find the address, a part of an address is an answer and not idle talk.
+        about_address = (active or turn.moved or corrects or names_part or address_issue or 'house' in turn.given
+                         or 'pincode' in turn.given and _LABELLED_PIN.search(message))
         if not others and about_address:
             return 'address'
     if active and not turn and not is_explicit_refusal(message) and interpretation['primary'] in {'unknown', 'address_update'}:
@@ -244,6 +258,8 @@ async def prepare(gateway, awb, action, *, draft=None, language='en'):
     if not draft['given'] and not draft['cleared'] and not draft['moved']:
         return None, outcome('address_fields', language)
     desired = compose(draft, current)
+    if desired == current and not draft['moved']:
+        return None, outcome('address_same', language)  # Offering the address already on file would change nothing.
     if missing := missing_parts(draft, current):
         return None, address_question(missing, language, moved=draft['moved'])
     if any(len(value) > 200 for value in desired.values()):

@@ -12,7 +12,7 @@ from app.brand_policy import shipment_policy
 from app.config import settings
 from app.db import get_db
 from app.models import Conversation, Job, Message, NDREvent, Proposal, Shipment, TimelineEvent, User, VoiceCall, VoiceCallEvent
-from app.recovery import INDIA_TIME, Turn, blocked, process_turn
+from app.recovery import INDIA_TIME, Turn, blocked, offer_text, process_turn
 from app.recovery_copy import outcome
 from app.recovery_policy import TurnDecision
 from app.security import current_user, require_membership
@@ -254,8 +254,12 @@ def advance_call(db, tenant_id, call_id, data):
                 call.presented_proposal_id = None
             else:
                 reply = result.get('reply') or outcome('clarify', conversation.language)
+                # A spoken yes answers the last thing the customer heard.
+                offered = db.get(Proposal, call.presented_proposal_id) if call.presented_proposal_id else None
                 if result.get('proposal'):
                     call.presented_proposal_id = result['proposal']['proposal_id']
+                elif not offered or offer_text(offered, conversation.language) not in reply:
+                    call.presented_proposal_id = None
     elif not (next_status in TRANSITIONS.get(call.status, set())
               or call.status == 'scheduled' and next_status == 'cancelled'):
         raise HTTPException(409, 'Out-of-order call event')

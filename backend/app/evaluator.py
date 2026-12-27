@@ -1,6 +1,6 @@
 """Competition evaluator contract backed by the shared recovery state machine."""
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Annotated
 from uuid import UUID
@@ -22,9 +22,11 @@ from app.brand_policy import shipment_policy
 from app.models import Brand, Conversation, Message, NDREvent, Proposal, Shipment, Tenant
 from app.nvidia import NvidiaProvider, suggest_address_part, suggest_clarification
 from app.console_health import observe
-from app.recovery import INDIA_TIME, REPLIES, SLOT_NAMES, Turn, blocked, process_turn
+from app.recovery import (INDIA_TIME, OPEN_STATES, Turn, blocked, current_proposal, flag_for_person, offer_text, process_turn,
+                          slot_passed, stored_reply, withdraw)
 from app.recovery_intent import Intent, Interpretation
 from app.recovery_copy import OUTCOMES, address_question, opening as local_opening, outcome
+from app.recovery_language import is_agreement
 from app.recovery_policy import TurnDecision, decide_turn
 from app.state import transition
 from app.tms import Attempt, Gateway, TMSError
@@ -195,22 +197,10 @@ async def tell_courier(key, shipment):
         await notify_courier(gateway_for(key), shipment.tenant_id, shipment.id, shipment.awb)
 
 
-def offer_text(proposal, language):
-    if proposal.action == 'reattempt':
-        slot = proposal.payload['slot']
-        return REPLIES[language][0].format(date=proposal.payload['date'], slot=SLOT_NAMES.get(language, {}).get(slot, slot))
-    if proposal.action == 'address':
-        desired = proposal.payload['desired']
-        return (outcome('address_prompt', language) + ', '.join(desired[key] for key in FIELDS if desired[key])
-                + outcome('address_confirm_instruction', language))
-    return outcome('confirm_prepaid' if proposal.action == 'payment-mode' else 'confirm_return', language)
-
-
 def record_reply(db, conversation, reply, channel):
     db.add(Message(tenant_id=conversation.tenant_id, conversation_id=conversation.id,
                    actor='agent', channel=channel,
-                   protected_text='Address proposal presented' if reply.startswith(tuple(OUTCOMES['address_prompt'].values()))
-                   else 'Prepaid request verified; payment link returned' if any(label in reply for label in OUTCOMES['payment_link'].values()) else reply))
+                   protected_text=stored_reply(reply)))
 
 
 async def recover_turn(db, conversation, event, shipment, key, message, *, channel, confirmable=True) -> Recovered:
@@ -218,6 +208,37 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
 
     Callers without trustworthy evidence that the customer answered the current offer pass confirmable=False.
     """
+    revision = conversation.revision
+    shown = current_proposal(db, conversation)
+    before = select(Message.protected_text).where(
+        Message.tenant_id == conversation.tenant_id, Message.conversation_id == conversation.id, Message.actor == 'agent')
+    if shown and shown.created_at:
+        before = before.where(Message.created_at >= shown.created_at)  # Two different addresses are stored as the same words.
+    earlier = db.scalars(before.order_by(Message.created_at.desc(), Message.id.desc()).limit(2)).all()
+    result = await _take_turn(db, conversation, event, shipment, key, message, channel=channel, confirmable=confirmable)
+    if result.decision != TurnDecision.CONTINUE or conversation.owner != 'AI':
+        return result
+    db.flush()
+    db.refresh(conversation, with_for_update=True)
+    if conversation.owner != 'AI' or conversation.state not in OPEN_STATES:
+        return result
+    reply, current = result.reply, current_proposal(db, conversation)
+    if conversation.revision == revision and not is_agreement(message) and earlier == [stored_reply(reply)] * 2:
+        # The same reply for the third time helps nobody. A person is asked to look, and the customer may still go on.
+        reply = outcome('stuck', conversation.language)
+        flag_for_person(db, conversation, event)
+        if result.recorded and (latest := db.scalar(select(Message).where(
+                Message.conversation_id == conversation.id, Message.tenant_id == conversation.tenant_id, Message.actor == 'agent',
+        ).order_by(Message.created_at.desc(), Message.id.desc()).limit(1))):
+            latest.protected_text = reply
+    if current and current.confirmation_status == 'pending' and offer_text(current, conversation.language) not in reply:
+        # A yes always answers the last thing the customer read. An offer that is not in this reply can no longer be confirmed.
+        withdraw(db, conversation, current)
+    db.commit()
+    return replace(result, reply=reply)
+
+
+async def _take_turn(db, conversation, event, shipment, key, message, *, channel, confirmable=True) -> Recovered:
     proposal = db.scalar(select(Proposal).where(
         Proposal.conversation_id == conversation.id, Proposal.tenant_id == conversation.tenant_id,
         Proposal.revision == conversation.revision))
@@ -225,6 +246,9 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
         message, state='AWAITING_CONFIRMATION', current_revision=conversation.revision,
         presented_revision=proposal.revision, action=proposal.action,
     ) == TurnDecision.CONFIRMED
+    last_reply = db.scalar(select(Message.protected_text).where(
+        Message.tenant_id == conversation.tenant_id, Message.conversation_id == conversation.id, Message.actor == 'agent',
+    ).order_by(Message.created_at.desc(), Message.id.desc()).limit(1))
     result = process_turn(db, conversation, event, Turn(
         text=message, proposal_id=proposal.id if proposal and confirmable else None), channel=channel)
     decision = result['decision']
@@ -241,12 +265,19 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
         if proposal.action == 'reattempt':
             attempt = Attempt.model_validate(proposal.payload)
             reply, verified = await execute_reattempt(key, shipment, proposal, attempt, conversation.language)
+            if reply == outcome('date_expired', conversation.language):
+                db.refresh(conversation, with_for_update=True)
+                if conversation.revision == proposal.revision and conversation.state in OPEN_STATES:
+                    withdraw(db, conversation, proposal)  # Nothing was sent, so the customer can choose another slot.
         elif proposal.action in {'address', 'payment-mode', 'rto'}:
             async with gateway_for(key) as gateway:
                 reply, verified = await execute(gateway, shipment, proposal, language=conversation.language)
         else:
             reply, verified = outcome('support', conversation.language), False
-        if verified:
+        if verified and conversation.state == 'RESOLVED' and last_reply in {
+                *OUTCOMES['change_after_done'].values(), *OUTCOMES['change_while_checking'].values()}:
+            reply = outcome('change_after_done', conversation.language)  # A yes cannot approve a change that was never offered.
+        elif verified:
             db.refresh(conversation, with_for_update=True)
             if conversation.state == 'AWAITING_CONFIRMATION':
                 for state in ('EXECUTING', 'VERIFYING', 'RESOLVED'):
@@ -260,12 +291,15 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
         revision = conversation.revision
         if action not in shipment_policy(db, conversation.tenant_id, shipment.id).actions:
             return Recovered(outcome('not_offered', conversation.language), decision)
+        note = (outcome('address_first', conversation.language)
+                if action == 'address' and 'reattempt' in {result['interpretation']['primary'], *result['interpretation']['secondary']} else '')
         draft = advance(draft_of(prior) if prior else empty_draft(), turn) if action == 'address' else None
         try:
             async with gateway_for(key) as gateway:
                 payload, reply = await prepare(gateway, shipment.awb, action, draft=draft, language=conversation.language)
         except TMSError:
             payload, reply = None, outcome('courier_unavailable', conversation.language)
+        reply = note + reply
         db.refresh(conversation, with_for_update=True)
         if (conversation.revision != revision
                 or conversation.state not in {'CONTACTED', 'COLLECTING', 'AWAITING_CONFIRMATION'}
@@ -295,7 +329,11 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
     elif (prior and result['interpretation']['primary'] in {Intent.UNKNOWN, Intent.ADDRESS} and (
             turn.refused or prior.confirmation_status == 'pending' and result['interpretation']['primary'] == Intent.ADDRESS)):
         # "That is not it" cancels the offer even when it does not say what is wrong.
-        reply = outcome('address_rejected', conversation.language)
+        reply, revision = outcome('address_rejected', conversation.language), conversation.revision
+        db.refresh(conversation, with_for_update=True)
+        if (conversation.revision != revision or conversation.state not in OPEN_STATES or conversation.owner != 'AI'
+                or blocked(db, conversation.tenant_id, shipment.id)):
+            return Recovered(outcome('conversation_changed', conversation.language), decision)
         prior.confirmation_status = 'superseded'
         conversation.revision += 1
         if conversation.state == 'AWAITING_CONFIRMATION':
@@ -315,7 +353,7 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
         # An unclear answer neither confirms nor cancels the offer, so ask about the same offer again.
         reply = offer_text(proposal, conversation.language)
     else:
-        reply = outcome('ask_slot', conversation.language)
+        reply = outcome('address_fields' if event.reason == 'ADDRESS_ISSUE' else 'ask_slot', conversation.language)
     config = settings()
     if (unread_address and config.enable_nvidia_clarification and not isinstance(key, DemoKey)
             and decision == TurnDecision.CONTINUE):
@@ -360,7 +398,7 @@ async def recover_turn(db, conversation, event, shipment, key, message, *, chann
 
 async def execute_reattempt(key, shipment, proposal, attempt, language):
     today = datetime.now(INDIA_TIME).date()
-    if not today <= attempt.date <= today + timedelta(days=3) or attempt.date.weekday() == 6:
+    if not today <= attempt.date <= today + timedelta(days=3) or attempt.date.weekday() == 6 or slot_passed(attempt.date, attempt.slot):
         return outcome('date_expired', language), False
     try:
         async with gateway_for(key) as gateway:

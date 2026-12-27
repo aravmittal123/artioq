@@ -113,7 +113,7 @@ def test_evaluator_contract_scope_and_durable_reschedule(monkeypatch):
     ('Change my address to 202 Test Lane, Delhi, 110002', 'address', 'updated delivery address'),
     ('नया पता: मकान २०२, दिल्ली, ११०००२', 'address', 'नए पते की पुष्टि'),
     ('புதிய முகவரி: 202 சாலை, சென்னை, 600001', 'address', 'முகவரியைக் கூரியர்'),
-    ('Naya pata: 202 Test Lane, Delhi, 110002', 'address', 'updated delivery address'),
+    ('Naya pata: 202 Test Lane, Delhi, 110002', 'address', 'Courier ne naya delivery address'),
     ('202 Test Lane, Delhi, 110002', 'address', 'updated delivery address'),
     ('Change landmark; landmark: New gate', 'address', 'updated delivery address'),
     ('Send me a payment link', 'payment-mode', 'Payment is not confirmed'),
