@@ -23,7 +23,7 @@ export function describe({ type, data, source }: Pick<JourneyEvent, 'type' | 'da
     case 'opt_out': return { title: 'Contact ended', text: 'No further messages or calls', tone: 'warn', Icon: Ban }
     case 'human_requested': return { title: 'Customer asked for a person', tone: 'warn', Icon: Hand }
     case 'ownership_changed': return data.owner === 'HUMAN' ? { title: 'A person took over', text: 'Automation is paused', tone: 'warn', Icon: UserRound } : { title: 'Returned to automation', tone: 'brand', Icon: RotateCcw }
-    case 'web_test_created': return { title: 'Administrator opened a web chat test', text: 'On a disposable Dellivery sandbox parcel', tone: 'brand', Icon: MessageCircle }
+    case 'web_test_created': return status === 'voice' ? { title: 'Administrator created a voice test parcel', text: 'On a disposable Dellivery sandbox parcel', tone: 'brand', Icon: Bot } : { title: 'Administrator opened a web chat test', text: 'On a disposable Dellivery sandbox parcel', tone: 'brand', Icon: MessageCircle }
     case 'telegram_connected': return { title: 'Tester opened the chat in Telegram', text: 'With a private link that works once', tone: 'brand', Icon: MessageCircle }
     case 'telegram_delivery': return status === 'uncertain' ? { title: 'Telegram did not confirm a message', text: 'It is not sent again, so the customer never gets it twice', tone: 'warn', Icon: ShieldAlert } : { title: 'Telegram message not delivered', tone: 'bad', Icon: X }
     case 'operator_message': return { title: 'Operator replied', tone: 'info', Icon: UserRound }

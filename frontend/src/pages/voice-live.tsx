@@ -1,9 +1,10 @@
 import { Check, CircleHelp, X } from 'lucide-react'
 import React, { useEffect, useState } from 'react'
 import { refreshAll, request, useQuery } from '../lib/api'
-import { at, label, paise } from '../lib/format'
+import { at, duration, label, paise } from '../lib/format'
 import { Link } from '../lib/router'
 import { Card, ConfirmationDialog, EmptyState, ErrorState, LoadingSkeleton, Notice, StatusBadge, useAction } from '../ui/kit'
+import { TestParcelForm } from '../ui/webtest'
 import { useWorkspace } from './shell'
 
 type Status = {
@@ -88,6 +89,7 @@ export function LiveVoice() {
     <div className="grid"><div className="five"><Credit status={data} /></div>
       <Card className="seven" title="Update credit details" description={admin ? 'Copy the figures from the Sarvam dashboard.' : undefined}>{admin ? <form className="row" style={{ alignItems: 'flex-end' }} onSubmit={event => { event.preventDefault(); if (amount !== null) act('/control', { balance_paise: amount, ...(renewal ? { renewal_at: renewal + 'T00:00:00+05:30' } : {}) }, 'Credit details recorded.') }}>
         <label className="field">Credits left (₹)<input required inputMode="decimal" value={balance} aria-invalid={balance !== '' && amount === null} onChange={event => setBalance(event.target.value)} /></label><label className="field">Number renewal date<input type="date" value={renewal} onChange={event => setRenewal(event.target.value)} /></label><button className="button" disabled={busy || amount === null}>Record</button></form> : <p className="muted">Only an administrator can change calling controls.</p>}</Card></div>
+    {admin && <VoiceTests status={data} open={setOpen} />}
     <Card title="Genuine calls" description="Calls placed through the provider. Simulations are never listed here." flush>{calls.data?.length ? <div className="table-scroll"><table className="table clickable"><thead><tr><th>Scheduled (IST)</th><th>Status</th><th>Phone</th><th>Language</th><th>Duration</th><th>Outcome</th><th className="right">Cost</th></tr></thead><tbody>{calls.data.map(item => <tr key={item.id} aria-selected={open === item.id} onClick={() => setOpen(open === item.id ? null : item.id)}>
         <td><button className="text-button" aria-expanded={open === item.id}>{at(item.scheduled_at)}</button></td><td><StatusBadge value={item.status} /></td><td className="num">{item.recipient_masked ?? '—'}</td><td>{label(item.language)}</td><td className="num">{item.duration_ms === null ? 'Not reported' : `${(item.duration_ms / 1000).toFixed(0)} s`}</td><td>{label(item.outcome)}</td><td className="right num">{item.settled_paise !== null ? paise(item.settled_paise) : item.reserved_paise ? `${paise(item.reserved_paise)} reserved` : '—'}</td></tr>)}</tbody></table></div>
       : calls.error ? <ErrorState error={calls.error} retry={calls.reload} /> : <EmptyState title="No genuine call has been placed">{calls.data ? 'Calls appear here only after the owner finishes setup and approves one.' : 'Loading'}</EmptyState>}
@@ -99,6 +101,37 @@ export function LiveVoice() {
         <p className="small muted">Sarvam offers no way to hang up from here. Stopping calls or taking over blocks every further action on the line.</p>
         <ol className="feed">{(call.events ?? []).map((event, index) => <li key={index} style={{ gridTemplateColumns: '1fr auto' }}><span>{label(event.kind)}</span><small>{at(event.at)}</small></li>)}</ol></div>}</Card>
   </>
+}
+
+type VoiceTest = {
+  awb: string; event_id: string; conversation_id: string; reason: string; language: string; created_at: string; reminder_due_at: string | null; reminder_recorded_at: string | null
+  earliest_at: string | null; waiting: boolean; callable_now: boolean; blockers: string[]; call: { id: string; status: string } | null
+}
+type VoiceTestList = { recipient: { label: string; masked: string } | null; reserve_paise: number; window: [number, number]; tests: VoiceTest[] }
+const hour = (value: number) => `${value % 12 || 12} ${value % 24 < 12 ? 'AM' : 'PM'}`
+
+function VoiceTests({ status, open }: { status: Status; open: (call: string) => void }) {
+  const { base } = useWorkspace()
+  const { data, error, reload } = useQuery<VoiceTestList>(base + '/voice-tests', { poll: 20_000 })
+  const { busy, run } = useAction()
+  const [asking, setAsking] = useState<VoiceTest | null>(null)
+  if (!data) return error ? <Card title="Sarvam voice test"><ErrorState error={error} retry={reload} /></Card> : null
+  const phone = data.recipient, [start, end] = data.window
+  const create = (body: object) => run(async () => { await request(base + '/voice-tests', { body }); refreshAll() }, 'Test parcel created. No call was scheduled.')
+  const approve = () => run(async () => { const call = await request<Call>(base + '/voice/calls', { body: { conversation_id: asking!.conversation_id, recipient: phone!.label } }); setAsking(null); open(call.id); refreshAll() }, 'The test call is approved.')
+  return <Card title={<span className="row">Sarvam voice test<StatusBadge value="sandbox" tone="good">Real Dellivery sandbox</StatusBadge></span>}
+    description="Make a disposable parcel, wait for its reminder, then approve one genuine call. Creating a parcel never places or schedules a call, and no operational number counts it.">
+    <div className="stack"><dl className="facts"><div><dt>Phone that will ring</dt><dd>{phone ? `${phone.label} (${phone.masked})` : 'Needs exactly one approved phone in VOICE_TEST_ALLOWLIST'}</dd></div><div><dt>Reserved for the call</dt><dd className="num">{paise(data.reserve_paise)}, up to {status.maximum_call_seconds} s</dd></div><div><dt>Calling hours</dt><dd>{hour(start)} to {hour(end)} IST</dd></div></dl>
+      <TestParcelForm busy={busy} disabled={false} create={create} />
+      {data.tests.map(test => <div className="start-link" key={test.conversation_id}><p><strong className="num">{test.awb}</strong> {label(test.reason)}, {label(test.language)}. Created {at(test.created_at)}.</p>
+        {test.call ? <p className="row">Call record <StatusBadge value={test.call.status} /></p> : <>
+          <p>{test.reminder_recorded_at ? `Reminder recorded ${at(test.reminder_recorded_at)}.` : test.reminder_due_at ? `Reminder due ${at(test.reminder_due_at)}. It is recorded on the next job run after that.` : 'No reminder is waiting.'}</p>
+          {test.earliest_at && <p>{test.callable_now ? 'The waiting time is over and calling hours are open.' : <>Earliest call: <strong>{test.waiting ? 'about ' : ''}{at(test.earliest_at)} IST</strong>, in {duration(Math.max(1, (new Date(test.earliest_at).getTime() - Date.now()) / 60_000))}.</>}</p>}
+          {test.blockers.length > 0 && <><p>Also needed before a call:</p><Blockers items={test.blockers} /></>}
+          {test.blockers.includes('brand_disallows_voice') && <p><Link to="/app/brands">Open brand policies</Link> to allow voice calls for this parcel’s brand.</p>}</>}
+        <div className="row">{test.call ? <button className="button" onClick={() => open(test.call!.id)}>Show call record</button> : <button className="button primary" disabled={busy || !test.callable_now || !phone} onClick={() => setAsking(test)}>Approve test call</button>}
+          <Link className="button" to={'/app/conversations/' + test.event_id}>Conversation and timeline</Link></div></div>)}</div>
+    <ConfirmationDialog open={Boolean(asking)} title="Place a genuine phone call?" confirm="Approve call" busy={busy} onClose={() => setAsking(null)} onConfirm={approve}>This rings {phone?.label} ({phone?.masked}) and can use up to {paise(data.reserve_paise)} of Sarvam credit. It is dialled on the next job run. If that run is after {hour(end)} IST, the call waits until {hour(start)} the next day unless you cancel it.</ConfirmationDialog></Card>
 }
 
 export function VoiceEligibility({ conversation, admin }: { conversation: string; admin: boolean }) {

@@ -71,7 +71,8 @@ def overview(tenant_id: str, user: User = Depends(current_user), db: Session = D
         (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM rescued.at - contacted.at) / 60)
          FROM rescued JOIN contacted USING (conversation_id)) AS median_minutes,
         (SELECT coalesce(sum(settled_paise), 0) FROM voice_calls
-         WHERE tenant_id = :tenant AND mode = 'live') AS call_cost_paise"""), {'tenant': tenant_id, 'web_test': WEB_TEST_EVENT}).mappings().one()
+         WHERE tenant_id = :tenant AND mode = 'live'
+           AND conversation_id NOT IN (SELECT conversation_id FROM tested)) AS call_cost_paise"""), {'tenant': tenant_id, 'web_test': WEB_TEST_EVENT}).mappings().one()
     share = lambda value: round(100 * value / recovery['contacted'], 1) if recovery['contacted'] else None
     return {'contacted': recovery['contacted'], 'rescued': recovery['rescued'], 'rescued_percent': share(recovery['rescued']),
             'resolved_percent': share(counts.get('RESOLVED', 0)),

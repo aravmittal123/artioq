@@ -138,7 +138,8 @@ SELECT json_build_object(
         'uncertain', (SELECT count(*) FROM writes WHERE status = 'uncertain'
             AND conversation_id NOT IN (SELECT conversation_id FROM played)),
         'overdue', (SELECT count(*) FROM jobs WHERE tenant_id = :tenant AND kind = 'recovery_reminder'
-            AND status = 'pending' AND due_at < now() - interval '15 minutes'),
+            AND status = 'pending' AND due_at < now() - interval '15 minutes'
+            AND payload->>'conversation_id' NOT IN (SELECT conversation_id FROM played)),
         'not_contacted', (SELECT count(*) FROM ndr_events e WHERE e.tenant_id = :tenant
             AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.ndr_event_id = e.id))),
     'synced_at', (SELECT last_batch_success FROM tms_health WHERE tenant_id = :tenant),

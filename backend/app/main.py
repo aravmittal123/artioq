@@ -26,6 +26,7 @@ from app.operations import router as operations_router
 from app.evaluator import router as evaluator_router
 from app.voice_simulator import router as voice_simulator_router
 from app.voice_live import router as voice_live_router
+from app.voice_test import router as voice_test_router
 from app.voice_tools import router as voice_tools_router
 
 from app.brand_policy import router as brand_router
@@ -45,6 +46,7 @@ app.include_router(operations_router)
 app.include_router(evaluator_router)
 app.include_router(voice_simulator_router)
 app.include_router(voice_live_router)
+app.include_router(voice_test_router)
 app.include_router(voice_tools_router)
 app.include_router(brand_router)
 app.include_router(insights_router)

@@ -69,6 +69,15 @@ def cancel_reminder(db, conversation):
     ).values(status='cancelled', lease_until=None))
 
 
+def queue_reminder(db, conversation):
+    """Record one reminder after the normal wait. A customer reply cancels it."""
+    key = f'reminder:{conversation.id}'
+    if not db.scalar(select(Job.id).where(Job.tenant_id == conversation.tenant_id, Job.idempotency_key == key)):
+        db.add(Job(tenant_id=conversation.tenant_id, kind='recovery_reminder', idempotency_key=key,
+                   payload={'conversation_id': conversation.id},
+                   due_at=datetime.now(timezone.utc) + timedelta(minutes=settings().recovery_reminder_minutes)))
+
+
 def slot_passed(day, slot):
     """Whether this part of today is already over."""
     now = datetime.now(INDIA_TIME)
@@ -264,13 +273,7 @@ def propose_reattempt(tenant_id: str, event_id: str, attempt: Attempt,
         from app.recovery_copy import opening
         db.add(Message(tenant_id=tenant_id, conversation_id=conversation.id, actor='agent',
                        channel='chat', protected_text=opening(event.reason, conversation.language, policy.tone)))
-    if not db.scalar(select(Job.id).where(
-        Job.tenant_id == tenant_id, Job.idempotency_key == f'reminder:{conversation.id}',
-    )):
-        db.add(Job(tenant_id=tenant_id, kind='recovery_reminder',
-                   idempotency_key=f'reminder:{conversation.id}',
-                   payload={'conversation_id': conversation.id},
-                   due_at=datetime.now(timezone.utc) + timedelta(minutes=settings().recovery_reminder_minutes)))
+    queue_reminder(db, conversation)
     db.commit()
     return {'conversation_id': conversation.id, 'proposal_id': proposal.id, 'customer_token': token,
             'chat_path': f'/recovery?conversation={conversation.id}#token={token}'}

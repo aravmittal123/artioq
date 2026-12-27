@@ -52,6 +52,7 @@ Needs a token from `POST /api/v1/auth/login` or the guest session. `GET /api/v1/
 | `POST /tms/reattempts/{proposal_id}` | Send a confirmed slot. Staff only. |
 | `GET /telegram`, `POST /telegram/connect`, `POST /telegram/tests` | State of the test bot, register its webhook, create a test parcel and link. The last two are for administrators. |
 | `POST /web-tests` | Administrators only. Create a disposable sandbox parcel and a private web chat link: `{"reason": "ADDRESS_ISSUE", "language": "ta"}`. Ten each 10 minutes, shared with Telegram tests. |
+| `GET`, `POST /voice-tests` | Administrators only. Create a disposable sandbox parcel for a genuine test call, and show what still stops the call. Neither request places or schedules a call. |
 | `/voice/…` | Live calling. Staff only, and turned off. |
 
 ## Customer chat
